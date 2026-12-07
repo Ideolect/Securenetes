@@ -56,7 +56,7 @@ jobs:
           python-version: "3.12"
       - run: pip install ./engine[test] pytest
       - run: engine/tools/mirror-plane.sh start "$RUNNER_TEMP/mirror"
-      - run: cd engine && SN_MIRROR_CONTEXT=sn-mirror SN_DOCKER_MIRROR=1 pytest -q tests/test_mirror_real.py tests/test_respond_real.py tests/test_prove_real.py
+      - run: cd engine && SN_MIRROR_CONTEXT=sn-mirror SN_DOCKER_MIRROR=1 pytest -q tests/test_mirror_real.py tests/test_respond_real.py tests/test_prove_real.py tests/test_onboard.py
       - if: failure()
         run: tail -50 "$RUNNER_TEMP/mirror/apiserver.log"
 
