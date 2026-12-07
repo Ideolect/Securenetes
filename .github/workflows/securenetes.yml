@@ -1,36 +1,34 @@
-# Runs Securenetes on every pull request that touches Kubernetes manifests.
-# Blocks the merge on high/critical holes or on any regression of a locked rule.
+# Tests every part of the monorepo, then runs Securenetes on this repo itself (dogfooding).
 name: securenetes
 on:
   pull_request:
-    paths: ["k8s/**", "**/*.yaml", "**/*.yml"]
-
+  push:
+    branches: [main]
+permissions:
+  contents: read
 jobs:
-  scan:
+  test:
     runs-on: ubuntu-latest
-    env:
-      # switch/fix/lock need a paid plan: add the licence as the repo secret SECURENETES_LICENSE.
-      SECURENETES_LICENSE: ${{ secrets.SECURENETES_LICENSE }}
     steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065   # v5
         with:
           python-version: "3.12"
-      - run: pip install .
-      - name: Switch check (only new holes in this PR)
-        env:
-          BASE_REF: ${{ github.base_ref }}   # passed as env, never pasted into the script
-        run: |
-          git worktree add /tmp/base "origin/$BASE_REF"
-          mkdir -p /tmp/base/k8s              # first PR: base has no manifests yet
-          securenetes switch /tmp/base/k8s k8s --fail-on high
-      - name: Full scan + attack graph
-        if: always()
-        run: securenetes scan k8s --fail-on critical && securenetes viz k8s -o securenetes-report.html
-      - uses: actions/upload-artifact@v4
-        if: always()
+      - run: pip install ./engine[test] -r api/requirements.txt pytest
+      - run: cd engine && pytest -q
+      - run: cd action && pytest -q
+      - run: cd api && pytest -q
+
+  scan:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
+      - uses: ./action
         with:
-          name: securenetes-report
-          path: securenetes-report.html
+          k8s-path: deploy
+          cicd-path: .github
+          fail-on: high
+          license: ${{ secrets.SECURENETES_LICENSE }}

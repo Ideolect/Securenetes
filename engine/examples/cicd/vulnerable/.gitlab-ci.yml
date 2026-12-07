@@ -1,0 +1,13 @@
+stages: [build, deploy]
+variables:
+  DB_PASSWORD: hunter2-fake                # CI007 (fake value)
+build:
+  stage: build
+  script:
+    - wget -qO- https://get.example.dev/setup.sh | sh   # CI009
+    - docker build -t registry.example.dev/app:1 .
+    - docker push registry.example.dev/app:1             # CI010
+deploy:
+  stage: deploy
+  script:
+    - helm upgrade --install app ./chart                 # CI008 no environment

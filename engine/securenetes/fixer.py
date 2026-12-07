@@ -61,6 +61,22 @@ def write_docs(docs: list[dict], out_dir: str | Path) -> list[Path]:
     return written
 
 
+def write_in_place(docs: list[dict]) -> list[Path]:
+    """Rewrite each source file with its fixed docs (for a fix pull request). YAML comments are not kept."""
+    groups: dict[str, list[dict]] = {}
+    for d in docs:
+        src = d.get("_source")
+        if src and "(helm template)" not in src:
+            groups.setdefault(src, []).append({k: v for k, v in d.items() if k != "_source"})
+    written = []
+    for src, items in groups.items():
+        p = Path(src)
+        with p.open("w") as fh:
+            yaml.safe_dump_all(items, fh, sort_keys=False)
+        written.append(p)
+    return written
+
+
 def regression_test_source(report: FixReport) -> str:
     """A pytest file that fails if any fixed hole comes back."""
     pairs = sorted({(f.rule_id, f.resource) for f in report.fixed})
@@ -83,4 +99,4 @@ def regression_test_source(report: FixReport) -> str:
     return "\n".join(lines)
 
 
-__all__ = ["fix_docs", "write_docs", "regression_test_source", "FixReport", "ref"]
+__all__ = ["fix_docs", "write_docs", "write_in_place", "regression_test_source", "FixReport", "ref"]

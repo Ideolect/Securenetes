@@ -1,0 +1,111 @@
+name: Securenetes
+description: >-
+  Scan Kubernetes manifests and CI/CD pipelines on every pull request, comment the fix first,
+  block high/critical holes and locked regressions, and optionally open a fix pull request.
+author: mzpworkspace
+branding:
+  icon: shield
+  color: green
+
+inputs:
+  k8s-path:
+    description: Folder(s) with Kubernetes manifests or Helm charts (space separated). Empty to skip.
+    default: k8s
+  cicd-path:
+    description: Repo root or pipeline files to scan (space separated). Empty to skip.
+    default: .
+  fail-on:
+    description: Fail the check at or above this severity (info, low, medium, high, critical).
+    default: high
+  comment:
+    description: Post / update one PR comment with the report.
+    default: "true"
+  fix-pr:
+    description: Open a pull request with the verified auto-fixes.
+    default: "false"
+  license:
+    description: Securenetes licence token (store it as a repository secret). Without it the Free plan runs.
+    default: ""
+  github-token:
+    description: Token used to comment and open the fix PR.
+    default: ${{ github.token }}
+
+outputs:
+  report:
+    description: Path of the Markdown report.
+    value: ${{ steps.scan.outputs.report }}
+  exit-code:
+    description: 0 ok, 2 findings at/above fail-on, 3 locked rule came back, 4 plan does not include a feature.
+    value: ${{ steps.scan.outputs.exit-code }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065   # v5
+      with:
+        python-version: "3.12"
+
+    - name: Install Securenetes engine
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+      run: pip install --quiet "$ACTION_PATH/../engine"
+
+    - name: Scan and write the report
+      id: scan
+      shell: bash
+      env:
+        SECURENETES_LICENSE: ${{ inputs.license }}
+        K8S_PATH: ${{ inputs.k8s-path }}
+        CICD_PATH: ${{ inputs.cicd-path }}
+        FAIL_ON: ${{ inputs.fail-on }}
+      run: |
+        args=()
+        if [ -n "$K8S_PATH" ]; then
+          present=()
+          for p in $K8S_PATH; do [ -e "$p" ] && present+=("$p"); done
+          [ ${#present[@]} -gt 0 ] && args+=(--k8s "${present[@]}")
+        fi
+        if [ -n "$CICD_PATH" ]; then read -r -a ci <<< "$CICD_PATH"; args+=(--cicd "${ci[@]}"); fi
+        set +e
+        securenetes report "${args[@]}" --fail-on "$FAIL_ON" -o securenetes-report.md
+        code=$?
+        set -e
+        cat securenetes-report.md >> "$GITHUB_STEP_SUMMARY"
+        echo "report=securenetes-report.md" >> "$GITHUB_OUTPUT"
+        echo "exit-code=$code" >> "$GITHUB_OUTPUT"
+
+    - name: Comment on the pull request
+      if: inputs.comment == 'true' && github.event_name == 'pull_request'
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: python "$ACTION_PATH/comment.py" securenetes-report.md
+
+    - name: Open a fix pull request
+      if: inputs.fix-pr == 'true' && github.event_name != 'pull_request_target'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        SECURENETES_LICENSE: ${{ inputs.license }}
+        K8S_PATH: ${{ inputs.k8s-path }}
+        CICD_PATH: ${{ inputs.cicd-path }}
+        BASE_REF: ${{ github.head_ref || github.ref_name }}
+        RUN_ID: ${{ github.run_id }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: bash "$ACTION_PATH/fix-pr.sh"
+
+    - name: Gate
+      shell: bash
+      env:
+        CODE: ${{ steps.scan.outputs.exit-code }}
+      run: |
+        case "$CODE" in
+          0) echo "Securenetes: passed" ;;
+          2) echo "::error::Securenetes found holes at or above the fail-on level. Solutions are in the report."; exit 2 ;;
+          3) echo "::error::A locked hole came back (regression). See the report."; exit 3 ;;
+          4) echo "::error::Your Securenetes plan does not include this. See the job log."; exit 4 ;;
+          *) echo "::error::Securenetes failed with exit code $CODE"; exit "$CODE" ;;
+        esac

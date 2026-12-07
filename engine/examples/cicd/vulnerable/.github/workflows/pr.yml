@@ -1,0 +1,31 @@
+# Deliberately vulnerable pipeline: every CI rule should fire somewhere in this folder.
+name: pr-bot
+on:
+  pull_request_target:
+    types: [opened, synchronize]
+permissions: write-all                     # CI003
+env:
+  NPM_TOKEN: npm_fake_0000000000000000     # CI007 (fake value)
+jobs:
+  build:
+    runs-on: self-hosted                   # CI005 only matters with PR triggers (see test.yml)
+    steps:
+      - uses: actions/checkout@v4          # CI004 tag, CI001 PR head checkout
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - name: Greet
+        run: echo "Thanks for ${{ github.event.pull_request.title }}"   # CI002
+      - run: curl -sSL https://get.example.dev/install.sh | bash         # CI009
+      - uses: docker/build-push-action@v6  # CI004, CI010 (push without signing)
+        with:
+          push: true
+          tags: ghcr.io/acme/app:latest
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}            # CI006
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ap-south-1
+      - run: kubectl apply -f k8s/                                      # CI008 no environment
