@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: Pod
+metadata: {name: weird, namespace: shop}
+spec:
+  containers:
+    - "{{ .Values.container }}"
+    - {name: real, image: nginx:1.27, securityContext: {privileged: true}}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: nullref, namespace: shop}
+roleRef: {name: null}
+subjects: [{kind: Group, name: system:unauthenticated}]

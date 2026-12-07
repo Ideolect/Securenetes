@@ -1,0 +1,173 @@
+# Edge cases for SN016-SN042 parity (order, odd values, control plane, databases).
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: cfg, namespace: shop}
+data:
+  ZZ_TOKEN: abc
+  plain: x
+  API_KEY: def
+  empty_PASSWORD: ""
+  AA_SECRET: ghi
+---
+apiVersion: v1
+kind: Secret
+metadata: {name: s, namespace: shop}
+data: {b: x, a: y}
+stringData: {c: z, "it's": q}
+---
+apiVersion: v1
+kind: Secret
+metadata: {name: legacy, namespace: shop}
+type: kubernetes.io/service-account-token
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: open, namespace: shop}
+spec:
+  podSelector: {}
+  ingress:
+    - from: [{namespaceSelector: {}}]
+  egress:
+    - to: [{ipBlock: {cidr: 0.0.0.0/0}}, {ipBlock: {cidr: "::/0", except: [169.254.169.254/32]}}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: db-only, namespace: data}
+spec:
+  podSelector: {matchLabels: {app: mongo}}
+  ingress:
+    - from: [{podSelector: {matchLabels: {app: api}}}]
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: kube-apiserver, namespace: kube-system}
+spec:
+  containers:
+    - name: kube-apiserver
+      image: registry.k8s.io/kube-apiserver:v1.30.2
+      command: [kube-apiserver, --anonymous-auth=true, --authorization-mode=Node,AlwaysAllow, --insecure-port=8080,
+                --token-auth-file=/etc/t.csv, --enable-admission-plugins=NamespaceLifecycle, --profiling]
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: etcd, namespace: kube-system}
+spec:
+  containers:
+    - name: etcd
+      image: quay.io/coreos/etcd:v3.5.0
+      command: [/usr/local/bin/etcd/, --client-cert-auth=false, --peer-client-cert-auth]
+---
+apiVersion: kubelet.config.k8s.io/v1beta1
+kind: KubeletConfiguration
+authentication: {anonymous: {enabled: true}, webhook: {enabled: false}}
+authorization: {mode: AlwaysAllow}
+readOnlyPort: 10255
+---
+apiVersion: audit.k8s.io/v1
+kind: Policy
+rules: [{level: None}, {}]
+---
+apiVersion: v1
+kind: Config
+users:
+  - name: admin
+    user: {token: abc, client-key-data: xyz}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: {name: esc}
+rules:
+  - {verbs: [bind, impersonate, get], resources: [roles, clusterroles, users]}
+  - {verbs: [create], resources: [pods, pods/exec, serviceaccounts/token, nodes/proxy]}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: anon, namespace: shop}
+roleRef: {name: viewer}
+subjects: [{kind: Group, name: system:authenticated}, {kind: User, name: system:anonymous}, {kind: User, name: bob}]
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: shop, labels: {pod-security.kubernetes.io/enforce: privileged}}
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: data}
+---
+apiVersion: extensions/v1beta1
+kind: Ingress
+metadata: {name: ing, namespace: shop}
+spec:
+  rules:
+    - host: shop.example.com
+      http: {paths: [{backend: {service: {name: gone}}}, {backend: {service: {name: cache-public}}}]}
+    - http: {paths: [{backend: {service: {name: also-gone}}}]}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: cdn, namespace: shop}
+spec: {type: ExternalName, externalName: Old-Shop.GitHub.io.}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: cache-public, namespace: shop}
+spec: {type: NodePort, ports: [{port: 80}, {port: 6379}]}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: mongo-lb, namespace: data}
+spec: {type: LoadBalancer, selector: {app: mongo}, ports: [{port: 27017}]}
+---
+apiVersion: storage.k8s.io/v1beta1
+kind: CSIDriver
+metadata: {name: d}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: {name: mongo, namespace: data}
+spec:
+  template:
+    metadata: {labels: {app: mongo}}
+    spec:
+      securityContext: {seccompProfile: {type: Unconfined}, sysctls: [{name: net.ipv4.tcp_syncookies}, {name: kernel.msgmax}]}
+      containers:
+        - {name: m, image: "reg.io:5000/mongo", args: [--bind_ip_all]}
+        - {name: pg, image: "Bitnami/PostgreSQL:16@sha256:aa", env: [{name: POSTGRES_HOST_AUTH_METHOD, value: Trust}]}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: stores, namespace: data}
+spec:
+  template:
+    metadata: {labels: {app: stores}}
+    spec:
+      containers:
+        - name: redis
+          image: valkey/valkey:8
+          volumeMounts: [{name: c, mountPath: /etc/redis.conf}]
+          securityContext: {seccompProfile: {type: Localhost}, capabilities: {drop: [all]}, procMount: Unmasked}
+          ports: [{containerPort: 6379, hostPort: 6379}]
+        - name: es
+          image: docker.elastic.co/elasticsearch/elasticsearch:8.14.0
+          env: [{name: xpack.security.enabled, value: "FALSE"}, {name: x, valueFrom: {secretKeyRef: {name: a, key: b}}}]
+        - name: my
+          image: mysql:8
+          env: [{name: MYSQL_ALLOW_EMPTY_PASSWORD, value: 1}]
+        - name: mc
+          image: memcached
+        - name: registry
+          image: zot:latest
+          ports: [{containerPort: 5000}]
+        - name: custom
+          image: ghcr.io/acme/thing:1
+          ports: [{containerPort: 9200}]
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata: {name: proxy, namespace: kube-system}
+spec:
+  template:
+    spec:
+      containers:
+        - {name: kube-proxy, image: "registry.k8s.io/kube-proxy:v1.36.0"}
+        - {name: old, image: "registry.k8s.io/kube-scheduler:1.31"}

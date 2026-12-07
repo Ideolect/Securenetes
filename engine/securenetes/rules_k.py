@@ -135,7 +135,7 @@ ANON = {("Group", "system:unauthenticated"), ("User", "system:anonymous"), ("Gro
 def _anonymous_binding(doc, _all):
     if doc.get("kind") not in {"RoleBinding", "ClusterRoleBinding"}:
         return []
-    role = (doc.get("roleRef") or {}).get("name", "")
+    role = (doc.get("roleRef") or {}).get("name") or ""
     if role.startswith("system:"):
         return []  # Kubernetes' own default bindings
     return [f"grants role '{role}' to {s.get('name')} (anyone who can reach the API)"

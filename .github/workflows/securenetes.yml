@@ -40,8 +40,10 @@ jobs:
         run: |
           git clone -q --depth 1 https://github.com/madhuakula/kubernetes-goat.git "$RUNNER_TEMP/goat"
           git clone -q --depth 1 https://github.com/kubernetes/examples.git "$RUNNER_TEMP/k8s-examples"
+          git clone -q --depth 1 https://github.com/GoogleCloudPlatform/microservices-demo.git "$RUNNER_TEMP/msdemo"
+          git clone -q --depth 1 https://github.com/argoproj/argo-cd.git "$RUNNER_TEMP/argo-cd"
           python3 go/parity.py "$RUNNER_TEMP/securenetes" examples/vulnerable examples/hardened examples/v2 \
-            ../go/testdata "$RUNNER_TEMP/goat" "$RUNNER_TEMP/k8s-examples"
+            ../go/testdata "$RUNNER_TEMP/goat" "$RUNNER_TEMP/k8s-examples" "$RUNNER_TEMP/msdemo" "$RUNNER_TEMP/argo-cd"
 
   mirror:
     # A real Kubernetes API server (etcd + kube-apiserver) judges our fixes: attack and heal are tested

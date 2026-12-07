@@ -264,10 +264,8 @@ func missingNetpol(d k8s.Doc, all []k8s.Doc) []string {
 		return nil
 	}
 	ns := d.Namespace()
-	for _, o := range all {
-		if o.Kind() == "NetworkPolicy" && o.Namespace() == ns {
-			return nil
-		}
+	if index(all).nsNetpol[ns] {
+		return nil
 	}
 	return []string{fmt.Sprintf("namespace '%s' has no NetworkPolicy; all pod traffic is allowed", ns)}
 }
@@ -397,8 +395,8 @@ var Base = []*Rule{
 		Solution: "Add a default-deny NetworkPolicy to the namespace, then allow only needed traffic."},
 }
 
-// All rules known to the Go engine.
-var All = Base
+// All rules known to the Go engine, in the Python engine's order.
+var All = append(append(append([]*Rule{}, Base...), KRules...), MoreRules...)
 
 // Scan runs rules over docs and sorts findings like the Python engine (severity desc, rule, resource; stable).
 func Scan(docs []k8s.Doc, rules []*Rule) []Finding {

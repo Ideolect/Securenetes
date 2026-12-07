@@ -79,7 +79,7 @@ def load_docs(paths: Iterable[str | Path]) -> list[dict]:
         if any(chart in f.resolve().parents for chart in rendered):
             continue  # already scanned as rendered output
         try:
-            with f.open() as fh:
+            with f.open("rb") as fh:   # bytes: PyYAML detects UTF-8/UTF-16 from the BOM (Windows editors)
                 raw = list(yaml.safe_load_all(fh))
         except (yaml.YAMLError, UnicodeDecodeError) as exc:
             # One broken file (e.g. an unrendered Helm template) must not hide holes in the rest.
@@ -133,4 +133,10 @@ def pod_labels(doc: dict) -> dict:
 
 
 def containers(spec: dict) -> list[dict]:
-    return list(spec.get("containers") or []) + list(spec.get("initContainers") or [])
+    """Containers then initContainers; anything that is not a mapping (a broken or templated entry) is ignored."""
+    out = []
+    for key in ("containers", "initContainers"):
+        v = spec.get(key)
+        if isinstance(v, list):
+            out.extend(c for c in v if isinstance(c, dict))
+    return out

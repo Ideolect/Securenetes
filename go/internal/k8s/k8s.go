@@ -430,6 +430,7 @@ func fromNode(n *yaml.Node) (any, error) {
 		return out, nil
 	case yaml.MappingNode:
 		out := map[string]any{}
+		var order []string
 		var merged []map[string]any
 		for i := 0; i+1 < len(n.Content); i += 2 {
 			k, vn := n.Content[i], n.Content[i+1]
@@ -450,19 +451,32 @@ func fromNode(n *yaml.Node) (any, error) {
 				}
 				continue
 			}
+			if kk := k; kk.Kind == yaml.AliasNode && kk.Alias != nil {
+				k = kk.Alias
+			}
+			if k.Kind == yaml.MappingNode || k.Kind == yaml.SequenceNode {
+				return nil, fmt.Errorf("line %d: unhashable key", k.Line) // PyYAML refuses these (e.g. {{template}})
+			}
 			key, err := fromNode(k)
 			if err != nil {
 				return nil, err
 			}
-			out[PyStr(key)] = v // last one wins, like PyYAML
+			ks := PyStr(key)
+			if _, seen := out[ks]; !seen {
+				order = append(order, ks)
+			}
+			out[ks] = v // last one wins, like PyYAML
 		}
-		for _, m := range merged { // explicit keys and earlier merges win
-			for k, v := range m {
+		var mergedOrder []string
+		for _, m := range merged { // explicit keys and earlier merges win; PyYAML puts merged keys first
+			for _, k := range Keys(m) {
 				if _, ok := out[k]; !ok {
-					out[k] = v
+					out[k] = m[k]
+					mergedOrder = append(mergedOrder, k)
 				}
 			}
 		}
+		setKeys(out, append(mergedOrder, order...))
 		return out, nil
 	}
 	if n.Kind == yaml.ScalarNode && n.Style == 0 && n.Tag == "!!str" {
