@@ -1,0 +1,8 @@
+name: tests
+on: [pull_request]
+jobs:
+  test:
+    runs-on: [self-hosted, linux]          # CI005: PR code on a persistent runner
+    steps:
+      - uses: actions/checkout@v4
+      - run: make test

@@ -15,6 +15,8 @@
   securenetes ask "QUESTION"                  answer from the index, fixes first
   securenetes mirror PATH -o OUT              canaried copy of manifests for the twin
   securenetes verify PATH [--twin-context C]  dual-gate check of the heal before it ships
+  securenetes cicd PATH [--fix -o OUT]        CI/CD pipeline holes (GitHub Actions, GitLab CI)
+  securenetes report --k8s P --cicd P         Markdown PR report, solution first
 
 Paid features are unlocked by a signed licence (see license.py); without one
 you are on the Free plan. Exit code 4 = your plan does not include that.
@@ -31,13 +33,14 @@ import urllib.request
 from pathlib import Path
 
 from . import __version__, images
+from . import cicd, report
 from .chokepoints import choke_points
 from .knowledge import DEFAULT_DB, Knowledge
 from .mirror import KubectlTwin, canary, verify_heal
 from .coverage import report as coverage_report
 from .intel import engine as intel
 from .intel.tools import SOURCE
-from .fixer import fix_docs, regression_test_source, write_docs
+from .fixer import fix_docs, regression_test_source, write_docs, write_in_place
 from .graph import attack_paths, build_graph
 from .license import DEFAULT_PATH, LicenseError, NotEntitled, load_entitlement, save_token, verify
 from .loader import load_docs as _load_docs
@@ -100,8 +103,14 @@ def cmd_fix(a) -> int:
     docs = load_docs(a.paths)
     fixed, rep = fix_docs(docs)
     out = Path(a.out)
-    for p in write_docs(fixed, out):
-        print(f"wrote {p}")
+    if a.in_place:
+        changed = {f.source for f in rep.fixed}
+        for p in write_in_place([d for d in fixed if d.get("_source") in changed]):
+            print(f"fixed in place {p}")
+    else:
+        for p in write_docs(fixed, out):
+            print(f"wrote {p}")
+    out.mkdir(parents=True, exist_ok=True)
     test_file = out / "test_securenetes_regression.py"
     test_file.write_text(regression_test_source(rep))
     print(f"wrote {test_file}")
@@ -150,7 +159,71 @@ def cmd_gate(a) -> int:
     return 0
 
 
+def cmd_cicd(a) -> int:
+    _ent.require("scan")
+    pipes = cicd.load_pipelines(a.paths)
+    if a.fix:
+        _ent.require("fix")
+        fixed, closed, after = cicd.fix_pipelines(pipes)
+        out = Path(a.out)
+        changed = {f.source for f in closed}
+        for p in fixed:
+            if a.in_place:
+                if p["path"] in changed:
+                    Path(p["path"]).write_text(cicd.dump_pipeline(p))
+                    print(f"fixed in place {p['path']}")
+                continue
+            name = Path(p["path"]).name
+            dest = out / ".github" / "workflows" / name if ".github/workflows" in p["path"] else out / name
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_text(cicd.dump_pipeline(p))
+            print(f"wrote {dest}")
+        manual = after
+        print(f"\nfixed and verified: {len(closed)}   still open (manual): {len(manual)}")
+        if manual:
+            print("\nManual fixes (solution first):")
+            _print_findings(manual)
+        return 0
+    findings = cicd.scan_pipelines(pipes)
+    if a.json:
+        print(json.dumps({"pipelines": [p["path"] for p in pipes], "findings": [f.to_dict() for f in findings]},
+                         indent=2))
+    else:
+        _print_findings(findings)
+        print(f"\n{len(findings)} findings in {len(pipes)} pipeline files.")
+    return 2 if a.fail_on and at_or_above(findings, a.fail_on) else 0
+
+
+def cmd_report(a) -> int:
+    _ent.require("scan")
+    if not a.k8s and not a.cicd:
+        raise NotEntitled("SOLUTION: pass --k8s PATH and/or --cicd PATH.\n    problem:  nothing to report on.")
+    md, findings = report.build(a.k8s, a.cicd, with_paths=_ent.allows("intel"),
+                                on_docs=lambda docs: _ent.check_limit("max_resources", len(docs)))
+    if a.out:
+        Path(a.out).write_text(md)
+        print(f"wrote {a.out}")
+    else:
+        print(md)
+    locked = load_lock(a.lock)
+    if any(f.rule_id in locked for f in findings):
+        print("REGRESSION: a locked rule came back.", file=sys.stderr)
+        return 3
+    return 2 if a.fail_on and at_or_above(findings, a.fail_on) else 0
+
+
 def cmd_coverage(a) -> int:
+    if a.cicd:
+        rows = cicd.coverage()
+        if a.json:
+            print(json.dumps(rows, indent=2))
+            return 0
+        covered = sum(1 for r in rows if r["rules"])
+        print(f"OWASP Top 10 CI/CD Security Risks: {covered}/{len(rows)} risks covered by pipeline rules\n")
+        for r in rows:
+            print(f"{'OK ' if r['rules'] else '-- '}{r['risk']} {r['title']}\n     rules: {', '.join(r['rules']) or 'none'}"
+                  + (f"\n     gap: {r['gap']}" if r["gap"] else ""))
+        return 0
     rows = coverage_report()
     if a.json:
         print(json.dumps(rows, indent=2))
@@ -449,13 +522,31 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--json", action="store_true")
     s.set_defaults(func=cmd_verify)
 
+    s = sub.add_parser("cicd", help="scan CI/CD pipelines (GitHub Actions, GitLab CI)")
+    s.add_argument("paths", nargs="+")
+    s.add_argument("--json", action="store_true")
+    s.add_argument("--fail-on", choices=LEVELS)
+    s.add_argument("--fix", action="store_true", help="write patched pipelines (permissions, injection)")
+    s.add_argument("-o", "--out", default="securenetes-fixed-ci")
+    s.add_argument("--in-place", action="store_true", help="rewrite the original pipeline files")
+    s.set_defaults(func=cmd_cicd)
+
+    s = sub.add_parser("report", help="Markdown report for a pull request (solution first)")
+    s.add_argument("--k8s", nargs="+", help="Kubernetes manifest folders")
+    s.add_argument("--cicd", nargs="+", help="repo root or pipeline files")
+    s.add_argument("-o", "--out", help="write Markdown here instead of stdout")
+    s.add_argument("--fail-on", choices=LEVELS)
+    s.set_defaults(func=cmd_report)
+
     s = sub.add_parser("coverage", help="OWASP Kubernetes Top 10 coverage of the rules")
     s.add_argument("--json", action="store_true")
+    s.add_argument("--cicd", action="store_true", help="OWASP Top 10 CI/CD Security Risks instead")
     s.set_defaults(func=cmd_coverage)
 
     s = sub.add_parser("fix", help="write patched manifests and a regression test")
     s.add_argument("paths", nargs="+")
     s.add_argument("-o", "--out", default="securenetes-fixed")
+    s.add_argument("--in-place", action="store_true", help="rewrite the original files (for a fix pull request)")
     s.set_defaults(func=cmd_fix)
 
     s = sub.add_parser("switch", help="compare two versions of the infra")
