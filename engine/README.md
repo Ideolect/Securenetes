@@ -6,7 +6,7 @@ Securenetes runs the Cyber Intelligence loop on every change ("switch"):
 
 1. **Map** – turn manifests (later: the live cluster) into a graph of workloads, services, service accounts, roles and secrets.
 2. **Visualize** – an HTML attack graph; red edges are real attack paths.
-3. **Probe** – 38 deterministic rules covering all of the OWASP Kubernetes Top 10, plus attack paths from the internet to secrets, the node, or cluster-admin.
+3. **Probe** – 41 deterministic rules covering all of the OWASP Kubernetes Top 10, plus attack paths from the internet to secrets, the node, or cluster-admin.
 4. **Switch detect** – compare old vs new infra; report only the holes this change added.
 5. **Fix fit** – write patched YAML and a regression test; each fix is verified by re-scanning.
 6. **Regression lock** – rules a fix removed are locked; CI and the admission gate refuse them forever.
@@ -92,15 +92,25 @@ The Firecracker/KVM prober (snapshot restore per attack path) plugs into the `Pr
 - The mirror is a kind/vcluster copy of the manifests with schema-only, synthetic data: similar to production, never
   an exact copy, and no customer data leaves their side.
 
+## Dependencies (JavaScript, PHP, Python)
+
+`securenetes deps .` reads `package-lock.json`, `composer.lock`, `requirements*.txt` (pinned `==`), `poetry.lock`
+and `Pipfile.lock`, and checks every exact version against [OSV](https://osv.dev). Only package names and versions
+leave the machine. One finding per package: how many known holes, the worst ones, and the one version that closes
+them all. `--fix` bumps pinned `requirements.txt` lines, but only inside the same major version; major upgrades and
+npm/composer bumps come as exact commands to run and test. `--offline` lists packages without the lookup.
+
 ## Plans and payment unlock
 
 A company pays once per cycle, Securenetes verifies the payment, and every machine and cluster holding that company's licence unlocks, the same way a Pro upgrade works but per tenant.
 
+Free shows every hole; paid closes them and keeps them closed.
+
 | Plan | For | Unlocks | Limits |
 |---|---|---|---|
-| Free | anyone trying it | scan, viz | 50 resources |
-| Startup | small business | + json, switch, fix, lock | 500 resources, 1 cluster |
-| Business | production clusters | + admission gate | 5,000 resources, 5 clusters |
+| Free | anyone trying it | every scan (Kubernetes, CI/CD, dependencies, databases), report, attack paths, ATT&CK intel, choke-point count, `ask` 3/day | 100 resources, 1 repo |
+| Startup | small business | + auto-fix, fix PRs, regression lock, switch, full choke points, unlimited `ask` | 500 resources, 1 cluster |
+| Business | production clusters | + admission gate, mirror verify (dual gate) | 5,000 resources, 5 clusters |
 | Infra | infra / platform business | everything | unlimited (custom limits per deal) |
 
 Prices and plans live in `securenetes/plans.py`.
@@ -175,6 +185,13 @@ It reads `SN_DB`, `SN_SIGNING_KID`, `SN_SIGNING_KEY`, `SN_ADMIN_TOKEN` and, for 
 | SN036 | Image neither digest-pinned nor signature-verified | medium | manual |
 | SN037 | Secret baked into an image layer (`scan --cve`, Trivy) | critical | manual |
 | SN038 | Image registry without authentication | high | manual |
+| SN039 | Database exposed outside the cluster (LoadBalancer/NodePort) | critical | manual |
+| SN040 | Database without authentication (Redis, Postgres trust, Mongo no auth, empty MySQL root...) | critical | manual |
+| SN041 | Database open to every pod (no restricting NetworkPolicy) | high | manual |
+
+Databases are recognised by image (postgres, mysql, mariadb, mongo, redis, elasticsearch, ...) or by the port
+they listen on. The attack graph adds a `Data/<ns>/<db>` target behind each one, so attack paths and choke
+points now end at the company's data.
 
 ### OWASP Kubernetes Top 10 coverage
 

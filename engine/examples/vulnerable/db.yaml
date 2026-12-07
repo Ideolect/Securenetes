@@ -1,0 +1,49 @@
+# Databases with the holes attackers look for first.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cache
+  namespace: shop
+spec:
+  selector:
+    matchLabels: {app: cache}
+  template:
+    metadata:
+      labels: {app: cache}
+    spec:
+      containers:
+        - name: redis
+          image: redis:7.2                  # SN040: no requirepass, SN041: no NetworkPolicy
+          ports:
+            - containerPort: 6379
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cache-public
+  namespace: shop
+spec:
+  type: LoadBalancer                        # SN039: Redis on the internet
+  selector: {app: cache}
+  ports:
+    - port: 6379
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: orders-db
+  namespace: ops
+spec:
+  serviceName: orders-db
+  selector:
+    matchLabels: {app: orders-db}
+  template:
+    metadata:
+      labels: {app: orders-db}
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:16.4
+          env:
+            - name: POSTGRES_HOST_AUTH_METHOD
+              value: trust                  # SN040: anyone can log in

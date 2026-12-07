@@ -30,5 +30,6 @@ jobs:
         with:
           k8s-path: deploy
           cicd-path: .github
+          deps-path: web api   # engine/examples/deps holds deliberately vulnerable test fixtures
           fail-on: high
           license: ${{ secrets.SECURENETES_LICENSE }}

@@ -76,6 +76,6 @@ def test_intel_cli(infra_license, capsys):
     assert "Attack paths, hop by hop" in capsys.readouterr().out
 
 
-def test_intel_needs_paid_plan(capsys):
-    assert main(["intel", "--tools"]) == 4
-    assert capsys.readouterr().err.startswith("SOLUTION: upgrade to Startup")
+def test_intel_is_part_of_free(capsys):
+    assert main(["intel", "--tools"]) == 0
+    assert "133 tools" in capsys.readouterr().out

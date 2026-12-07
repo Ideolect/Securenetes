@@ -29,7 +29,9 @@ def kb(tmp_path):
 
 def test_index_holds_rules_techniques_tools_findings(kb):
     s = kb.stats()
-    assert s["rule"] == 38 and s["technique"] == 33 and s["tool"] == 133 and s["finding"] > 0
+    from securenetes.intel.techniques import TECHNIQUES
+    from securenetes.rules import RULES
+    assert s["rule"] == len(RULES) and s["technique"] == len(TECHNIQUES) and s["tool"] == 133 and s["finding"] > 0
 
 
 def test_ask_crypto_miner_leads_with_open_fix(kb):
@@ -46,7 +48,8 @@ def test_ask_by_tool_name(kb):
 
 def test_ask_is_injection_safe(kb):
     assert kb.answer('") OR 1=1; DROP TABLE item; --')["question"]
-    assert kb.stats()["rule"] == 38
+    from securenetes.rules import RULES
+    assert kb.stats()["rule"] == len(RULES)
 
 
 def test_import_external_repos(kb, tmp_path):

@@ -32,6 +32,7 @@ RULE_RISKS = {
     "SN030": ["K09", "K06", "K08"], "SN031": ["K09", "K06"], "SN032": ["K09", "K08"],
     "SN033": ["K10"], "SN034": ["K10"],
     "SN035": ["K07"], "SN036": ["K02"], "SN037": ["K02", "K08"], "SN038": ["K02", "K06"],
+    "SN039": ["K07"], "SN040": ["K06"], "SN041": ["K07"],
 }
 
 # Capabilities outside the rule list that also answer a risk.

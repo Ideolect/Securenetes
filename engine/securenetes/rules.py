@@ -290,6 +290,10 @@ from .rules_gap import GAP_RULES  # noqa: E402  (SN035-SN038: gaps found by tool
 
 RULES.extend(GAP_RULES)
 
+from .rules_db import DB_RULES  # noqa: E402  (SN039-SN041: databases)
+
+RULES.extend(DB_RULES)
+
 RULES_BY_ID = {r.id: r for r in RULES}  # filled after all rule packs load
 
 

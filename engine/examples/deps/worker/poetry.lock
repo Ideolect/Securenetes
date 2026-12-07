@@ -1,0 +1,9 @@
+[[package]]
+name = "Jinja2"
+version = "3.1.2"
+description = "A very fast and expressive template engine."
+
+[[package]]
+name = "celery"
+version = "5.3.6"
+description = "Distributed Task Queue."
