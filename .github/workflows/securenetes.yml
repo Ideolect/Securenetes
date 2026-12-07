@@ -28,7 +28,7 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065   # v5
         with:
           python-version: "3.12"
-      - run: pip install ./engine
+      - run: pip install ./engine jsonschema
       - name: vet, test, build
         working-directory: go
         run: |
@@ -44,6 +44,10 @@ jobs:
           git clone -q --depth 1 https://github.com/argoproj/argo-cd.git "$RUNNER_TEMP/argo-cd"
           python3 go/parity.py "$RUNNER_TEMP/securenetes" examples/vulnerable examples/hardened examples/v2 \
             ../go/testdata "$RUNNER_TEMP/goat" "$RUNNER_TEMP/k8s-examples" "$RUNNER_TEMP/msdemo" "$RUNNER_TEMP/argo-cd"
+      - name: output matches the contract (schemas/scan-result.v1.json)
+        run: |
+          "$RUNNER_TEMP/securenetes" scan --json --fail-on critical "$RUNNER_TEMP/argo-cd" engine/examples > "$RUNNER_TEMP/out.json" || true
+          python3 -c "import json,sys,jsonschema; jsonschema.validate(json.load(open(sys.argv[1])), json.load(open('schemas/scan-result.v1.json'))); print('contract ok')" "$RUNNER_TEMP/out.json"
 
   mirror:
     # A real Kubernetes API server (etcd + kube-apiserver) judges our fixes: attack and heal are tested

@@ -64,11 +64,12 @@ Do not ask him to repeat these points.
 
 ## Working rules
 
-- **Two engines, both kept, both must work.** Go (`go/`) is the fast single binary for customers'
-  machines and new runtime parts (gate, agents, collectors). Python (`engine/`) stays and keeps working.
-  Every rule ported to Go must give byte-identical findings to Python (`go/parity.py`, CI job `go`); a
-  fix or new rule goes into both engines in the same PR. Never delete a working Python feature. See
-  `go/README.md`.
+- **One product, unified architecture** (`ARCHITECTURE.md`): Go = data plane (everything that runs in
+  the customer's infra: scan rules, gate, agents/collectors, enforcement), Python = brain (graph, choke
+  points, intel/heal/catalog, knowledge, AI, reports, orchestration), Python API = control plane today,
+  Next.js = frontend. They talk only through versioned contracts in `schemas/`. No logic is written twice:
+  rules live in Go; the Python rule code is the parity reference until the brain calls the Go binary, then
+  it retires. Never break a working feature on the way.
 
 - Product depth comes before the trademark.
 - Auto-fix only when it is safe (e.g. dependency bumps stay within the same major version);
