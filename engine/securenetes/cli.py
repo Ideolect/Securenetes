@@ -328,28 +328,44 @@ def cmd_intel(a) -> int:
             print(f"  {scope:11} {n}")
         print(f"\nTools with a heal plan: {cov['tools_with_heal_plan']}/{cov['unique_tools']}")
         print(f"Kubernetes tools also detected by Securenetes rules today: {len(cov['k8s_tools_fully_mapped'])}")
+        packs = ", ".join(f"{p} {n}" for p, n in cov["catalog_packs"].items())
+        print(f"Catalog packs (grow without code): {packs}; with heal plan: "
+              f"{cov['catalog_tools_with_heal_plan']}/{cov['catalog_tools']}")
         for domain, names in cov["detection_waits_for_collector"].items():
             print(f"  detection waits for the {domain} collector: {len(names)} tools")
         return 0
-    if not a.paths:
+    if not a.paths and not a.tool:
         raise NotEntitled("SOLUTION: give manifest folders, e.g. `securenetes intel k8s/`, or use --tools.\n"
                           "    problem:  nothing to analyse.")
-    docs = load_docs(a.paths)
+    docs = load_docs(a.paths) if a.paths else []
     findings = scan(docs)
     if a.tool:
+        from .intel.heal import heal_plan, layers_for
         try:
-            rep = intel.tool_report(a.tool, findings)
-        except KeyError:
+            reps = [intel.tool_report(name, findings) for name in a.tool]
+        except KeyError as e:
             raise NotEntitled(f"SOLUTION: run `securenetes intel --tools --json` for known names.\n"
-                              f"    problem:  unknown tool '{a.tool}'.") from None
+                              f"    problem:  unknown tool {e}.") from None
+        open_ids = list(dict.fromkeys(t["id"] for r in reps for t in r["techniques"] if t["status"] != "blocked"))
+        plan = heal_plan(open_ids)
         if a.json:
-            print(json.dumps(rep, indent=2))
+            print(json.dumps(reps[0] if len(reps) == 1 else {"tools": reps, "heal_plan": plan}, indent=2))
             return 0
-        print(f"{rep['tool']} ({rep['tactic']}, scope: {rep['scope']})")
-        if not rep["techniques"]:
-            print("  Needs nothing inside your cluster: defend it outside Kubernetes (hosts, AD, people).")
-        for t in rep["techniques"]:
-            _print_technique(t)
+        if len(reps) > 1:
+            print(f"SOLUTION: one heal plan against {len(reps)} tools together "
+                  f"({len(open_ids)} techniques not blocked yet), close first, respond last:")
+            for i, stage in enumerate(s for s in plan if plan[s]):
+                print(f"{i + 1}. {stage.upper()}")
+                for h in plan[stage]:
+                    print(f"   - {h['tool']} [{h['autonomy']}]: {h['how']} ({h['technique']})")
+            print()
+        for rep in reps:
+            print(f"{rep['tool']} ({rep['tactic']}, scope: {rep['scope']})")
+            for t in rep["techniques"]:
+                _print_technique(t)
+                if len(reps) == 1:
+                    for h in layers_for(t["id"]):
+                        print(f"    heal {h['stage']:8} {h['autonomy']:8} {h['tool']}: {h['how']}")
         return 0
     rows = intel.analyze(findings)
     g = build_graph(docs)
@@ -592,7 +608,7 @@ def main(argv: list[str] | None = None) -> int:
 
     s = sub.add_parser("intel", help="ATT&CK view: how attackers would use your holes, and the heal")
     s.add_argument("paths", nargs="*")
-    s.add_argument("--tool", help="what one red-team tool could do here, e.g. LinPEAS")
+    s.add_argument("--tool", nargs="+", help="what red-team tools could do here (one or many), e.g. LinPEAS Responder mqtt-pwn")
     s.add_argument("--tools", action="store_true", help="coverage of the red-team tool list")
     s.add_argument("--heal", action="store_true", help="heal map: which open tools prevent / detect / respond")
     s.add_argument("--json", action="store_true")

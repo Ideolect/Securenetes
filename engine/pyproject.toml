@@ -19,7 +19,8 @@ securenetes = "securenetes.cli:main"
 securenetes-billing = "securenetes.billing.cli:main"
 
 [tool.setuptools]
-packages = ["securenetes", "securenetes.billing", "securenetes.intel"]
+packages = ["securenetes", "securenetes.billing", "securenetes.intel", "securenetes.intel.catalog"]
 
 [tool.setuptools.package-data]
 "securenetes.billing" = ["pay.html"]
+"securenetes.intel.catalog" = ["*.yaml"]

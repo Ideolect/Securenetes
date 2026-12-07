@@ -15,6 +15,7 @@ from .techniques import TECHNIQUES as TECHNIQUES  # re-exported for the CLI
 from .heal import EXTRA_ATTACK_TOOLS, layers_for
 from .techniques import BY_ID, TECHNIQUES
 from .tools import SOURCE_ENTRIES, TOOLS
+from .catalog import CATALOG_TOOLS, PACKS  # noqa: E402  (growing YAML packs: IoT, ...)
 
 SEV = {"info": 0, "low": 1, "medium": 2, "high": 3, "critical": 4}
 
@@ -22,6 +23,7 @@ SEV = {"info": 0, "low": 1, "medium": 2, "high": 3, "critical": 4}
 def tools_for(technique_id: str) -> list[str]:
     names = [n for n, (_, _, techs) in TOOLS.items() if technique_id in techs]
     names += [n for n, (_, techs) in EXTRA_ATTACK_TOOLS.items() if technique_id in techs]
+    names += [n for n, (_, _, techs, _, _) in CATALOG_TOOLS.items() if technique_id in techs]
     return sorted(set(names), key=str.lower)
 
 
@@ -87,6 +89,9 @@ def tool_coverage() -> dict:
             (partial if k8s_gaps else defended).append(name)
     return {"source_entries": SOURCE_ENTRIES, "unique_tools": len(TOOLS), "by_scope": dict(scopes),
             "tools_with_heal_plan": len(healed),
+            "catalog_packs": {p: i["attack_tools"] for p, i in PACKS.items()},
+            "catalog_tools": len(CATALOG_TOOLS),
+            "catalog_tools_with_heal_plan": sum(all(layers_for(t) for t in v[2]) for v in CATALOG_TOOLS.values()),
             "k8s_tools_fully_mapped": sorted(defended), "k8s_tools_with_gaps": sorted(partial),
             "detection_waits_for_collector": {d: sorted(set(v)) for d, v in sorted(waiting.items())}}
 
@@ -97,10 +102,14 @@ def tool_report(name: str, findings: list[Finding]) -> dict:
         tactic, scope, techs = TOOLS[match]
     else:
         match = next((n for n in EXTRA_ATTACK_TOOLS if n.lower() == name.lower()), None)
-        if not match:
-            raise KeyError(name)
-        scope, techs = EXTRA_ATTACK_TOOLS[match]
-        tactic = "Exploit development" if scope == "exploit-dev" else "Reconnaissance / Initial Access"
+        if match:
+            scope, techs = EXTRA_ATTACK_TOOLS[match]
+            tactic = "Exploit development" if scope == "exploit-dev" else "Reconnaissance / Initial Access"
+        else:
+            match = next((n for n in CATALOG_TOOLS if n.lower() == name.lower()), None)
+            if not match:
+                raise KeyError(name)
+            tactic, scope, techs, _, _ = CATALOG_TOOLS[match]
     rows = {r["id"]: r for r in analyze(findings)}
     return {"tool": match, "tactic": tactic, "scope": scope,
             "techniques": [rows[t] for t in techs]}
