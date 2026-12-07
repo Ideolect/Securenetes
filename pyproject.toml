@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "securenetes"
+version = "0.1.0"
+description = "Kubernetes holes, found and closed for good."
+requires-python = ">=3.10"
+license = { file = "LICENSE" }
+classifiers = ["License :: Other/Proprietary License", "Private :: Do Not Upload"]
+dependencies = ["PyYAML>=6", "cryptography>=41"]
+
+[project.optional-dependencies]
+test = ["pytest>=7"]
+
+[project.scripts]
+securenetes = "securenetes.cli:main"
+securenetes-billing = "securenetes.billing.cli:main"
+
+[tool.setuptools]
+packages = ["securenetes", "securenetes.billing", "securenetes.intel"]
+
+[tool.setuptools.package-data]
+"securenetes.billing" = ["pay.html"]

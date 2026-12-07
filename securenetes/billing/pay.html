@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Securenetes – Upgrade</title>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 860px; margin: 2rem auto; padding: 0 1rem; color: #1a1a1a; }
+  h1 { margin-bottom: .25rem; } .sub { color: #555; margin-top: 0; }
+  .plans { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: .75rem; margin: 1.5rem 0; }
+  .plan { border: 1px solid #ccc; border-radius: 10px; padding: 1rem; cursor: pointer; }
+  .plan.sel { border: 2px solid #0b5; background: #f3fff7; }
+  .plan h3 { margin: 0; } .price { font-size: 1.3rem; font-weight: 600; } .for, .feat { font-size: .85rem; color: #555; }
+  label { display: block; margin: .75rem 0 .25rem; font-weight: 600; }
+  input, select { width: 100%; padding: .55rem; font: inherit; box-sizing: border-box; }
+  button { margin-top: 1rem; padding: .7rem 1.4rem; font: inherit; font-weight: 600; background: #0b5; color: #fff; border: 0; border-radius: 8px; cursor: pointer; }
+  #out { margin-top: 1.5rem; white-space: pre-wrap; word-break: break-all; font-family: ui-monospace, monospace; font-size: .85rem; }
+  .err { color: #b00; } .ok { color: #070; }
+</style>
+</head>
+<body>
+<h1>Unlock Securenetes for your company</h1>
+<p class="sub">Pay once per cycle; every machine and cluster with your licence unlocks.</p>
+
+<div class="plans" id="plans"></div>
+
+<label for="cycle">Billing cycle</label>
+<select id="cycle"><option value="monthly">Monthly</option><option value="yearly">Yearly</option></select>
+
+<label for="key">Company API key (snk_…)</label>
+<input id="key" type="password" autocomplete="off" placeholder="snk_...">
+
+<button id="pay">Pay and unlock</button>
+<div id="out"></div>
+
+<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+<script>
+let plans = [], chosen = null;
+const $ = id => document.getElementById(id);
+const out = (text, cls) => { $("out").className = cls || ""; $("out").textContent = text; };
+const rupees = p => "₹" + (p / 100).toLocaleString("en-IN");
+
+function draw() {
+  const cyc = $("cycle").value, box = $("plans");
+  box.replaceChildren();
+  plans.filter(p => p.prices[cyc]).forEach(p => {
+    const d = document.createElement("div");
+    d.className = "plan" + (chosen === p.id ? " sel" : "");
+    const h = document.createElement("h3"); h.textContent = p.name;
+    const pr = document.createElement("div"); pr.className = "price"; pr.textContent = rupees(p.prices[cyc]) + (cyc === "monthly" ? "/mo" : "/yr");
+    const f = document.createElement("div"); f.className = "for"; f.textContent = "For: " + p.for;
+    const ft = document.createElement("div"); ft.className = "feat"; ft.textContent = p.features.join(" · ");
+    d.append(h, pr, f, ft);
+    d.onclick = () => { chosen = p.id; draw(); };
+    box.append(d);
+  });
+}
+
+async function api(path, body) {
+  const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json",
+    "Authorization": "Bearer " + $("key").value.trim() }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || ("HTTP " + r.status));
+  return j;
+}
+
+$("cycle").onchange = draw;
+$("pay").onclick = async () => {
+  if (!chosen) return out("Choose a plan first.", "err");
+  if (!$("key").value.trim().startsWith("snk_")) return out("Enter your company API key.", "err");
+  try {
+    const o = await api("/v1/checkout", { plan: chosen, cycle: $("cycle").value });
+    new Razorpay({
+      key: o.key_id, amount: o.amount, currency: o.currency, order_id: o.provider_order_id,
+      name: "Securenetes", description: o.plan + " (" + o.cycle + ")",
+      prefill: { name: o.name, email: o.email },
+      handler: async resp => {
+        out("Verifying payment…");
+        try {
+          const res = await api("/v1/checkout/confirm", resp);
+          out("Unlocked: " + res.tenant.plan + " plan until " +
+              new Date(res.tenant.period_end * 1000).toISOString().slice(0, 10) +
+              "\n\nOn each machine run:\n  securenetes license activate '" + res.license + "'" +
+              "\n\nor set SECURENETES_BILLING_URL + SECURENETES_API_KEY and run: securenetes license pull", "ok");
+        } catch (e) {
+          out("Payment received but not confirmed yet: " + e.message +
+              "\nIt will unlock automatically within a few minutes (server webhook). Then run: securenetes license pull", "err");
+        }
+      },
+      modal: { ondismiss: () => out("Payment cancelled.", "err") }
+    }).open();
+  } catch (e) { out(e.message, "err"); }
+};
+
+fetch("/v1/plans").then(r => r.json()).then(j => { plans = j.plans; draw(); });
+</script>
+</body>
+</html>

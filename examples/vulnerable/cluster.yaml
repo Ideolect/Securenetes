@@ -1,0 +1,189 @@
+# Cluster-level holes (OWASP K01-K10) that a real cluster can have.
+# Static pod manifests come from /etc/kubernetes/manifests; the rest from git.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ops                       # SN022: no Pod Security Admission label
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: kube-apiserver
+  namespace: kube-system
+spec:
+  containers:
+    - name: kube-apiserver
+      image: registry.k8s.io/kube-apiserver:v1.31.4      # SN034: past end of life
+      command:
+        - kube-apiserver
+        - --authorization-mode=AlwaysAllow               # SN030
+        - --token-auth-file=/etc/kubernetes/tokens.csv   # SN025
+        - --insecure-port=8080                           # SN030
+        # no --anonymous-auth=false (SN025), no audit flags (SN023), no encryption config (SN030)
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: etcd
+  namespace: kube-system
+spec:
+  containers:
+    - name: etcd
+      image: registry.k8s.io/etcd:3.5.15-0
+      command: ["etcd", "--listen-client-urls=http://0.0.0.0:2379"]   # SN032: no TLS, no client certs
+---
+apiVersion: kubelet.config.k8s.io/v1beta1
+kind: KubeletConfiguration
+authentication:
+  anonymous:
+    enabled: true                 # SN031
+authorization:
+  mode: AlwaysAllow               # SN031
+readOnlyPort: 10255               # SN031
+---
+apiVersion: audit.k8s.io/v1
+kind: Policy
+rules:
+  - level: None                   # SN024: records nothing
+---
+apiVersion: v1
+kind: Config                      # kubeconfig committed to git
+users:
+  - name: admin
+    user:
+      token: abcdef.0123456789abcdef   # SN026 (fake)
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: ci-bot-token
+  namespace: ops
+  annotations:
+    kubernetes.io/service-account.name: ci-bot
+type: kubernetes.io/service-account-token   # SN026: never-expiring token
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: db-creds
+  namespace: ops
+type: Opaque
+stringData:
+  password: hunter2               # SN028 (fake)
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: app-config
+  namespace: ops
+data:
+  LOG_LEVEL: debug
+  STRIPE_API_KEY: sk_test_fake    # SN029 (fake)
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: deployer
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "pods/exec"]
+    verbs: ["create", "get"]      # SN020
+  - apiGroups: ["rbac.authorization.k8s.io"]
+    resources: ["clusterroles"]
+    verbs: ["bind", "escalate"]   # SN020
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: deployer-for-everyone
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: deployer
+subjects:
+  - kind: Group
+    name: system:unauthenticated  # SN021: anyone on the internet
+    apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-everything
+  namespace: ops
+spec:
+  podSelector: {}
+  policyTypes: ["Ingress", "Egress"]
+  ingress:
+    - {}                          # SN027
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0       # SN027: reaches 169.254.169.254
+---
+apiVersion: batch/v1beta1         # SN033: removed in 1.25
+kind: CronJob
+metadata:
+  name: nightly
+  namespace: ops
+spec:
+  schedule: "0 2 * * *"
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: Never
+          securityContext:
+            sysctls:
+              - name: kernel.msgmax          # SN018
+                value: "65536"
+          containers:
+            - name: job
+              image: ghcr.io/example/job:2.1.0
+              ports:
+                - containerPort: 9000
+                  hostPort: 9000             # SN017
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: old-landing
+  namespace: ops
+spec:
+  type: ExternalName
+  externalName: acme-landing.herokuapp.com   # SN035: claimable if the Heroku app is deleted
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: promo
+  namespace: ops
+spec:
+  rules:
+    - host: promo.acme.example
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: promo-site          # SN035: no such Service (dangling route)
+                port:
+                  number: 80
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: registry
+  namespace: ops
+spec:
+  selector:
+    matchLabels: {app: registry}
+  template:
+    metadata:
+      labels: {app: registry}
+    spec:
+      containers:
+        - name: registry
+          image: registry:2.8.3           # SN038: no REGISTRY_AUTH
+          ports:
+            - containerPort: 5000

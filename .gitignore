@@ -1,0 +1,15 @@
+__pycache__/
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.venv/
+securenetes-fixed/
+securenetes-report.html
+*.pem
+*.key
+*.crt
+*.db
+*.db-wal
+*.db-shm
+.env

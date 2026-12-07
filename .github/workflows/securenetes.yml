@@ -1,0 +1,36 @@
+# Runs Securenetes on every pull request that touches Kubernetes manifests.
+# Blocks the merge on high/critical holes or on any regression of a locked rule.
+name: securenetes
+on:
+  pull_request:
+    paths: ["k8s/**", "**/*.yaml", "**/*.yml"]
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    env:
+      # switch/fix/lock need a paid plan: add the licence as the repo secret SECURENETES_LICENSE.
+      SECURENETES_LICENSE: ${{ secrets.SECURENETES_LICENSE }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install .
+      - name: Switch check (only new holes in this PR)
+        env:
+          BASE_REF: ${{ github.base_ref }}   # passed as env, never pasted into the script
+        run: |
+          git worktree add /tmp/base "origin/$BASE_REF"
+          mkdir -p /tmp/base/k8s              # first PR: base has no manifests yet
+          securenetes switch /tmp/base/k8s k8s --fail-on high
+      - name: Full scan + attack graph
+        if: always()
+        run: securenetes scan k8s --fail-on critical && securenetes viz k8s -o securenetes-report.html
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: securenetes-report
+          path: securenetes-report.html

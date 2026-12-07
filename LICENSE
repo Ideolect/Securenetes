@@ -1,0 +1,38 @@
+Securenetes Proprietary License
+
+Copyright (c) 2026 the Securenetes owner (MSME/Udyam-registered business).
+All rights reserved.
+
+This software, including its source code, rules, documentation and any
+generated output templates (the "Software"), is confidential and proprietary.
+
+1. No licence is granted. Unless you have a separate written agreement with
+   the owner (for example a Securenetes subscription agreement), you may not
+   use, copy, modify, merge, publish, distribute, sublicense, sell, host as a
+   service, or create derivative works of the Software, in whole or in part.
+
+2. Access to the repository is given only to people the owner invites. Being
+   invited is not a licence to use the Software outside the purpose stated in
+   that invitation.
+
+3. Contributions are accepted only under the Securenetes Contributor License
+   Agreement (CLA.md). By submitting a contribution you agree to its terms.
+
+4. Confidentiality. You must keep the Software confidential and must not
+   disclose it to anyone who is not also authorised by the owner.
+
+5. No warranty. The Software is provided "AS IS", without warranty of any
+   kind, express or implied, including merchantability, fitness for a
+   particular purpose and non-infringement. In no event shall the owner be
+   liable for any claim, damages or other liability arising from the
+   Software or its use, except where a separate written agreement says
+   otherwise.
+
+6. Authorised use only. The Software must only be run against systems you own
+   or are explicitly authorised to test.
+
+7. Termination. Any breach of these terms ends your permission to access the
+   Software immediately. You must then delete every copy you hold.
+
+"Kubernetes" is a registered trademark of The Linux Foundation. Securenetes is
+not affiliated with or endorsed by The Linux Foundation or the CNCF.

@@ -1,0 +1,506 @@
+"""securenetes command line.
+
+  securenetes scan   PATH...            findings + attack paths (solution first)
+  securenetes fix    PATH... -o OUT     patched YAML + regression test
+  securenetes switch OLD NEW            what a change added, removed, or brought back
+  securenetes lock   BEFORE AFTER       lock rules that a fix fully removed
+  securenetes viz    PATH... -o FILE    HTML attack graph report
+  securenetes gate   [--port --cert --key]   admission webhook server
+  securenetes license status|activate|pull    plan this machine is on
+  securenetes coverage                        OWASP Kubernetes Top 10 scoreboard
+  securenetes intel  PATH... [--tool NAME]    how an attacker would use your holes, and the heal
+  securenetes intel  --tools                  red-team tool coverage (A-poc/RedTeam-Tools)
+  securenetes chokepoints PATH...             fewest fixes that cut every attack path
+  securenetes knowledge build [--scan --import]  build the knowledge index
+  securenetes ask "QUESTION"                  answer from the index, fixes first
+  securenetes mirror PATH -o OUT              canaried copy of manifests for the twin
+  securenetes verify PATH [--twin-context C]  dual-gate check of the heal before it ships
+
+Paid features are unlocked by a signed licence (see license.py); without one
+you are on the Free plan. Exit code 4 = your plan does not include that.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+from . import __version__, images
+from .chokepoints import choke_points
+from .knowledge import DEFAULT_DB, Knowledge
+from .mirror import KubectlTwin, canary, verify_heal
+from .coverage import report as coverage_report
+from .intel import engine as intel
+from .intel.tools import SOURCE
+from .fixer import fix_docs, regression_test_source, write_docs
+from .graph import attack_paths, build_graph
+from .license import DEFAULT_PATH, LicenseError, NotEntitled, load_entitlement, save_token, verify
+from .loader import load_docs as _load_docs
+from .rules import SEVERITY_ORDER, at_or_above, scan
+from .switch import LOCK_FILE, compare, load_lock, lockable, save_lock
+from .visualize import render
+from .webhook import serve
+
+LEVELS = list(SEVERITY_ORDER)
+EXIT_NOT_ENTITLED = 4
+
+_ent = None  # Entitlement for this run, set in main()
+
+
+def load_docs(paths):
+    docs = _load_docs(paths)
+    _ent.check_limit("max_resources", len(docs))
+    return docs
+
+
+def _print_findings(findings, out=None):
+    out = out or sys.stdout
+    for f in findings:
+        print(f"[{f.severity.upper():8}] {f.rule_id} {f.resource}", file=out)
+        print(f"    SOLUTION: {f.solution}", file=out)
+        print(f"    problem:  {f.detail}", file=out)
+
+
+def cmd_scan(a) -> int:
+    _ent.require("scan")
+    if a.json:
+        _ent.require("json")
+    if a.cve:
+        if not images.trivy_available():
+            raise NotEntitled("SOLUTION: install Trivy (https://trivy.dev) or drop --cve.\n"
+                              "    problem:  --cve needs the trivy binary on PATH.")
+        images.use(images.trivy)
+    docs = load_docs(a.paths)
+    findings = scan(docs)
+    paths = attack_paths(build_graph(docs))
+    if a.json:
+        print(json.dumps({"findings": [f.to_dict() for f in findings], "attack_paths": paths}, indent=2))
+    else:
+        _print_findings(findings)
+        print(f"\n{len(findings)} findings in {len(docs)} resources.")
+        if paths:
+            print(f"\n{len(paths)} attack paths from the internet:")
+            for p in paths:
+                print("  " + " -> ".join(p))
+    locked = load_lock(a.lock)
+    regress = [f for f in findings if f.rule_id in locked]
+    if regress:
+        print(f"\nREGRESSION: {len(regress)} findings of locked rules came back.", file=sys.stderr)
+        return 3
+    return 2 if a.fail_on and at_or_above(findings, a.fail_on) else 0
+
+
+def cmd_fix(a) -> int:
+    _ent.require("fix")
+    docs = load_docs(a.paths)
+    fixed, rep = fix_docs(docs)
+    out = Path(a.out)
+    for p in write_docs(fixed, out):
+        print(f"wrote {p}")
+    test_file = out / "test_securenetes_regression.py"
+    test_file.write_text(regression_test_source(rep))
+    print(f"wrote {test_file}")
+    print(f"\nfixed and verified: {len(rep.fixed)}   fix failed: {len(rep.failed)}   needs manual work: {len(rep.manual)}")
+    if rep.manual:
+        print("\nManual fixes (solution first):")
+        _print_findings(rep.manual)
+    return 1 if rep.failed else 0
+
+
+def cmd_switch(a) -> int:
+    _ent.require("switch")
+    old, new = scan(load_docs([a.old])), scan(load_docs([a.new]))
+    rep = compare(old, new, load_lock(a.lock))
+    print(f"switch: {len(rep.new)} new holes, {len(rep.resolved)} closed, {len(rep.unchanged)} unchanged")
+    if rep.new:
+        print("\nNew holes (solution first):")
+        _print_findings(rep.new)
+    if rep.regressions:
+        print("\nREGRESSION: locked rules fired again:")
+        _print_findings(rep.regressions)
+        return 3
+    return 2 if a.fail_on and at_or_above(rep.new, a.fail_on) else 0
+
+
+def cmd_lock(a) -> int:
+    _ent.require("lock")
+    rules = lockable(scan(load_docs([a.before])), scan(load_docs([a.after]))) | load_lock(a.lock)
+    save_lock(rules, a.lock)
+    print(f"locked {len(rules)} rules in {a.lock}: {', '.join(sorted(rules)) or 'none'}")
+    return 0
+
+
+def cmd_viz(a) -> int:
+    _ent.require("viz")
+    docs = load_docs(a.paths)
+    g = build_graph(docs)
+    Path(a.out).write_text(render(g, scan(docs), attack_paths(g)))
+    print(f"wrote {a.out}")
+    return 0
+
+
+def cmd_gate(a) -> int:
+    _ent.require("gate")
+    serve(a.port, a.cert, a.key, a.block_level, load_lock(a.lock), entitlement=_ent)
+    return 0
+
+
+def cmd_coverage(a) -> int:
+    rows = coverage_report()
+    if a.json:
+        print(json.dumps(rows, indent=2))
+        return 0
+    covered = sum(1 for r in rows if r["rules"])
+    print(f"OWASP Kubernetes Top 10 (2022): {covered}/{len(rows)} risks covered\n")
+    for r in rows:
+        mark = "OK " if r["rules"] else "-- "
+        fix = f"  auto-fix: {', '.join(r['auto_fix'])}" if r["auto_fix"] else ""
+        print(f"{mark}{r['risk']} {r['title']}\n     rules: {', '.join(r['rules']) or 'none'}{fix}")
+        if r["engine"]:
+            print(f"     engine: {r['engine']}")
+    return 0
+
+
+def cmd_intel(a) -> int:
+    _ent.require("intel")
+    if a.tools:
+        cov = intel.tool_coverage()
+        if a.json:
+            print(json.dumps(cov, indent=2))
+            return 0
+        print(f"{cov['unique_tools']} tools ({cov['source_entries']} entries) from {SOURCE}")
+        for scope, n in sorted(cov["by_scope"].items(), key=lambda x: -x[1]):
+            print(f"  {scope:11} {n}")
+        print(f"\nKubernetes-relevant tools fully mapped to Securenetes rules: {len(cov['k8s_tools_fully_mapped'])}")
+        print(f"Kubernetes-relevant tools with a known gap: {', '.join(cov['k8s_tools_with_gaps']) or 'none'}")
+        return 0
+    if not a.paths:
+        raise NotEntitled("SOLUTION: give manifest folders, e.g. `securenetes intel k8s/`, or use --tools.\n"
+                          "    problem:  nothing to analyse.")
+    docs = load_docs(a.paths)
+    findings = scan(docs)
+    if a.tool:
+        try:
+            rep = intel.tool_report(a.tool, findings)
+        except KeyError:
+            raise NotEntitled(f"SOLUTION: run `securenetes intel --tools --json` for known names.\n"
+                              f"    problem:  unknown tool '{a.tool}'.") from None
+        if a.json:
+            print(json.dumps(rep, indent=2))
+            return 0
+        print(f"{rep['tool']} ({rep['tactic']}, scope: {rep['scope']})")
+        if not rep["techniques"]:
+            print("  Needs nothing inside your cluster: defend it outside Kubernetes (hosts, AD, people).")
+        for t in rep["techniques"]:
+            _print_technique(t)
+        return 0
+    rows = intel.analyze(findings)
+    g = build_graph(docs)
+    labels = {(s, d): lbl for s, d, lbl in g.edges}
+    paths = [{"path": p, "hops": intel.explain_path(p, labels)} for p in attack_paths(g)]
+    if a.json:
+        print(json.dumps({"techniques": rows, "attack_paths": paths}, indent=2))
+        return 0
+    open_ = [r for r in rows if r["status"] == "open"]
+    print(f"{len(open_)} ATT&CK techniques are open in this infra "
+          f"({sum(r['status'] == 'closed' for r in rows)} closed, {sum(r['status'] == 'gap' for r in rows)} not checked yet)\n")
+    for t in open_:
+        _print_technique(t)
+    if paths:
+        print("Attack paths, hop by hop:")
+        for p in paths:
+            print("  " + "  ->  ".join(
+                [p["path"][0]] + [f"{h['to']} [{'/'.join(h['techniques']) or h['edge']}]" for h in p["hops"]]))
+    return 0
+
+
+def cmd_chokepoints(a) -> int:
+    _ent.require("intel")
+    docs = load_docs(a.paths)
+    res = choke_points(build_graph(docs), scan(docs))
+    if a.json:
+        print(json.dumps(res, indent=2))
+        return 0
+    if not res["paths"]:
+        print("No attack paths from the internet: nothing to cut.")
+        return 0
+    acts = res["actions"]
+    print(f"SOLUTION: {len(acts)} fix{'es' if len(acts) != 1 else ''} close all {res['paths']} attack paths:\n")
+    for i, f in enumerate(acts, 1):
+        tag = "auto-fix" if f["auto_fix"] else "manual"
+        print(f"  {i}. {f['rule'] or 'link'} {f['resource']} ({tag}): {f['how']}")
+    print("\nChoke points (most paths broken first):")
+    for p in res["choke_points"]:
+        print(f"  {p['edge'][0]} -[{p['link']}]-> {p['edge'][1]}: breaks {p['breaks_paths']} path(s), cost {p['cost']}")
+    return 0
+
+
+def cmd_knowledge(a) -> int:
+    _ent.require("intel")
+    kb = Knowledge(a.db)
+    try:
+        n = kb.build_core()
+        if a.scan:
+            n += kb.add_findings(scan(load_docs(a.scan)))
+        for f in a.imports or []:
+            n += kb.import_jsonl(f)
+        print(f"knowledge index {a.db}: {n} items written; now holds {kb.stats()}")
+    finally:
+        kb.close()
+    return 0
+
+
+def cmd_ask(a) -> int:
+    _ent.require("intel")
+    if not Path(a.db).exists():
+        raise NotEntitled("SOLUTION: run `securenetes knowledge build --scan k8s/` first.\n"
+                          "    problem:  no knowledge index yet.")
+    kb = Knowledge(a.db)
+    try:
+        ans = kb.answer(" ".join(a.question))
+    finally:
+        kb.close()
+    if a.json:
+        print(json.dumps(ans, indent=2))
+        return 0
+    if not ans["fixes"]:
+        print("No match in the index. Try other words (rule id, tool name, attack name).")
+        return 0
+    print("SOLUTION:")
+    for f in ans["fixes"][:6]:
+        flags = ("OPEN IN YOUR INFRA, " if f["open_in_your_infra"] else "") + ("auto-fix" if f["auto_fix"] else "manual")
+        print(f"  {f['rule']} ({flags}): {f['solution']}")
+    if ans["techniques"]:
+        print(f"\nattack techniques: {', '.join(ans['techniques'])}")
+    if ans["tools"]:
+        print(f"tools that do this: {', '.join(ans['tools'][:8])}")
+    if ans["findings"]:
+        print(f"seen in your infra: {'; '.join(ans['findings'][:5])}")
+    print(f"sources: {', '.join(ans['sources'])}")
+    return 0
+
+
+def cmd_mirror(a) -> int:
+    _ent.require("gate")
+    import os
+    docs = load_docs(a.paths)
+    safe, where = canary(docs, os.urandom(32))
+    out = Path(a.out)
+    for p in write_docs(safe, out):
+        print(f"wrote {p}")
+    (out / "canaries.json").write_text(json.dumps(where, indent=2))
+    print(f"\n{len(where)} secret values replaced by canaries (map in {out / 'canaries.json'}).")
+    print("Deploy this folder to the twin only. No real secret value is in it.")
+    return 0
+
+
+def cmd_verify(a) -> int:
+    _ent.require("gate")
+    import os
+    docs = load_docs(a.paths)
+    fixed, rep = fix_docs(docs)
+    paths = attack_paths(build_graph(docs))
+    twin = None
+    if a.twin_context:
+        try:
+            twin = KubectlTwin(a.twin_context)
+        except (ValueError, FileNotFoundError) as exc:
+            raise NotEntitled(f"SOLUTION: install kubectl and pass the twin cluster's context.\n"
+                              f"    problem:  {exc}") from None
+    v = verify_heal(docs, fixed, paths[0] if paths else [], os.urandom(32), twin=twin, prober=None,
+                    static_ok=not rep.failed)
+    if a.json:
+        print(json.dumps(v.to_dict(), indent=2))
+    else:
+        print(f"{'SHIP' if v.ship else 'HOLD'}: proof={v.proof}  T0={v.t0_static}  T1={v.t1_dry_run}  "
+              f"exploit_retest={v.exploit_retest}  health={v.health}")
+        for n in v.notes:
+            print(f"  note: {n}")
+    return 0 if v.ship else 1
+
+
+def _print_technique(t) -> None:
+    head = f"[{t['status'].upper():6}] {t['id']} {t['name']} ({t['tactic']})"
+    print(head)
+    if t["status"] == "open":
+        print(f"    HEAL:     auto-fix {', '.join(t['heal_auto'])} (`securenetes fix`)" if t["heal_auto"] else
+              "    HEAL:     manual fixes below")
+        for m in t["heal_manual"]:
+            print(f"              {m['rule']}: {m['solution']}")
+        print(f"    attacker: {t['approach']}")
+        print(f"    enabled by: " + "; ".join(f"{e['rule']} {e['resource']}" for e in t["enabled_by"][:4])
+              + (" ..." if len(t["enabled_by"]) > 4 else ""))
+        if t["tools"]:
+            print(f"    tools:    {', '.join(t['tools'][:6])}")
+        print(f"    detect:   {t['detect']}")
+    elif t["status"] == "gap":
+        print(f"    not checked yet: {t['gap']}")
+    print()
+
+
+def cmd_license(a) -> int:
+    if a.action == "activate":
+        token = a.token if a.token.startswith("SN1.") else Path(a.token).read_text()
+        try:
+            print(f"licence saved to {save_token(token)}")
+        except LicenseError as exc:
+            print(f"SOLUTION: copy the full licence again from your Securenetes account.\n    problem:  {exc}",
+                  file=sys.stderr)
+            return EXIT_NOT_ENTITLED
+        return cmd_license(argparse.Namespace(action="status", license=None))  # read back what was saved
+    if a.action == "pull":
+        return _pull(a)
+    e = load_entitlement(getattr(a, "license", None))
+    print(f"plan:     {e.plan}" + (f"   (tenant {e.tenant_name or e.tenant})" if e.paid else ""))
+    if e.paid:
+        print(f"expires:  {time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime(e.expires_at))}")
+    print(f"features: {', '.join(sorted(e.features))}")
+    limits = ", ".join(f"{k}={v or 'unlimited'}" for k, v in sorted(e.limits.items()))
+    print(f"limits:   {limits}")
+    if e.problem:
+        print(f"note:     using Free because {e.problem}")
+    return 0
+
+
+def _pull(a) -> int:
+    """Fetch this tenant's current licence from the billing server."""
+    server = (a.server or os.environ.get("SECURENETES_BILLING_URL", "")).rstrip("/")
+    key = os.environ.get("SECURENETES_API_KEY", "")
+    if a.api_key_file:
+        key = Path(a.api_key_file).read_text().strip()
+    if not server or not key:
+        print("SOLUTION: set SECURENETES_BILLING_URL and SECURENETES_API_KEY (or --server / --api-key-file).\n"
+              "    problem:  don't know where to fetch the licence from.", file=sys.stderr)
+        return EXIT_NOT_ENTITLED
+    if not server.startswith("https://") and not server.startswith("http://127.0.0.1"):
+        print("SOLUTION: use the https:// billing URL.\n    problem:  refusing to send the API key over plain HTTP.",
+              file=sys.stderr)
+        return EXIT_NOT_ENTITLED
+    req = urllib.request.Request(f"{server}/v1/license", headers={"Authorization": f"Bearer {key}"})
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            token = json.loads(r.read(65536))["license"]
+    except (urllib.error.URLError, KeyError, ValueError) as exc:
+        print(f"SOLUTION: check the URL, API key and that your payment went through.\n    problem:  {exc}",
+              file=sys.stderr)
+        return EXIT_NOT_ENTITLED
+    try:
+        verify(token)
+    except LicenseError as exc:
+        print(f"SOLUTION: update Securenetes; the server's signing key is newer than this build.\n"
+              f"    problem:  {exc}", file=sys.stderr)
+        return EXIT_NOT_ENTITLED
+    print(f"licence saved to {save_token(token, a.out)}")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(prog="securenetes", description="Kubernetes holes, found and closed for good.")
+    p.add_argument("--version", action="version", version=__version__)
+    p.add_argument("--lock", default=LOCK_FILE, help="regression lock file")
+    p.add_argument("--license", help="licence token or file (default: $SECURENETES_LICENSE, then ~/.config)")
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    s = sub.add_parser("scan", help="scan manifests")
+    s.add_argument("paths", nargs="+")
+    s.add_argument("--json", action="store_true")
+    s.add_argument("--fail-on", choices=LEVELS, help="exit 2 if a finding is at or above this level")
+    s.add_argument("--cve", action="store_true", help="also scan images for CVEs with Trivy (SN019)")
+    s.set_defaults(func=cmd_scan)
+
+    s = sub.add_parser("intel", help="ATT&CK view: how attackers would use your holes, and the heal")
+    s.add_argument("paths", nargs="*")
+    s.add_argument("--tool", help="what one red-team tool could do here, e.g. LinPEAS")
+    s.add_argument("--tools", action="store_true", help="coverage of the red-team tool list")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(func=cmd_intel)
+
+    s = sub.add_parser("chokepoints", help="fewest fixes that cut every attack path (min-cut)")
+    s.add_argument("paths", nargs="+")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(func=cmd_chokepoints)
+
+    s = sub.add_parser("knowledge", help="build the knowledge index")
+    s.add_argument("action", choices=["build"])
+    s.add_argument("--db", default=DEFAULT_DB)
+    s.add_argument("--scan", nargs="+", help="also index findings from these manifests")
+    s.add_argument("--import", dest="imports", nargs="+", help="JSONL of extra tool repos to index")
+    s.set_defaults(func=cmd_knowledge)
+
+    s = sub.add_parser("ask", help="ask the knowledge index; answer leads with fixes")
+    s.add_argument("question", nargs="+")
+    s.add_argument("--db", default=DEFAULT_DB)
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(func=cmd_ask)
+
+    s = sub.add_parser("mirror", help="write a canaried copy of the manifests for the twin")
+    s.add_argument("paths", nargs="+")
+    s.add_argument("-o", "--out", default="securenetes-mirror")
+    s.set_defaults(func=cmd_mirror)
+
+    s = sub.add_parser("verify", help="dual-gate check of the auto-fix before it ships")
+    s.add_argument("paths", nargs="+")
+    s.add_argument("--twin-context", help="kube context of the TWIN cluster (never production)")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(func=cmd_verify)
+
+    s = sub.add_parser("coverage", help="OWASP Kubernetes Top 10 coverage of the rules")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(func=cmd_coverage)
+
+    s = sub.add_parser("fix", help="write patched manifests and a regression test")
+    s.add_argument("paths", nargs="+")
+    s.add_argument("-o", "--out", default="securenetes-fixed")
+    s.set_defaults(func=cmd_fix)
+
+    s = sub.add_parser("switch", help="compare two versions of the infra")
+    s.add_argument("old")
+    s.add_argument("new")
+    s.add_argument("--fail-on", choices=LEVELS)
+    s.set_defaults(func=cmd_switch)
+
+    s = sub.add_parser("lock", help="lock rules a fix removed completely")
+    s.add_argument("before")
+    s.add_argument("after")
+    s.set_defaults(func=cmd_lock)
+
+    s = sub.add_parser("viz", help="HTML attack graph")
+    s.add_argument("paths", nargs="+")
+    s.add_argument("-o", "--out", default="securenetes-report.html")
+    s.set_defaults(func=cmd_viz)
+
+    s = sub.add_parser("gate", help="run the admission webhook")
+    s.add_argument("--port", type=int, default=8443)
+    s.add_argument("--cert")
+    s.add_argument("--key")
+    s.add_argument("--block-level", choices=LEVELS, default="high")
+    s.set_defaults(func=cmd_gate)
+
+    s = sub.add_parser("license", help="show, activate or fetch the licence")
+    lsub = s.add_subparsers(dest="action", required=True)
+    lsub.add_parser("status")
+    x = lsub.add_parser("activate")
+    x.add_argument("token", help="licence token, or a file holding it")
+    x = lsub.add_parser("pull")
+    x.add_argument("--server", help="billing server URL (or $SECURENETES_BILLING_URL)")
+    x.add_argument("--api-key-file", help="file with the tenant API key (or $SECURENETES_API_KEY)")
+    x.add_argument("--out", help=f"where to save it (default {DEFAULT_PATH})")
+    s.set_defaults(func=cmd_license)
+
+    a = p.parse_args(argv)
+    global _ent
+    _ent = load_entitlement(a.license)
+    try:
+        return a.func(a)
+    except NotEntitled as exc:
+        print(str(exc), file=sys.stderr)
+        return EXIT_NOT_ENTITLED
+
+
+if __name__ == "__main__":
+    sys.exit(main())
