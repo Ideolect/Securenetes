@@ -19,6 +19,21 @@ jobs:
       - run: cd action && pytest -q
       - run: cd api && pytest -q
 
+  mirror:
+    # A real Kubernetes API server (etcd + kube-apiserver) judges our fixes: attack and heal are tested
+    # against the real thing, never production.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065   # v5
+        with:
+          python-version: "3.12"
+      - run: pip install ./engine[test] pytest
+      - run: engine/tools/mirror-plane.sh start "$RUNNER_TEMP/mirror"
+      - run: cd engine && SN_MIRROR_CONTEXT=sn-mirror SN_DOCKER_MIRROR=1 pytest -q tests/test_mirror_real.py tests/test_respond_real.py tests/test_prove_real.py
+      - if: failure()
+        run: tail -50 "$RUNNER_TEMP/mirror/apiserver.log"
+
   scan:
     runs-on: ubuntu-latest
     permissions:

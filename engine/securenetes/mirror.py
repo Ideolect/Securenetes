@@ -100,11 +100,38 @@ class KubectlTwin:
             raise FileNotFoundError("kubectl not found on PATH")
         self.context, self.kubectl, self.timeout = context, kubectl, timeout
 
-    def dry_run(self, docs: list[dict]) -> tuple[bool, str]:
-        body = yaml.safe_dump_all([{k: v for k, v in d.items() if k != "_source"} for d in docs], sort_keys=False)
-        out = subprocess.run([self.kubectl, "--context", self.context, "apply", "--dry-run=server", "-f", "-"],
-                             input=body, capture_output=True, text=True, timeout=self.timeout, check=False)
+    def _kubectl(self, args: list[str], body: str) -> subprocess.CompletedProcess:
+        return subprocess.run([self.kubectl, "--context", self.context, *args, "-f", "-"],
+                              input=body, capture_output=True, text=True, timeout=self.timeout, check=False)
+
+    def prepare(self, docs: list[dict], pod_security: str = "restricted") -> tuple[bool, str]:
+        """Create the company's namespaces in the twin (only there), each with a default ServiceAccount and
+        Pod Security enforcement, so the twin's API server judges workloads like a hardened cluster."""
+        nss = sorted({d.get("metadata", {}).get("namespace") or "default" for d in docs}
+                     | {d["metadata"]["name"] for d in docs if d.get("kind") == "Namespace"})
+        objs = []
+        for ns in nss:
+            level = "privileged" if ns == "kube-system" else pod_security   # control-plane pods, as in real clusters
+            labels = {f"pod-security.kubernetes.io/{m}": level for m in ("enforce", "warn")}
+            objs.append({"apiVersion": "v1", "kind": "Namespace", "metadata": {"name": ns, "labels": labels}})
+            objs.append({"apiVersion": "v1", "kind": "ServiceAccount",
+                         "metadata": {"name": "default", "namespace": ns}})
+        out = self._kubectl(["apply"], yaml.safe_dump_all(objs, sort_keys=False))
         return out.returncode == 0, (out.stdout + out.stderr).strip()[-2000:]
+
+    def install_crds(self, folder) -> tuple[bool, str]:
+        """Install real CRDs (Tetragon, KubeArmor, ...) into the twin so their policies are schema-checked."""
+        from pathlib import Path
+        body = "\n---\n".join(p.read_text() for p in sorted(Path(folder).glob("*.yaml")))
+        out = self._kubectl(["apply"], body)
+        return out.returncode == 0, (out.stdout + out.stderr).strip()[-2000:]
+
+    def dry_run(self, docs: list[dict]) -> tuple[bool, str]:
+        docs = [d for d in docs if d.get("kind") != "Namespace"]   # the twin owns namespace settings
+        body = yaml.safe_dump_all([{k: v for k, v in d.items() if k != "_source"} for d in docs], sort_keys=False)
+        out = self._kubectl(["apply", "--dry-run=server"], body)
+        warned = "would violate PodSecurity" in out.stderr   # controllers' pods would be refused later
+        return out.returncode == 0 and not warned, (out.stdout + out.stderr).strip()[-2000:]
 
 
 # ---------- dual gate ----------

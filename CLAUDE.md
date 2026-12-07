@@ -44,6 +44,17 @@ Do not ask him to repeat these points.
    plan, never as covered.
 6. Every message to the user leads with **SOLUTION:** first.
 
+## What really runs today (tested on real systems, in CI on every PR)
+
+- `securenetes prove`: real containers duplicate the company's databases and web apps on an isolated
+  Docker network; attack -> heal -> re-attack -> health. A heal ships only when all three gates pass.
+- `securenetes verify --twin-context sn-mirror` and `respond --twin-context sn-mirror`: a real
+  Kubernetes API server (`engine/tools/mirror-plane.sh`, etcd + kube-apiserver, Pod Security
+  "restricted", real Tetragon/KubeArmor CRDs) judges every fix and runtime policy before it ships.
+- `securenetes respond`: KubeArmor, Tetragon, NetworkPolicy quarantine/egress, OWASP CRS WAF and a
+  respawn plan, grouped by autonomy (auto / audit / approval).
+- Anything not yet tested on a real system must say so; never claim it works.
+
 ## Plans
 
 - Free: impressive but limited (scan, viz, json, intel; small limits).
