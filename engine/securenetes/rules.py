@@ -6,6 +6,7 @@ place and must make the rule stop firing (checked by the regression test).
 from __future__ import annotations
 
 import re
+import sys
 from dataclasses import dataclass, asdict
 from typing import Callable
 
@@ -305,7 +306,13 @@ def scan(docs: list[dict], rules: list[Rule] | None = None) -> list[Finding]:
     findings: list[Finding] = []
     for doc in docs:
         for rule in rules or RULES:
-            for detail in rule.check(doc, docs):
+            try:
+                details = rule.check(doc, docs)
+            except (AttributeError, TypeError, KeyError, ValueError) as exc:
+                # One malformed object (templated, hand-broken) must never stop the whole scan.
+                print(f"securenetes: {rule.id} skipped {ref(doc)}: malformed ({exc.__class__.__name__})", file=sys.stderr)
+                continue
+            for detail in details:
                 findings.append(Finding(rule.id, rule.title, rule.severity, ref(doc), detail,
                                         rule.fix is not None, rule.solution, doc.get("_source", "")))
     findings.sort(key=lambda f: (-SEVERITY_ORDER[f.severity], f.rule_id, f.resource))

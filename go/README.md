@@ -14,11 +14,20 @@ native Kubernetes libraries, parallel scanning, small distroless images.
 
 | piece | Go | parity |
 |---|---|---|
-| YAML loader (List kinds, duplicate keys, `<<` merges, YAML 1.1 `yes/on`) | done | yes |
-| rules SN001–SN015 + fixes | done | yes (877 real-world findings) |
-| rules SN016–SN042, CI/CD, deps, DB | next | – |
+| YAML loader (List kinds, repeated keys, `<<` merges, YAML 1.1 `yes/on`, UTF-16, Helm charts) | done | yes |
+| rules SN001–SN042 (all Kubernetes rules) + fixes | done | yes: 3,919 real-world findings identical |
+| SN019 / SN037 image scanning (Trivy) | reports nothing until Trivy is wired, same as Python without `--cve` | – |
+| CI/CD rules, dependency scan | next | – |
 | attack graph, choke points, intel, heal, respond | next | – |
 | mirror, prove, gate (admission webhook), licence, billing | next | – |
+
+Parity corpus (CI job `go`): our examples, `go/testdata` edge cases, Kubernetes Goat, kubernetes/examples,
+GoogleCloudPlatform/microservices-demo, Argo CD.
+
+Bugs the parity work found and fixed in **both** engines: a templated (non-mapping) container entry crashed
+the Python scan; a `roleRef` with a null name crashed SN021; UTF-16 manifests were silently skipped by Python
+(an attacker could hide a manifest by re-encoding it). The Python scan now also skips one malformed object
+with a warning instead of stopping.
 
 ## Build and run
 
@@ -30,5 +39,5 @@ CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o securenetes ./cmd/securenet
 python3 parity.py ./securenetes ../go/testdata      # from the repo root: python3 go/parity.py go/securenetes
 ```
 
-Measured on 8,370 real manifest files, same 15 rules, same 24,810 findings:
-Python 13.0 s, Go 2.2 s (2 CPUs; parsing runs on every core).
+Measured on 8,370 real manifest files, all 42 rules, same 37,470 findings:
+Python 69.4 s, Go 3.7 s (18x; 2 CPUs; parsing runs on every core, cross-object rules use a per-scan index).

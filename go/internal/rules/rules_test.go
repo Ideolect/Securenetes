@@ -99,3 +99,14 @@ func TestHardenedIsClean(t *testing.T) {
 		t.Fatalf("hardened example should be clean: %s", b.String())
 	}
 }
+
+func TestUTF16AndBrokenBits(t *testing.T) {
+	fs := Scan(load(t, "../../testdata/utf16.yaml"), nil)
+	if !ids(fs, "Pod/shop/wide")["SN001"] {
+		t.Error("UTF-16 manifest must be scanned")
+	}
+	fs = Scan(load(t, "../../testdata/broken_bits.yaml"), nil)
+	if !ids(fs, "Pod/shop/weird")["SN001"] || !ids(fs, "RoleBinding/shop/nullref")["SN021"] {
+		t.Error("a templated container entry or a null roleRef must not hide other holes")
+	}
+}

@@ -3,7 +3,6 @@ package k8s
 import (
 	"fmt"
 	"math"
-	"sort"
 	"strconv"
 	"strings"
 )
@@ -35,7 +34,7 @@ func PyStr(v any) string {
 func PyRepr(v any) string {
 	switch x := v.(type) {
 	case string:
-		return "'" + strings.ReplaceAll(strings.ReplaceAll(x, `\`, `\\`), "'", `\'`) + "'"
+		return pyQuote(x)
 	case []any:
 		parts := make([]string, len(x))
 		for i, e := range x {
@@ -43,11 +42,7 @@ func PyRepr(v any) string {
 		}
 		return "[" + strings.Join(parts, ", ") + "]"
 	case map[string]any:
-		keys := make([]string, 0, len(x))
-		for k := range x {
-			keys = append(keys, k)
-		}
-		sort.Strings(keys) // Python keeps insertion order; YAML maps lose it in Go. Rare in details.
+		keys := Keys(x)
 		parts := make([]string, len(keys))
 		for i, k := range keys {
 			parts[i] = PyRepr(k) + ": " + PyRepr(x[k])
@@ -57,4 +52,35 @@ func PyRepr(v any) string {
 		return PyStr(x)
 	}
 	return fmt.Sprint(v)
+}
+
+// pyQuote is Python's repr() of a str: single quotes unless the text has ' and no ".
+func pyQuote(s string) string {
+	q := byte('\'')
+	if strings.Contains(s, "'") && !strings.Contains(s, `"`) {
+		q = '"'
+	}
+	var b strings.Builder
+	b.WriteByte(q)
+	for _, r := range s {
+		switch {
+		case r == '\\':
+			b.WriteString(`\\`)
+		case r == rune(q):
+			b.WriteByte('\\')
+			b.WriteRune(r)
+		case r == '\n':
+			b.WriteString(`\n`)
+		case r == '\r':
+			b.WriteString(`\r`)
+		case r == '\t':
+			b.WriteString(`\t`)
+		case r < 0x20 || r == 0x7f:
+			fmt.Fprintf(&b, `\x%02x`, r)
+		default:
+			b.WriteRune(r)
+		}
+	}
+	b.WriteByte(q)
+	return b.String()
 }
