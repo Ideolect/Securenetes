@@ -60,9 +60,21 @@ def test_attack_path_hops_are_named():
     assert any(h["from"] == "internet" and h["techniques"] == ["T1133", "T1078"] for h in hops)
 
 
-def test_tool_report_for_windows_tool_says_outside_cluster():
+def test_tool_report_for_windows_tool_maps_to_ad_techniques():
     rep = engine.tool_report("mimikatz", [])
-    assert rep["scope"] == "windows-ad" and rep["techniques"] == []
+    ids = {t["id"] for t in rep["techniques"]}
+    assert rep["scope"] == "windows-ad" and {"T1003.001", "T1003.006"} <= ids
+
+
+def test_every_tool_and_technique_has_a_heal_plan():
+    from securenetes.intel.heal import layers_for
+    from securenetes.intel.techniques import TECHNIQUES
+    from securenetes.intel.tools import TOOLS
+    assert all(techs for _, _, techs in TOOLS.values())
+    assert all(layers_for(t.id) for t in TECHNIQUES)
+    cov = engine.tool_coverage()
+    assert cov["tools_with_heal_plan"] == cov["unique_tools"]
+    assert {"windows-ad", "email-people", "physical"} <= set(cov["detection_waits_for_collector"])
 
 
 def test_intel_cli(infra_license, capsys):

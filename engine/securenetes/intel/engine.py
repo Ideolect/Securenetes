@@ -68,16 +68,27 @@ def explain_path(path: list[str], edge_labels: dict[tuple[str, str], str]) -> li
 
 
 def tool_coverage() -> dict:
+    """Every tool: does it have a heal plan (all its techniques have heal layers), and is it detected today
+    (all its techniques have Securenetes rules) or does it wait for a domain collector?"""
     scopes: dict[str, int] = defaultdict(int)
-    defended, partial = [], []
+    defended, partial, healed, waiting = [], [], [], defaultdict(list)
     for name, (_, scope, techs) in TOOLS.items():
         scopes[scope] += 1
-        if scope != "k8s" or not techs:
+        if techs and all(layers_for(t) for t in techs):
+            healed.append(name)
+        if not techs:
             continue
         gaps = [t for t in techs if not BY_ID[t].blocked_by or BY_ID[t].gap]
-        (partial if gaps else defended).append(name)
+        for t in gaps:
+            if BY_ID[t].domain != "kubernetes":
+                waiting[BY_ID[t].domain].append(name)
+        if scope == "k8s":
+            k8s_gaps = [t for t in gaps if BY_ID[t].domain == "kubernetes"]
+            (partial if k8s_gaps else defended).append(name)
     return {"source_entries": SOURCE_ENTRIES, "unique_tools": len(TOOLS), "by_scope": dict(scopes),
-            "k8s_tools_fully_mapped": sorted(defended), "k8s_tools_with_gaps": sorted(partial)}
+            "tools_with_heal_plan": len(healed),
+            "k8s_tools_fully_mapped": sorted(defended), "k8s_tools_with_gaps": sorted(partial),
+            "detection_waits_for_collector": {d: sorted(set(v)) for d, v in sorted(waiting.items())}}
 
 
 def tool_report(name: str, findings: list[Finding]) -> dict:

@@ -300,8 +300,10 @@ def cmd_intel(a) -> int:
         print(f"{cov['unique_tools']} tools ({cov['source_entries']} entries) from {SOURCE}")
         for scope, n in sorted(cov["by_scope"].items(), key=lambda x: -x[1]):
             print(f"  {scope:11} {n}")
-        print(f"\nKubernetes-relevant tools fully mapped to Securenetes rules: {len(cov['k8s_tools_fully_mapped'])}")
-        print(f"Kubernetes-relevant tools with a known gap: {', '.join(cov['k8s_tools_with_gaps']) or 'none'}")
+        print(f"\nTools with a heal plan: {cov['tools_with_heal_plan']}/{cov['unique_tools']}")
+        print(f"Kubernetes tools also detected by Securenetes rules today: {len(cov['k8s_tools_fully_mapped'])}")
+        for domain, names in cov["detection_waits_for_collector"].items():
+            print(f"  detection waits for the {domain} collector: {len(names)} tools")
         return 0
     if not a.paths:
         raise NotEntitled("SOLUTION: give manifest folders, e.g. `securenetes intel k8s/`, or use --tools.\n"

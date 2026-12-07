@@ -1,4 +1,8 @@
-"""Heal map: for every ATT&CK technique, which open tool prevents, detects or cleans it up, and how.
+"""Heal map: for every ATT&CK technique, in every domain, which tool prevents, detects or cleans it up.
+
+One core for every infrastructure: map the company -> build its mirror (duplicate) -> test the attack
+and the heal in the mirror -> apply the same heal to the real company -> lock it. Kubernetes,
+Windows/AD, Linux and Windows hosts, cloud, email/people and IoT all plug into this same loop.
 
 Securenetes' own fixes close the hole (the precondition). These layers stand
 behind them for what gets through anyway: a zero-day, a hidden parameter, a
@@ -145,12 +149,18 @@ TECH_HEAL: dict[str, list[tuple[str, str, str, str]]] = {
 STAGES = ("close", "lock", "contain", "shield", "detect", "respond")
 
 
+from .heal_world import EXTRA_LAYERS, TECH_HEAL_WORLD, WORLD_HEAL_TOOLS  # noqa: E402
+
+for _name, (_layer, _url, _note) in WORLD_HEAL_TOOLS.items():
+    HEAL_TOOLS[_name] = HealTool(_name, _layer, _url, _note)
+
+
 def stage_of(tool: str, mode: str) -> str:
     if tool == "Securenetes fix":
         return "close"
     if tool in ("Securenetes gate", "Kyverno"):
         return "lock"
-    if tool == "NetworkPolicy":
+    if tool in ("NetworkPolicy", "Network segmentation (VLAN)", "Host firewall"):
         return "contain"
     if mode == "prevent":
         return "shield"
@@ -172,6 +182,11 @@ EXTRA_ATTACK_TOOLS: dict[str, tuple[str, tuple[str, ...]]] = {
     "pwntools": ("exploit-dev", ("T1190", "T1068")),
     "ROPgadget": ("exploit-dev", ("T1068",)),
 }
+
+
+TECH_HEAL.update(TECH_HEAL_WORLD)
+for _tid, _layers in EXTRA_LAYERS.items():
+    TECH_HEAL[_tid] = TECH_HEAL[_tid] + _layers
 
 
 def layers_for(technique_id: str) -> list[dict]:
