@@ -1,0 +1,39 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: sneaky, namespace: shop}
+spec:
+  template:
+    spec:
+      hostPID: on
+      containers:
+        - name: a
+          image: busybox
+          securityContext: {privileged: yes, allowPrivilegeEscalation: "no", runAsUser: 0}
+        - name: b
+          image: reg.io:5000/app
+          securityContext: null
+          env: [{name: DB_PASSWORD, value: 12345}, {name: API_KEY, value: ""}]
+---
+base: &base {privileged: true}
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: merged}
+spec:
+  containers:
+    - name: m
+      image: x@sha256:abc
+      securityContext:
+        <<: {privileged: true, runAsNonRoot: true}
+        runAsNonRoot: false
+---
+apiVersion: v1
+kind: List
+items:
+  - {apiVersion: rbac.authorization.k8s.io/v1, kind: ClusterRole, metadata: {name: star}, rules: [{verbs: ["*"], resources: [pods, 1]}]}
+  - {apiVersion: v1, kind: Service, metadata: {name: np, namespace: shop}, spec: {type: NodePort}}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata: {name: cj}
+spec: {jobTemplate: {spec: {template: {spec: {volumes: [{name: h, hostPath: {}}, {name: r, hostPath: {path: /}}], containers: [{image: "x:1"}]}}}}}
