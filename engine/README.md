@@ -46,6 +46,29 @@ securenetes intel --tools                 # coverage of the red-team tool list
 - Healing is the same engine as `fix`: closing the findings removes the technique's precondition, and the
   regression lock keeps it closed.
 
+### Heal map: what stands behind each fix
+
+Every ATT&CK technique also has heal layers: open tools that prevent, detect or clean up what gets through anyway
+(a zero-day, a hidden parameter, a stolen token). Securenetes chooses and configures them from its findings and
+ships them as pull requests; it does not replace them. Layers follow the Securenetes loop, innermost first:
+
+| Stage | Tools | Default autonomy |
+|---|---|---|
+| 1 close | Securenetes fix | auto (verified PR) |
+| 2 lock | Securenetes gate, Kyverno | auto / audit first |
+| 3 contain | NetworkPolicy generated from the attack graph | audit first |
+| 4 shield | Coraza or SafeLine WAF, KubeArmor, Tetragon (prevent) | audit first; kills need approval |
+| 5 detect | Falco, Tetragon (detect), API audit logs | auto |
+| 6 respond | Copacetic image patching, secret rotation, pod respawn, Velociraptor | approval for anything destructive |
+
+```bash
+securenetes intel --heal                    # the full map, technique by technique
+securenetes intel k8s/ --heal               # heal plan for the techniques open in your infra, close first
+securenetes intel k8s/ --tool sqlmap        # recon, fuzzing and exploit-dev tools are mapped too
+```
+
+Kill, quarantine and isolate actions are never automatic: on a false alarm they would take production down.
+
 ### Choke points: fix the fewest things, close every path
 
 `securenetes chokepoints PATH` joins every target (Secrets, node escape, cluster-admin) into one sink and runs a

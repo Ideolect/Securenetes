@@ -1,0 +1,138 @@
+# IoT / OT pack: devices, firmware, wireless, IoT protocols (MQTT, CoAP, UPnP, Modbus, BLE, Zigbee).
+# Every attack tool maps to techniques; every technique has heal layers. Add new tools here: no code change.
+pack: iot
+domain: iot
+collector: "network/IoT collector (asset inventory, firmware upload, default-credential checks)"
+
+techniques:
+  - {id: T0883, name: "Internet Accessible Device", tactic: "Initial Access",
+     approach: "Finds cameras, routers, PLCs and gateways exposed to the internet (Shodan/Censys) and logs in or exploits them.",
+     detect: "external attack-surface scan"}
+  - {id: T0812, name: "Default Credentials (devices)", tactic: "Lateral Movement",
+     approach: "Uses factory usernames and passwords on devices, web panels, Telnet and SSH.",
+     detect: "device auth logs"}
+  - {id: T0866, name: "Exploitation of Remote Services (devices)", tactic: "Initial Access",
+     approach: "Runs known exploits against router, camera and gateway firmware (RouterSploit, Metasploit modules).",
+     detect: "IDS signatures (Suricata)"}
+  - {id: T0857, name: "System Firmware", tactic: "Persistence",
+     approach: "Extracts, modifies and re-flashes firmware to plant a backdoor or pull hard-coded secrets.",
+     detect: "firmware hash attestation"}
+  - {id: T0839, name: "Module Firmware", tactic: "Persistence",
+     approach: "Tampers with firmware of a device module or pushes a malicious OTA update.",
+     detect: "update signature checks"}
+  - {id: T0855, name: "Unauthorized Command Message (MQTT/CoAP/Modbus)", tactic: "Impair Process Control",
+     approach: "Publishes or writes commands on open MQTT brokers, CoAP endpoints or Modbus/ICS ports.",
+     detect: "broker/ICS protocol monitoring (Zeek)"}
+  - {id: T0846, name: "Remote System Discovery (devices)", tactic: "Discovery",
+     approach: "Maps devices with UPnP/SSDP, mDNS, Modbus and BACnet scans.",
+     detect: "network IDS"}
+  - {id: T0842, name: "Network Sniffing (device traffic)", tactic: "Discovery",
+     approach: "Captures clear-text device protocols to steal credentials and commands.",
+     detect: "none directly; enforce encryption"}
+  - {id: T0830, name: "Adversary-in-the-Middle (devices)", tactic: "Collection",
+     approach: "Intercepts device-to-cloud or device-to-app traffic (ARP spoofing, rogue BLE peripheral).",
+     detect: "ARP/BLE anomaly detection"}
+  - {id: T0860, name: "Wireless Compromise", tactic: "Initial Access",
+     approach: "Breaks into Wi-Fi, BLE, Zigbee or sub-GHz radio links that control devices.",
+     detect: "wireless IDS (Kismet)"}
+  - {id: T0887, name: "Wireless Sniffing", tactic: "Discovery",
+     approach: "Listens to BLE, Zigbee and RF traffic to capture keys and replay commands.",
+     detect: "wireless IDS (Kismet)"}
+  - {id: SN-IOT-001, name: "Hardware Debug Interface (UART/JTAG/SWD)", tactic: "Initial Access",
+     approach: "Connects to open debug pins to get a root shell or dump flash memory.",
+     detect: "physical tamper evidence"}
+
+heal_tools:
+  EMBA: {layer: image, url: "https://github.com/e-m-b-a/emba", note: "firmware analysis: SBOM, CVEs, hard-coded secrets, weak binaries"}
+  FACT: {layer: image, url: "https://github.com/fkie-cad/FACT_core", note: "firmware analysis and comparison between versions"}
+  "Signed firmware + secure boot": {layer: kernel, url: "", note: "device only boots vendor-signed firmware"}
+  "Signed OTA updates": {layer: image, url: "", note: "updates verified before install, with rollback protection"}
+  "MQTT auth + TLS + ACL": {layer: app, url: "https://mosquitto.org/documentation/authentication-methods/", note: "no anonymous broker; per-device credentials and topic ACLs"}
+  "Disable Telnet/UPnP/WPS": {layer: host, url: "", note: "close legacy management and auto-config services"}
+  "ICS protocol firewall": {layer: network, url: "", note: "allow-list Modbus/BACnet/MQTT only between known peers"}
+  "802.1X / NAC": {layer: network, url: "https://www.packetfence.org", note: "only known devices join the network (PacketFence)"}
+  Zeek: {layer: network, url: "https://zeek.org", note: "protocol logs for MQTT, Modbus, DNP3, BACnet"}
+  Suricata: {layer: network, url: "https://suricata.io", note: "IDS/IPS signatures for device exploits"}
+  "Kismet (wireless IDS)": {layer: network, url: "https://www.kismetwireless.net", note: "detects rogue Wi-Fi/BLE devices and attacks"}
+  "BLE Secure Connections": {layer: app, url: "", note: "LE Secure Connections pairing, no Just Works for control devices"}
+  "Zigbee key hygiene": {layer: network, url: "", note: "install codes, rotate network key, no default trust-center key"}
+  "Disable debug ports": {layer: kernel, url: "", note: "fuse or lock UART/JTAG/SWD in production devices"}
+  "Encrypt device traffic": {layer: network, url: "", note: "TLS/DTLS on every device protocol"}
+
+attack_tools:
+  Censys: {tactic: Reconnaissance, techniques: [T0883, T0846], url: "https://search.censys.io"}
+  RouterSploit: {tactic: Initial Access, techniques: [T0866, T0812], url: "https://github.com/threat9/routersploit"}
+  EXPLIoT: {tactic: Initial Access, techniques: [T0866, T0855, T0887], url: "https://gitlab.com/expliot_framework/expliot"}
+  binwalk: {tactic: Resource Development, techniques: [T0857], url: "https://github.com/ReFirmLabs/binwalk"}
+  unblob: {tactic: Resource Development, techniques: [T0857], url: "https://github.com/onekey-sec/unblob"}
+  "Firmware Analysis Toolkit": {tactic: Resource Development, techniques: [T0857, T0866], url: "https://github.com/attify/firmware-analysis-toolkit"}
+  FirmAE: {tactic: Resource Development, techniques: [T0857, T0866], url: "https://github.com/pr0v3rbs/FirmAE"}
+  mqtt-pwn: {tactic: Execution, techniques: [T0855, T0812], url: "https://github.com/akamai-threat-research/mqtt-pwn"}
+  Bettercap: {tactic: Collection, techniques: [T0830, T0842, T0887], url: "https://www.bettercap.org"}
+  Ubertooth: {tactic: Discovery, techniques: [T0887], url: "https://github.com/greatscottgadgets/ubertooth"}
+  GATTacker: {tactic: Collection, techniques: [T0830, T0887], url: "https://github.com/securing/gattacker"}
+  BtleJuice: {tactic: Collection, techniques: [T0830], url: "https://github.com/DigitalSecurity/btlejuice"}
+  KillerBee: {tactic: Discovery, techniques: [T0887, T0860], url: "https://github.com/riverloopsec/killerbee"}
+  "HackRF + GNU Radio": {tactic: Initial Access, techniques: [T0887, T0860], url: "https://greatscottgadgets.com/hackrf/"}
+  "Flipper Zero": {tactic: Initial Access, techniques: [T0860, T0887, T1200], url: "https://flipperzero.one"}
+  Aircrack-ng: {tactic: Initial Access, techniques: [T0860], url: "https://www.aircrack-ng.org"}
+  JTAGulator: {tactic: Initial Access, techniques: [SN-IOT-001], url: "https://github.com/grandideastudio/jtagulator"}
+  "Bus Pirate": {tactic: Initial Access, techniques: [SN-IOT-001, T0857], url: "http://dangerousprototypes.com/docs/Bus_Pirate"}
+  OpenOCD: {tactic: Initial Access, techniques: [SN-IOT-001, T0857], url: "https://openocd.org"}
+  "Industrial Exploitation Framework": {tactic: Execution, techniques: [T0866, T0855], url: "https://github.com/dark-lbp/isf"}
+  plcscan: {tactic: Discovery, techniques: [T0846], url: "https://github.com/meeas/plcscan"}
+  smod: {tactic: Execution, techniques: [T0855, T0846], url: "https://github.com/theralfbrown/smod-1"}
+  Miranda: {tactic: Discovery, techniques: [T0846, T0883], url: "https://code.google.com/archive/p/mirandaupnptool/"}
+  Medusa: {tactic: Credential Access, techniques: [T0812, T1078.001], url: "https://github.com/jmk-foofus/medusa"}
+
+heal:
+  T0883:
+    - ["Network segmentation (VLAN)", prevent, audit, "no device admin interface reachable from the internet"]
+    - ["Disable Telnet/UPnP/WPS", prevent, audit, "turn off UPnP port mapping on the router"]
+    - ["Suricata", detect, auto, "alert on internet scans and exploit attempts against devices"]
+  T0812:
+    - ["Change default passwords", prevent, approval, "unique credentials per device at provisioning"]
+    - ["Disable Telnet/UPnP/WPS", prevent, audit, "no Telnet login at all"]
+    - ["Wazuh", detect, auto, "alert on default-account logins"]
+  T0866:
+    - ["EMBA", prevent, auto, "find CVEs in the firmware before it ships; patch or replace"]
+    - ["Network segmentation (VLAN)", prevent, audit, "vulnerable devices cannot reach servers"]
+    - ["Suricata", detect, auto, "exploit signatures for routers, cameras and gateways"]
+  T0857:
+    - ["Signed firmware + secure boot", prevent, approval, "unsigned firmware does not boot"]
+    - ["EMBA", detect, auto, "hard-coded secrets and backdoors in firmware images"]
+    - ["FACT", detect, auto, "diff firmware versions to spot tampering"]
+  T0839:
+    - ["Signed OTA updates", prevent, approval, "update signature checked before install"]
+    - ["FACT", detect, auto, "compare shipped and running firmware"]
+  T0855:
+    - ["MQTT auth + TLS + ACL", prevent, audit, "no anonymous publish; per-topic ACLs"]
+    - ["ICS protocol firewall", prevent, audit, "only known peers may send Modbus/BACnet writes"]
+    - ["Zeek", detect, auto, "log and alert on unexpected write/publish commands"]
+  T0846:
+    - ["Disable Telnet/UPnP/WPS", prevent, audit, "no SSDP/UPnP discovery"]
+    - ["Network segmentation (VLAN)", prevent, audit, "device segment is not scannable from user networks"]
+    - ["Zeek", detect, auto, "alert on discovery sweeps"]
+  T0842:
+    - ["Encrypt device traffic", prevent, approval, "TLS/DTLS for MQTT, CoAP and web panels"]
+    - ["802.1X / NAC", prevent, audit, "unknown sniffers cannot join the network"]
+  T0830:
+    - ["Encrypt device traffic", prevent, approval, "pinned TLS between device, app and cloud"]
+    - ["BLE Secure Connections", prevent, approval, "authenticated BLE pairing"]
+    - ["Kismet (wireless IDS)", detect, auto, "rogue BLE peripherals and ARP spoofing"]
+  T0860:
+    - ["802.1X / NAC", prevent, audit, "WPA3-Enterprise, no shared Wi-Fi key for devices"]
+    - ["Zigbee key hygiene", prevent, approval, "install codes and rotated network key"]
+    - ["Kismet (wireless IDS)", detect, auto, "deauth floods, rogue APs, Zigbee/BLE attacks"]
+  T0887:
+    - ["Encrypt device traffic", prevent, approval, "radio payloads encrypted with rolling codes"]
+    - ["BLE Secure Connections", prevent, approval, "no clear-text BLE characteristics"]
+    - ["Kismet (wireless IDS)", detect, auto, "sniffers and replay attempts"]
+  SN-IOT-001:
+    - ["Disable debug ports", prevent, approval, "fuse/lock UART, JTAG and SWD on production devices"]
+    - ["Signed firmware + secure boot", prevent, approval, "a dumped and modified image will not boot"]
+  T1078.001:
+    - ["MQTT auth + TLS + ACL", prevent, audit, "broker refuses default/anonymous logins"]
+    - ["EMBA", detect, auto, "find default accounts baked into firmware"]
+  T1200:
+    - ["802.1X / NAC", prevent, audit, "rogue hardware cannot join the network"]

@@ -22,6 +22,7 @@ class Technique:
     detect: str = "API audit log (SN023 keeps it on)"
     gap: str = ""                        # what is not covered yet, if anything
     hops: tuple[str, ...] = field(default=())   # attack-graph edge labels that realise it
+    domain: str = "kubernetes"                  # kubernetes | windows-ad | hosts | email-people | physical | cloud | iot
 
 
 TECHNIQUES: list[Technique] = [
@@ -121,4 +122,8 @@ TECHNIQUES: list[Technique] = [
               "Deletes or encrypts workloads and etcd data with admin-level access."),
 ]
 
+from .techniques_world import WORLD_TECHNIQUES  # noqa: E402  (Windows/AD, people, physical, cloud, hosts, IoT)
+
+TECHNIQUES.extend(WORLD_TECHNIQUES)
 BY_ID = {t.id: t for t in TECHNIQUES}
+assert len(BY_ID) == len(TECHNIQUES), "duplicate technique id"

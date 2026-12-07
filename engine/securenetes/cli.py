@@ -218,6 +218,32 @@ def cmd_deps(a) -> int:
     return 2 if a.fail_on and at_or_above(findings, a.fail_on) else 0
 
 
+def cmd_auto(a) -> int:
+    """Detect what kind of infrastructure this is and run every pack that fits."""
+    _ent.require("scan")
+    from . import detect
+    prof = detect.detect(a.paths)
+    res = detect.run(a.paths, prof, online=a.online)
+    if a.json:
+        _ent.require("json")
+        res["evidence"] = prof.packs
+        print(json.dumps(res, indent=2))
+        return 0
+    if not prof.packs:
+        print("SOLUTION: point auto at the repo root (Kubernetes YAML, pipelines, lockfiles, Terraform, AD exports).")
+        return 0
+    print(f"SOLUTION: run the packs below; infra profile looks like: {res['profile']}")
+    for pack, info in res["packs"].items():
+        if info.get("status") == "collector needed":
+            print(f"  {pack:<11} detected -> heal plan ready ({info['techniques']} techniques, "
+                  f"{info['heal_steps']} heal steps); detection needs: {info['collector']}")
+        else:
+            print(f"  {pack:<11} " + ", ".join(f"{k}={v}" for k, v in info.items()))
+    if "databases" in prof.packs:
+        print(f"  databases   found in the cluster: {', '.join(Path(x).name for x in prof.packs['databases'])}")
+    return 0
+
+
 def cmd_report(a) -> int:
     _ent.require("scan")
     if not a.k8s and not a.cicd and not a.deps:
@@ -266,6 +292,32 @@ def cmd_coverage(a) -> int:
 
 def cmd_intel(a) -> int:
     _ent.require("intel")
+    if a.heal and a.paths:
+        from .intel.heal import STAGES, heal_plan
+        open_ids = [r["id"] for r in intel.analyze(scan(load_docs(a.paths))) if r["status"] == "open"]
+        plan = heal_plan(open_ids)
+        if a.json:
+            print(json.dumps(plan, indent=2))
+            return 0
+        print(f"Heal plan for {len(open_ids)} open techniques (close first, respond last):\n")
+        for i, stage in enumerate(STAGES, 1):
+            if plan[stage]:
+                print(f"{i}. {stage.upper()}")
+                for h in plan[stage]:
+                    print(f"   - {h['tool']} [{h['autonomy']}]: {h['how']} ({h['technique']})")
+        return 0
+    if a.heal:
+        from .intel.heal import layers_for
+        rows = [{"technique": t.id, "name": t.name, "layers": layers_for(t.id)} for t in intel.TECHNIQUES]
+        if a.json:
+            print(json.dumps(rows, indent=2))
+            return 0
+        for r in rows:
+            print(f"{r['technique']} {r['name']}")
+            for h in r["layers"]:
+                print(f"    {h['stage']:8} {h['autonomy']:8} {h['tool']} ({h['layer']}): {h['how']}")
+        print(f"\n{sum(1 for r in rows if r['layers'])}/{len(rows)} techniques have heal layers.")
+        return 0
     if a.tools:
         cov = intel.tool_coverage()
         if a.json:
@@ -274,28 +326,46 @@ def cmd_intel(a) -> int:
         print(f"{cov['unique_tools']} tools ({cov['source_entries']} entries) from {SOURCE}")
         for scope, n in sorted(cov["by_scope"].items(), key=lambda x: -x[1]):
             print(f"  {scope:11} {n}")
-        print(f"\nKubernetes-relevant tools fully mapped to Securenetes rules: {len(cov['k8s_tools_fully_mapped'])}")
-        print(f"Kubernetes-relevant tools with a known gap: {', '.join(cov['k8s_tools_with_gaps']) or 'none'}")
+        print(f"\nTools with a heal plan: {cov['tools_with_heal_plan']}/{cov['unique_tools']}")
+        print(f"Kubernetes tools also detected by Securenetes rules today: {len(cov['k8s_tools_fully_mapped'])}")
+        packs = ", ".join(f"{p} {n}" for p, n in cov["catalog_packs"].items())
+        print(f"Catalog packs (grow without code): {packs}; with heal plan: "
+              f"{cov['catalog_tools_with_heal_plan']}/{cov['catalog_tools']}")
+        for domain, names in cov["detection_waits_for_collector"].items():
+            print(f"  detection waits for the {domain} collector: {len(names)} tools")
         return 0
-    if not a.paths:
+    if not a.paths and not a.tool:
         raise NotEntitled("SOLUTION: give manifest folders, e.g. `securenetes intel k8s/`, or use --tools.\n"
                           "    problem:  nothing to analyse.")
-    docs = load_docs(a.paths)
+    docs = load_docs(a.paths) if a.paths else []
     findings = scan(docs)
     if a.tool:
+        from .intel.heal import heal_plan, layers_for
         try:
-            rep = intel.tool_report(a.tool, findings)
-        except KeyError:
+            reps = [intel.tool_report(name, findings) for name in a.tool]
+        except KeyError as e:
             raise NotEntitled(f"SOLUTION: run `securenetes intel --tools --json` for known names.\n"
-                              f"    problem:  unknown tool '{a.tool}'.") from None
+                              f"    problem:  unknown tool {e}.") from None
+        open_ids = list(dict.fromkeys(t["id"] for r in reps for t in r["techniques"] if t["status"] != "blocked"))
+        plan = heal_plan(open_ids)
         if a.json:
-            print(json.dumps(rep, indent=2))
+            print(json.dumps(reps[0] if len(reps) == 1 else {"tools": reps, "heal_plan": plan}, indent=2))
             return 0
-        print(f"{rep['tool']} ({rep['tactic']}, scope: {rep['scope']})")
-        if not rep["techniques"]:
-            print("  Needs nothing inside your cluster: defend it outside Kubernetes (hosts, AD, people).")
-        for t in rep["techniques"]:
-            _print_technique(t)
+        if len(reps) > 1:
+            print(f"SOLUTION: one heal plan against {len(reps)} tools together "
+                  f"({len(open_ids)} techniques not blocked yet), close first, respond last:")
+            for i, stage in enumerate(s for s in plan if plan[s]):
+                print(f"{i + 1}. {stage.upper()}")
+                for h in plan[stage]:
+                    print(f"   - {h['tool']} [{h['autonomy']}]: {h['how']} ({h['technique']})")
+            print()
+        for rep in reps:
+            print(f"{rep['tool']} ({rep['tactic']}, scope: {rep['scope']})")
+            for t in rep["techniques"]:
+                _print_technique(t)
+                if len(reps) == 1:
+                    for h in layers_for(t["id"]):
+                        print(f"    heal {h['stage']:8} {h['autonomy']:8} {h['tool']}: {h['how']}")
         return 0
     rows = intel.analyze(findings)
     g = build_graph(docs)
@@ -458,6 +528,9 @@ def _print_technique(t) -> None:
         if t["tools"]:
             print(f"    tools:    {', '.join(t['tools'][:6])}")
         print(f"    detect:   {t['detect']}")
+        for h in t.get("heal_layers", []):
+            if h["tool"] not in ("Securenetes fix",):
+                print(f"    layer:    {h['tool']} [{h['layer']}, {h['mode']}, {h['autonomy']}]: {h['how']}")
     elif t["status"] == "gap":
         print(f"    not checked yet: {t['gap']}")
     print()
@@ -535,8 +608,9 @@ def main(argv: list[str] | None = None) -> int:
 
     s = sub.add_parser("intel", help="ATT&CK view: how attackers would use your holes, and the heal")
     s.add_argument("paths", nargs="*")
-    s.add_argument("--tool", help="what one red-team tool could do here, e.g. LinPEAS")
+    s.add_argument("--tool", nargs="+", help="what red-team tools could do here (one or many), e.g. LinPEAS Responder mqtt-pwn")
     s.add_argument("--tools", action="store_true", help="coverage of the red-team tool list")
+    s.add_argument("--heal", action="store_true", help="heal map: which open tools prevent / detect / respond")
     s.add_argument("--json", action="store_true")
     s.set_defaults(func=cmd_intel)
 
@@ -585,6 +659,12 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--fix", action="store_true", help="bump pinned requirements.txt lines to the fixed version")
     s.add_argument("--offline", action="store_true", help="list packages only; no advisory lookup")
     s.set_defaults(func=cmd_deps)
+
+    s = sub.add_parser("auto", help="detect the infra type and switch on every pack that fits")
+    s.add_argument("paths", nargs="+")
+    s.add_argument("--json", action="store_true")
+    s.add_argument("--online", action="store_true", help="also check dependency advisories on OSV")
+    s.set_defaults(func=cmd_auto)
 
     s = sub.add_parser("report", help="Markdown report for a pull request (solution first)")
     s.add_argument("--k8s", nargs="+", help="Kubernetes manifest folders")
