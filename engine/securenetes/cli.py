@@ -17,6 +17,7 @@
   securenetes verify PATH [--twin-context C]  dual-gate check of the heal before it ships
   securenetes cicd PATH [--fix -o OUT]        CI/CD pipeline holes (GitHub Actions, GitLab CI)
   securenetes report --k8s P --cicd P         Markdown PR report, solution first
+  securenetes deps PATH [--fix]               vulnerable npm / composer / pip packages (OSV)
 
 Paid features are unlocked by a signed licence (see license.py); without one
 you are on the Free plan. Exit code 4 = your plan does not include that.
@@ -33,8 +34,9 @@ import urllib.request
 from pathlib import Path
 
 from . import __version__, images
-from . import cicd, report
+from . import cicd, deps, report
 from .chokepoints import choke_points
+from .plans import cheapest_plan_with
 from .knowledge import DEFAULT_DB, Knowledge
 from .mirror import KubectlTwin, canary, verify_heal
 from .coverage import report as coverage_report
@@ -194,12 +196,35 @@ def cmd_cicd(a) -> int:
     return 2 if a.fail_on and at_or_above(findings, a.fail_on) else 0
 
 
+def cmd_deps(a) -> int:
+    _ent.require("scan")
+    lookup = (lambda pkgs: {}) if a.offline else None
+    findings, pkgs, hits = deps.scan_dependencies(a.paths, lookup=lookup)
+    if a.offline:
+        print(f"offline: found {len(pkgs)} pinned packages; advisories were not checked.", file=sys.stderr)
+    if a.fix:
+        _ent.require("fix")
+        for f in deps.fix_requirements(findings, pkgs, hits):
+            print(f"bumped pins in {f}")
+        after, _, _ = deps.scan_dependencies(a.paths, lookup=lambda p: hits)
+        fixed = len(findings) - len(after)
+        print(f"fixed and verified: {fixed}   still open (manual): {len(after)}")
+        findings = after
+    if a.json:
+        print(json.dumps({"packages": len(pkgs), "findings": [f.to_dict() for f in findings]}, indent=2))
+    else:
+        _print_findings(findings)
+        print(f"\n{len(findings)} vulnerable dependencies in {len(pkgs)} pinned packages.")
+    return 2 if a.fail_on and at_or_above(findings, a.fail_on) else 0
+
+
 def cmd_report(a) -> int:
     _ent.require("scan")
-    if not a.k8s and not a.cicd:
-        raise NotEntitled("SOLUTION: pass --k8s PATH and/or --cicd PATH.\n    problem:  nothing to report on.")
-    md, findings = report.build(a.k8s, a.cicd, with_paths=_ent.allows("intel"),
-                                on_docs=lambda docs: _ent.check_limit("max_resources", len(docs)))
+    if not a.k8s and not a.cicd and not a.deps:
+        raise NotEntitled("SOLUTION: pass --k8s, --cicd and/or --deps PATH.\n    problem:  nothing to report on.")
+    md, findings = report.build(a.k8s, a.cicd, with_paths=_ent.allows("chokepoints"),
+                                on_docs=lambda docs: _ent.check_limit("max_resources", len(docs)),
+                                deps_paths=a.deps)
     if a.out:
         Path(a.out).write_text(md)
         print(f"wrote {a.out}")
@@ -296,6 +321,11 @@ def cmd_chokepoints(a) -> int:
     _ent.require("intel")
     docs = load_docs(a.paths)
     res = choke_points(build_graph(docs), scan(docs))
+    if not _ent.allows("chokepoints") and res["paths"]:
+        print(f"{len(res['actions'])} fix(es) would close all {res['paths']} attack paths.\n")
+        plan = cheapest_plan_with("chokepoints")
+        print(f"SOLUTION: upgrade to {plan.name} to see exactly which fixes, and apply them with `securenetes fix`.")
+        return 0
     if a.json:
         print(json.dumps(res, indent=2))
         return 0
@@ -333,6 +363,7 @@ def cmd_ask(a) -> int:
     if not Path(a.db).exists():
         raise NotEntitled("SOLUTION: run `securenetes knowledge build --scan k8s/` first.\n"
                           "    problem:  no knowledge index yet.")
+    _ask_quota()
     kb = Knowledge(a.db)
     try:
         ans = kb.answer(" ".join(a.question))
@@ -358,8 +389,24 @@ def cmd_ask(a) -> int:
     return 0
 
 
+def _ask_quota() -> None:
+    """Free plan: a few answers a day (counted on this machine)."""
+    cap = int(_ent.limits.get("ask_per_day", 0) or 0)
+    if not cap:
+        return
+    f = DEFAULT_PATH.parent / "ask-count"
+    today = time.strftime("%Y-%m-%d")
+    day, used = (f.read_text().split() + ["", "0"])[:2] if f.exists() else ("", "0")
+    used = int(used) if day == today and used.isdigit() else 0
+    if used >= cap:
+        raise NotEntitled(f"SOLUTION: upgrade for unlimited answers, or ask again tomorrow.\n"
+                          f"    problem:  the {_ent.plan} plan includes {cap} answers a day.")
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(f"{today} {used + 1}\n")
+
+
 def cmd_mirror(a) -> int:
-    _ent.require("gate")
+    _ent.require("mirror")
     import os
     docs = load_docs(a.paths)
     safe, where = canary(docs, os.urandom(32))
@@ -373,7 +420,7 @@ def cmd_mirror(a) -> int:
 
 
 def cmd_verify(a) -> int:
-    _ent.require("gate")
+    _ent.require("mirror")
     import os
     docs = load_docs(a.paths)
     fixed, rep = fix_docs(docs)
@@ -531,9 +578,18 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--in-place", action="store_true", help="rewrite the original pipeline files")
     s.set_defaults(func=cmd_cicd)
 
+    s = sub.add_parser("deps", help="vulnerable dependencies in npm / composer / pip lockfiles (OSV)")
+    s.add_argument("paths", nargs="+")
+    s.add_argument("--json", action="store_true")
+    s.add_argument("--fail-on", choices=LEVELS)
+    s.add_argument("--fix", action="store_true", help="bump pinned requirements.txt lines to the fixed version")
+    s.add_argument("--offline", action="store_true", help="list packages only; no advisory lookup")
+    s.set_defaults(func=cmd_deps)
+
     s = sub.add_parser("report", help="Markdown report for a pull request (solution first)")
     s.add_argument("--k8s", nargs="+", help="Kubernetes manifest folders")
     s.add_argument("--cicd", nargs="+", help="repo root or pipeline files")
+    s.add_argument("--deps", nargs="+", help="folders with package-lock.json / composer.lock / requirements*.txt")
     s.add_argument("-o", "--out", help="write Markdown here instead of stdout")
     s.add_argument("--fail-on", choices=LEVELS)
     s.set_defaults(func=cmd_report)

@@ -34,6 +34,8 @@ EDGE_FIX = {
     "reads": (4, ("SN010",), "stop mounting this Secret in an internet-reachable pod; move the work behind it"),
     "can escape to": (1, ("SN001", "SN004", "SN005", "SN009"), "remove privileged / hostPath / host namespaces"),
     "is granted": (2, ("SN012", "SN013", "SN020", "SN021"), "narrow the role or delete the binding"),
+    "can connect to": (2, ("SN041",), "add a NetworkPolicy so only the app that needs the database can reach it"),
+    "stores": (50, ("SN040",), "the database holds the data: require a password and close the paths into it"),
 }
 
 

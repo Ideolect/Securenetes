@@ -9,7 +9,7 @@ that cut them all (choke points), verify each fix, and lock it so the hole never
 
 | Folder | What it is | Run |
 |---|---|---|
-| [`engine/`](engine/) | The core: 38 Kubernetes rules (all OWASP K8s Top 10), 10 CI/CD rules (9/10 OWASP CI/CD Top 10), attack graph, choke points, ATT&CK intel (133 red-team tools), knowledge index, mirror dual gate, licences, billing server | `pip install ./engine` then `securenetes --help` |
+| [`engine/`](engine/) | The core: 41 Kubernetes rules (all OWASP K8s Top 10, incl. databases), 10 CI/CD rules (9/10 OWASP CI/CD Top 10), dependency scan (npm, composer, pip via OSV), attack graph to company data, choke points, ATT&CK intel (133 red-team tools), knowledge index, mirror dual gate, licences, billing server | `pip install ./engine` then `securenetes --help` |
 | [`action/`](action/) | GitHub Action: scans each PR, comments the fix first, fails on high/critical or a locked regression, can open a fix PR | `uses: mzpworkspace/securenetes/action@main` |
 | [`api/`](api/) | Control plane (FastAPI): GitHub App webhooks, install binding, scan jobs, reports, tenants | `uvicorn --factory securenetes_api.main:create_app` |
 | [`web/`](web/) | Dashboard (Next.js): repos, reports, connect GitHub, plans | `npm install && npm run dev` |
@@ -33,6 +33,7 @@ jobs:
         with:
           k8s-path: k8s
           cicd-path: .github
+          deps-path: .
           license: ${{ secrets.SECURENETES_LICENSE }}
 ```
 

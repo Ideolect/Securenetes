@@ -12,7 +12,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 # Every gated capability of the CLI.
-FEATURES = ("scan", "viz", "json", "switch", "fix", "lock", "intel", "gate")
+# Free shows every hole (scan, viz, json, intel, report); paid closes them and keeps them closed.
+FEATURES = ("scan", "viz", "json", "intel", "switch", "fix", "lock", "chokepoints", "gate", "mirror")
 
 CYCLES = {"monthly": 30, "yearly": 365}  # days of access one payment buys
 
@@ -35,14 +36,14 @@ class Plan:
 
 PLANS: dict[str, Plan] = {p.id: p for p in [
     Plan("free", "Free", "anyone trying it",
-         ("scan", "viz"),
-         {"max_resources": 50, "max_clusters": 1}),
+         ("scan", "viz", "json", "intel"),
+         {"max_resources": 100, "max_clusters": 1, "max_repos": 1, "ask_per_day": 3}),
     Plan("startup", "Startup", "small business",
-         ("scan", "viz", "json", "switch", "fix", "lock", "intel"),
+         ("scan", "viz", "json", "intel", "switch", "fix", "lock", "chokepoints"),
          {"max_resources": 500, "max_clusters": 1},
          {"monthly": 2_099_00, "yearly": 20_990_00}),
     Plan("business", "Business", "growing company with production clusters",
-         ("scan", "viz", "json", "switch", "fix", "lock", "intel", "gate"),
+         ("scan", "viz", "json", "intel", "switch", "fix", "lock", "chokepoints", "gate", "mirror"),
          {"max_resources": 5_000, "max_clusters": 5},
          {"monthly": 10_999_00, "yearly": 1_09_990_00}),
     Plan("infra", "Infra", "infrastructure / platform business",

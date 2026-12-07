@@ -122,6 +122,20 @@ def build_graph(docs: list[dict]) -> Graph:
             g.add_node(NODE_ESCAPE, "Target")
             g.add_edge(wref, NODE_ESCAPE, "can escape to")
 
+    # Databases: the data behind them is a target, and pods that can connect to them are a path to it.
+    from .rules_db import db_engine, guarded
+    for w in workloads:
+        if not db_engine(w):
+            continue
+        wref, ns = ref(w), namespace(w)
+        data = f"Data/{ns}/{(w.get('metadata') or {}).get('name', '?')}"
+        g.add_node(data, "Data")
+        g.add_edge(wref, data, "stores")
+        if not guarded(w, docs):
+            for other in workloads:
+                if other is not w and namespace(other) == ns and not db_engine(other):
+                    g.add_edge(ref(other), wref, "can connect to")
+
     # Bindings: ServiceAccount -> powers
     for d in docs:
         if d.get("kind") not in {"RoleBinding", "ClusterRoleBinding"}:
@@ -150,7 +164,7 @@ def build_graph(docs: list[dict]) -> Graph:
 
 
 def is_target(nid: str, kind: str) -> bool:
-    return kind in {"Secret", "Target"}
+    return kind in {"Secret", "Target", "Data"}
 
 
 def attack_paths(g: Graph, max_paths: int = 50) -> list[list[str]]:

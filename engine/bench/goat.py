@@ -32,7 +32,7 @@ SCENARIOS = {
     9: ("Helm v2 tiller (deprecated)", {"infrastructure/helm-tiller/pwnchart/templates/clusterrole.yaml": {"SN012"}},
         "Helm render (binding is a template)"),
     10: ("Crypto miner container", {"scenarios/batch-check/job.yaml": {"SN007"}}, "image behaviour / runtime (Falco)"),
-    11: ("Namespaces bypass", {"scenarios/cache-store/deployment.yaml": {"SN015"}}, ""),
+    11: ("Namespaces bypass", {"scenarios/cache-store/deployment.yaml": {"SN015", "SN040", "SN041"}}, ""),
     12: ("Gaining environment information", {"scenarios/system-monitor/deployment.yaml": {"SN011"}},
          "runtime view of env inside the pod"),
     13: ("DoS memory/CPU", {"scenarios/hunger-check/deployment.yaml": {"SN007"}}, ""),
