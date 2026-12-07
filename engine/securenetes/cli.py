@@ -323,6 +323,34 @@ def cmd_prove(a) -> int:
     return 0 if good == len(proofs) else 1
 
 
+def cmd_on(a) -> int:
+    """Switch Securenetes on: analyze, select packs, scan, heal, test in the mirror, lock, apply."""
+    _ent.require("scan")
+    from . import onboard
+    r = onboard.run(a.paths, _ent, Path(a.out), twin_context=a.twin_context, docker=a.docker,
+                    apply=a.apply, online=a.online, lock_path=a.lock)
+    if a.json:
+        print(json.dumps(r.to_dict(), indent=2))
+    else:
+        first = next((s for s in r.stages if s.status in ("failed", "locked")), None)
+        if r.applied:
+            print("SOLUTION: done. The heal passed the mirror and is now in your real files; holes are locked.")
+        elif first and first.status == "locked":
+            print(f"SOLUTION: {first.summary}. Upgrade with `securenetes license` or see /pricing.")
+        elif first:
+            print(f"SOLUTION: {first.summary}.")
+        else:
+            print(f"SOLUTION: review the heal in {a.out}, then run `securenetes on {' '.join(a.paths)} --apply`.")
+        marks = {"done": "OK  ", "skipped": "--  ", "failed": "FAIL", "locked": "PLAN"}
+        for s in r.stages:
+            print(f"  {marks[s.status]} {s.name:8} {s.summary}")
+            for d in s.detail[:8]:
+                print(f"             {d}")
+    if any(s.status == "failed" for s in r.stages):
+        return 1
+    return 0
+
+
 def cmd_report(a) -> int:
     _ent.require("scan")
     if not a.k8s and not a.cicd and not a.deps:
@@ -743,6 +771,17 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--fix", action="store_true", help="bump pinned requirements.txt lines to the fixed version")
     s.add_argument("--offline", action="store_true", help="list packages only; no advisory lookup")
     s.set_defaults(func=cmd_deps)
+
+    s = sub.add_parser("on", help="switch Securenetes on: analyze, pick packs, scan, heal, test in the mirror, lock")
+    s.add_argument("paths", nargs="+")
+    s.add_argument("--out", default="securenetes-healed", help="where the healed copy goes")
+    s.add_argument("--twin-context", help="mirror kube context (default: sn-mirror when present)")
+    s.add_argument("--docker", help="docker command for the Docker mirror, e.g. 'sudo docker'")
+    s.add_argument("--online", action="store_true", help="check dependency advisories on OSV")
+    s.add_argument("--lock", help="lock file (default: <out>/.securenetes-lock.json)")
+    s.add_argument("--apply", action="store_true", help="heal the real files, only after the mirror passed")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(func=cmd_on)
 
     s = sub.add_parser("prove", help="attack, heal and re-attack real duplicates of the company in Docker")
     s.add_argument("paths", nargs="+")

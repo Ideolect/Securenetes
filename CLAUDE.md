@@ -46,6 +46,11 @@ Do not ask him to repeat these points.
 
 ## What really runs today (tested on real systems, in CI on every PR)
 
+- **`securenetes on <path>`: the core in one switch.** analyze -> select the packs that fit -> scan ->
+  heal (to a copy) -> defend (runtime defences) -> mirror (real API-server twin + Docker attack/heal) ->
+  lock -> apply (`--apply`, only after the mirror passed). Plan limits decide how far it goes
+  (Free stops after scan with a heal preview). `engine/securenetes/onboard.py`.
+
 - `securenetes prove`: real containers duplicate the company's databases and web apps on an isolated
   Docker network; attack -> heal -> re-attack -> health. A heal ships only when all three gates pass.
 - `securenetes verify --twin-context sn-mirror` and `respond --twin-context sn-mirror`: a real
