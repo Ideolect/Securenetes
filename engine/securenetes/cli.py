@@ -218,6 +218,32 @@ def cmd_deps(a) -> int:
     return 2 if a.fail_on and at_or_above(findings, a.fail_on) else 0
 
 
+def cmd_auto(a) -> int:
+    """Detect what kind of infrastructure this is and run every pack that fits."""
+    _ent.require("scan")
+    from . import detect
+    prof = detect.detect(a.paths)
+    res = detect.run(a.paths, prof, online=a.online)
+    if a.json:
+        _ent.require("json")
+        res["evidence"] = prof.packs
+        print(json.dumps(res, indent=2))
+        return 0
+    if not prof.packs:
+        print("SOLUTION: point auto at the repo root (Kubernetes YAML, pipelines, lockfiles, Terraform, AD exports).")
+        return 0
+    print(f"SOLUTION: run the packs below; infra profile looks like: {res['profile']}")
+    for pack, info in res["packs"].items():
+        if info.get("status") == "collector needed":
+            print(f"  {pack:<11} detected -> heal plan ready ({info['techniques']} techniques, "
+                  f"{info['heal_steps']} heal steps); detection needs: {info['collector']}")
+        else:
+            print(f"  {pack:<11} " + ", ".join(f"{k}={v}" for k, v in info.items()))
+    if "databases" in prof.packs:
+        print(f"  databases   found in the cluster: {', '.join(Path(x).name for x in prof.packs['databases'])}")
+    return 0
+
+
 def cmd_report(a) -> int:
     _ent.require("scan")
     if not a.k8s and not a.cicd and not a.deps:
@@ -617,6 +643,12 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--fix", action="store_true", help="bump pinned requirements.txt lines to the fixed version")
     s.add_argument("--offline", action="store_true", help="list packages only; no advisory lookup")
     s.set_defaults(func=cmd_deps)
+
+    s = sub.add_parser("auto", help="detect the infra type and switch on every pack that fits")
+    s.add_argument("paths", nargs="+")
+    s.add_argument("--json", action="store_true")
+    s.add_argument("--online", action="store_true", help="also check dependency advisories on OSV")
+    s.set_defaults(func=cmd_auto)
 
     s = sub.add_parser("report", help="Markdown report for a pull request (solution first)")
     s.add_argument("--k8s", nargs="+", help="Kubernetes manifest folders")

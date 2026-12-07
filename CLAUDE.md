@@ -1,0 +1,44 @@
+# Securenetes: read this first
+
+This file is the standing brief from the founder (Mhdali Palsaniya). Every change must follow it.
+Do not ask him to repeat these points.
+
+## What Securenetes is
+
+- A cyber-security intelligence product for the **whole world's infrastructure**, not only Kubernetes:
+  startups up to large infra companies, Kubernetes, CI/CD, code and dependencies (JS, PHP, Python),
+  databases, containers, cloud, Windows / Active Directory, Linux and Windows hosts, email and people,
+  physical, IoT.
+- Loop: **attack > defence > heal**. Find the hole, prove it, heal it with a tested fix, lock it so it
+  never comes back. On every new code or config change it re-checks and fixes automatically.
+
+## The core (never change this shape)
+
+1. **One core, many packs, one plugin.** All packs (startup to infra) ship inside one plugin.
+   When it is switched on it **auto-switches**: it detects what kind of infra and business this is
+   (`securenetes auto <path>`, `engine/securenetes/detect.py`) and turns on the packs that fit.
+   Wherever it is placed, it must fit there and perform without manual setup.
+2. **Map the company -> build a mirror (duplicate) -> test attack and heal in the mirror -> apply the
+   same fix to the real company -> lock it.** Never test attacks on the real/prod system; the mirror
+   refuses any context with "prod".
+3. **Intelligence layer**: every red-team tool (A-poc/RedTeam-Tools, 133 tools) maps to ATT&CK
+   techniques, and every technique has heal layers (close -> lock -> contain -> shield -> detect ->
+   respond). New tools or techniques must keep this true; tests enforce it.
+4. **Honesty**: a domain that Securenetes cannot read yet is shown as "collector needed" with its heal
+   plan, never as covered.
+5. Every message to the user leads with **SOLUTION:** first.
+
+## Plans
+
+- Free: impressive but limited (scan, viz, json, intel; small limits).
+- Startup ₹2,099 / Business ₹10,999 / Infra ₹25,999 per month: paid gets "max enrich"
+  (fix, lock, choke points, gate, mirror). Prices live in `engine/securenetes/plans.py`.
+- 80% of yearly net profit goes to public benefit.
+
+## Working rules
+
+- Product depth comes before the trademark.
+- Auto-fix only when it is safe (e.g. dependency bumps stay within the same major version);
+  destructive actions need approval.
+- Run `cd engine && python3 -m pytest -q` before every push; CI must be green.
+- Reply to the founder in Hinglish.
