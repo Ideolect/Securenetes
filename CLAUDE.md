@@ -69,9 +69,12 @@ Do not ask him to repeat these points.
 
 ## Working rules
 
-- **Go is the main language** (single binary, speed, native Kubernetes libraries). The Python engine is
-  ported piece by piece; a piece replaces Python only at byte-identical parity (`go/parity.py`, CI job
-  `go`). New runtime parts (gate, agents, collectors) are written in Go from the start. See `go/README.md`.
+- **One product, unified architecture** (`ARCHITECTURE.md`): Go = data plane (everything that runs in
+  the customer's infra: scan rules, gate, agents/collectors, enforcement), Python = brain (graph, choke
+  points, intel/heal/catalog, knowledge, AI, reports, orchestration), Python API = control plane today,
+  Next.js = frontend. They talk only through versioned contracts in `schemas/`. No logic is written twice:
+  rules live in Go; the Python rule code is the parity reference until the brain calls the Go binary, then
+  it retires. Never break a working feature on the way.
 
 - Product depth comes before the trademark.
 - Auto-fix only when it is safe (e.g. dependency bumps stay within the same major version);

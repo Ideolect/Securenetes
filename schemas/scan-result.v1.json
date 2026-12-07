@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://securenetes.dev/schemas/scan-result/v1.json",
+  "title": "Securenetes ScanResult v1",
+  "description": "What the data plane (Go) emits and the brain (Python) consumes. Change = version bump.",
+  "type": "object",
+  "required": [
+    "findings",
+    "objects"
+  ],
+  "properties": {
+    "objects": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "objects scanned"
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/finding"
+      }
+    }
+  },
+  "$defs": {
+    "finding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "rule_id",
+        "title",
+        "severity",
+        "resource",
+        "detail",
+        "fixable",
+        "solution",
+        "source"
+      ],
+      "properties": {
+        "rule_id": {
+          "type": "string",
+          "pattern": "^SN[0-9]{3}$"
+        },
+        "title": {
+          "type": "string"
+        },
+        "severity": {
+          "enum": [
+            "info",
+            "low",
+            "medium",
+            "high",
+            "critical"
+          ]
+        },
+        "resource": {
+          "type": "string",
+          "description": "Kind/namespace/name; _cluster for cluster-scoped"
+        },
+        "detail": {
+          "type": "string"
+        },
+        "fixable": {
+          "type": "boolean"
+        },
+        "solution": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string",
+          "description": "file, or <chart>/(helm template)"
+        }
+      }
+    }
+  }
+}
