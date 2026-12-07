@@ -12,6 +12,16 @@ Do not ask him to repeat these points.
 - Loop: **attack > defence > heal**. Find the hole, prove it, heal it with a tested fix, lock it so it
   never comes back. On every new code or config change it re-checks and fixes automatically.
 
+## Two jobs, always both
+
+- **Bind the holes:** find every hole in the customer's infra, heal it with a tested fix, lock it.
+- **Fight back live:** while an attack is happening, Securenetes fights it at runtime, not only
+  reports it: WAF (Coraza/SafeLine) on the edge, RASP in the app, eBPF enforcement and quarantine
+  (Tetragon/KubeArmor), moving-target defence, live patching (kpatch/Copacetic), respawning a
+  compromised workload from a clean image (MicroVM/pod), and evidence capture (Velociraptor).
+  Destructive responses need approval; containment that only blocks can run automatically.
+- The goal is the world's most capable form of this product. Never settle for an MVP version.
+
 ## The core (never change this shape)
 
 1. **One core, many packs, one plugin.** All packs (startup to infra) ship inside one plugin.
