@@ -4,16 +4,19 @@ package k8s
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"gopkg.in/yaml.v3"
 )
@@ -213,8 +216,126 @@ func lessParts(a, b string) bool {
 
 // Load returns every Kubernetes object in the paths. `*List` kinds are flattened; a broken file is
 // reported on stderr and skipped so it cannot hide holes in the rest.
+// ChartRenderer renders a Helm chart to YAML. nil = use `helm template` when helm is on PATH.
+var ChartRenderer func(chart string) ([]byte, error)
+
+func helmTemplate(chart string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "helm", "template", "securenetes-scan", chart) // argv, no shell, no cluster
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		msg := strings.TrimSpace(stderr.String())
+		if len(msg) > 300 {
+			msg = msg[:300]
+		}
+		return nil, fmt.Errorf("%s", msg)
+	}
+	return out, nil
+}
+
+// chartDirs finds Helm charts (folders holding Chart.yaml), sorted like the Python engine.
+func chartDirs(paths []string) []string {
+	var charts []string
+	for _, p := range paths {
+		st, err := os.Stat(p)
+		if err != nil {
+			continue
+		}
+		if !st.IsDir() {
+			if filepath.Base(p) == "Chart.yaml" {
+				charts = append(charts, filepath.Dir(p))
+			}
+			continue
+		}
+		var found []string
+		_ = filepath.WalkDir(p, func(path string, de fs.DirEntry, err error) error {
+			if err == nil && !de.IsDir() && de.Name() == "Chart.yaml" {
+				found = append(found, filepath.Dir(path))
+			}
+			return nil
+		})
+		sort.Slice(found, func(i, j int) bool { return lessParts(found[i], found[j]) })
+		charts = append(charts, found...)
+	}
+	return charts
+}
+
+func renderCharts(charts []string, warn io.Writer) ([]Doc, []string) {
+	render := ChartRenderer
+	if render == nil {
+		if _, err := exec.LookPath("helm"); err == nil {
+			render = helmTemplate
+		}
+	}
+	if render == nil {
+		if len(charts) > 0 {
+			var names []string
+			for i, c := range charts {
+				if i == 3 {
+					break
+				}
+				names = append(names, filepath.Base(c))
+			}
+			fmt.Fprintf(warn, "securenetes: SOLUTION: install helm to scan %d Helm chart(s) (%s); their templates were skipped.\n",
+				len(charts), strings.Join(names, ", "))
+		}
+		return nil, nil
+	}
+	var docs []Doc
+	var done []string
+	for _, chart := range charts {
+		out, err := render(chart)
+		if err != nil {
+			fmt.Fprintf(warn, "securenetes: could not render chart %s: %v\n", chart, err)
+			continue
+		}
+		objs, err := decodeAll(out)
+		if err != nil {
+			fmt.Fprintf(warn, "securenetes: could not render chart %s: %v\n", chart, err)
+			continue
+		}
+		abs, _ := filepath.Abs(chart)
+		if r, err := filepath.EvalSymlinks(abs); err == nil {
+			abs = r
+		}
+		done = append(done, abs)
+		for _, o := range objs {
+			if m := Map(o); m != nil && Str(m["kind"]) != "" {
+				m["_source"] = chart + "/(helm template)"
+				docs = append(docs, Doc(m))
+			}
+		}
+	}
+	return docs, done
+}
+
+func insideAny(file string, dirs []string) bool {
+	if len(dirs) == 0 {
+		return false
+	}
+	abs, _ := filepath.Abs(file)
+	if r, err := filepath.EvalSymlinks(abs); err == nil {
+		abs = r
+	}
+	for _, d := range dirs {
+		if strings.HasPrefix(abs, d+string(filepath.Separator)) {
+			return true
+		}
+	}
+	return false
+}
+
 func Load(paths []string, warn io.Writer) []Doc {
-	files := YAMLFiles(paths)
+	helmDocs, rendered := renderCharts(chartDirs(paths), warn)
+	var files []string
+	for _, f := range YAMLFiles(paths) {
+		if !insideAny(f, rendered) { // already scanned as rendered output
+			files = append(files, f)
+		}
+	}
 	parsed := make([][]any, len(files))
 	failed := make([]bool, len(files))
 	jobs := make(chan int)
@@ -238,7 +359,7 @@ func Load(paths []string, warn io.Writer) []Doc {
 	}
 	close(jobs)
 	wg.Wait()
-	var docs []Doc
+	docs := helmDocs
 	for i, f := range files {
 		if failed[i] {
 			fmt.Fprintf(warn, "securenetes: skipped %s: not valid YAML\n", f)
