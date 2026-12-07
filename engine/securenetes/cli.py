@@ -244,6 +244,85 @@ def cmd_auto(a) -> int:
     return 0
 
 
+def cmd_respond(a) -> int:
+    """Fight back live: runtime defences for every open technique, quarantine and respawn for compromised workloads."""
+    _ent.require("gate")
+    import yaml
+    from . import respond
+    docs = load_docs(a.paths)
+    try:
+        p = respond.plan(docs, compromised=a.compromised)
+    except KeyError as e:
+        raise NotEntitled(f"SOLUTION: name a workload as Kind/namespace/name, e.g. Deployment/shop/web.\n"
+                          f"    problem:  {e} is not a workload in these manifests.") from None
+    checked = "not checked (pass --twin-context to validate on the mirror first)"
+    if a.twin_context:
+        twin = KubectlTwin(a.twin_context)
+        crds = Path(__file__).resolve().parents[1] / "tools" / "crds"
+        if crds.is_dir():
+            twin.install_crds(crds)
+        twin.prepare(docs)
+        ok, msg = twin.dry_run(p["objects"])
+        if not ok:
+            raise NotEntitled(f"SOLUTION: do not apply; the mirror refused these defences.\n    problem:  {msg[-600:]}")
+        checked = f"accepted by the mirror's real API server ({a.twin_context})"
+    out = Path(a.out)
+    out.mkdir(parents=True, exist_ok=True)
+    groups: dict[str, list[dict]] = {}
+    for o in p["objects"]:
+        groups.setdefault(o["metadata"]["annotations"]["securenetes.io/autonomy"], []).append(o)
+    for autonomy, objs in groups.items():
+        (out / f"{autonomy}.yaml").write_text(yaml.safe_dump_all(objs, sort_keys=False))
+    if p["respond"]:
+        (out / "respawn-plan.json").write_text(json.dumps(p["respond"], indent=2))
+    if a.json:
+        print(json.dumps({**p, "validated": checked}, indent=2))
+        return 0
+    print(f"SOLUTION: apply {out / 'auto.yaml'} now (it only blocks or watches); review audit.yaml and approval.yaml.")
+    for autonomy in ("auto", "audit", "approval"):
+        objs = groups.get(autonomy, [])
+        if objs:
+            counts: dict[str, int] = {}
+            for o in objs:
+                counts[o["kind"]] = counts.get(o["kind"], 0) + 1
+            print(f"  {autonomy:8} {len(objs):3} objects  (" + ", ".join(f"{k} {n}" for k, n in sorted(counts.items())) + ")")
+    for r in p["respond"]:
+        print(f"  respawn  {r['workload']} [approval]: " + " -> ".join(r["steps"]))
+    print(f"  validation: {checked}")
+    return 0
+
+
+def cmd_prove(a) -> int:
+    """Duplicate databases and internet-facing apps in Docker; attack, heal, attack again, check health."""
+    _ent.require("mirror")
+    from .dockermirror import DockerMirror, prove
+    docs = load_docs(a.paths)
+    try:
+        mirror = DockerMirror(a.docker)
+    except FileNotFoundError as exc:
+        raise NotEntitled("SOLUTION: install Docker (or pass --docker 'sudo docker') to run the mirror.\n"
+                          f"    problem:  {exc}") from None
+    if not mirror.available():
+        raise NotEntitled("SOLUTION: start the Docker daemon, then run prove again.\n"
+                          "    problem:  docker is installed but not reachable.")
+    with mirror as m:
+        proofs = prove(docs, m, waf=not a.no_waf)
+    if a.json:
+        print(json.dumps([p.to_dict() for p in proofs], indent=2))
+        return 0 if all(p.proven for p in proofs) else 1
+    if not proofs:
+        print("SOLUTION: nothing to prove here: no database without auth and no internet-facing web workload.")
+        return 0
+    good = sum(p.proven for p in proofs)
+    print(f"SOLUTION: ship the {good} proven heal(s); hold the rest. Mirror: real containers, canary passwords, "
+          f"isolated network, removed after the run.")
+    for p in proofs:
+        mark = "PROVEN" if p.proven else "HOLD  "
+        print(f"  {mark} {p.target:28} {p.hole:38} attack {p.attack_before} -> {p.attack_after}, "
+              f"health {p.health_after}  | heal: {p.heal}")
+    return 0 if good == len(proofs) else 1
+
+
 def cmd_report(a) -> int:
     _ent.require("scan")
     if not a.k8s and not a.cicd and not a.deps:
@@ -500,8 +579,13 @@ def cmd_verify(a) -> int:
         try:
             twin = KubectlTwin(a.twin_context)
         except (ValueError, FileNotFoundError) as exc:
-            raise NotEntitled(f"SOLUTION: install kubectl and pass the twin cluster's context.\n"
+            raise NotEntitled(f"SOLUTION: install kubectl and pass the twin cluster's context "
+                              f"(engine/tools/mirror-plane.sh start gives one: sn-mirror).\n"
                               f"    problem:  {exc}") from None
+        ok, msg = twin.prepare(docs)
+        if not ok:
+            raise NotEntitled(f"SOLUTION: check that the twin is up (kubectl --context {a.twin_context} get ns).\n"
+                              f"    problem:  could not prepare namespaces in the twin: {msg[-300:]}")
     v = verify_heal(docs, fixed, paths[0] if paths else [], os.urandom(32), twin=twin, prober=None,
                     static_ok=not rep.failed)
     if a.json:
@@ -659,6 +743,21 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--fix", action="store_true", help="bump pinned requirements.txt lines to the fixed version")
     s.add_argument("--offline", action="store_true", help="list packages only; no advisory lookup")
     s.set_defaults(func=cmd_deps)
+
+    s = sub.add_parser("prove", help="attack, heal and re-attack real duplicates of the company in Docker")
+    s.add_argument("paths", nargs="+")
+    s.add_argument("--docker", help="docker command, e.g. 'sudo docker' (default: $SN_DOCKER or docker)")
+    s.add_argument("--no-waf", action="store_true", help="skip the web attack / WAF scenario")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(func=cmd_prove)
+
+    s = sub.add_parser("respond", help="fight back live: runtime defences, quarantine and respawn")
+    s.add_argument("paths", nargs="+")
+    s.add_argument("--compromised", nargs="+", default=[], help="workloads to quarantine, e.g. Deployment/shop/web")
+    s.add_argument("--twin-context", help="mirror kube context; defences are validated there first")
+    s.add_argument("--out", default="securenetes-respond")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(func=cmd_respond)
 
     s = sub.add_parser("auto", help="detect the infra type and switch on every pack that fits")
     s.add_argument("paths", nargs="+")

@@ -294,6 +294,10 @@ from .rules_db import DB_RULES  # noqa: E402  (SN039-SN041: databases)
 
 RULES.extend(DB_RULES)
 
+from .rules_psa import PSA_RULES  # noqa: E402  (SN042: found by the real mirror)
+
+RULES.extend(PSA_RULES)
+
 RULES_BY_ID = {r.id: r for r in RULES}  # filled after all rule packs load
 
 
