@@ -64,9 +64,11 @@ Do not ask him to repeat these points.
 
 ## Working rules
 
-- **Go is the main language** (single binary, speed, native Kubernetes libraries). The Python engine is
-  ported piece by piece; a piece replaces Python only at byte-identical parity (`go/parity.py`, CI job
-  `go`). New runtime parts (gate, agents, collectors) are written in Go from the start. See `go/README.md`.
+- **Two engines, both kept, both must work.** Go (`go/`) is the fast single binary for customers'
+  machines and new runtime parts (gate, agents, collectors). Python (`engine/`) stays and keeps working.
+  Every rule ported to Go must give byte-identical findings to Python (`go/parity.py`, CI job `go`); a
+  fix or new rule goes into both engines in the same PR. Never delete a working Python feature. See
+  `go/README.md`.
 
 - Product depth comes before the trademark.
 - Auto-fix only when it is safe (e.g. dependency bumps stay within the same major version);

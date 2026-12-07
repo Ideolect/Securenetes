@@ -1,14 +1,15 @@
 # Securenetes engine in Go
 
-Go is Securenetes' main language from now on: one static binary (no Python on the customer's machine),
-native Kubernetes libraries, parallel scanning, small distroless images.
+Securenetes has two engines, and both stay: Go is the fast single binary (no Python on the customer's machine,
+native Kubernetes libraries, parallel scanning, small distroless images); Python keeps every feature working.
 
-## How the move works (nothing breaks on the way)
+## How both stay correct
 
-1. Port a piece of the Python engine (`engine/securenetes/`) to Go.
+1. A piece of the Python engine (`engine/securenetes/`) is ported to Go.
 2. `go/parity.py` runs both engines on our examples, edge cases and real-world manifests
-   (Kubernetes Goat, kubernetes/examples). Every finding must be byte-identical. CI job `go` enforces it.
-3. Only when a piece is at parity does the Go version replace the Python one.
+   (Kubernetes Goat, kubernetes/examples, microservices-demo, Argo CD). Every finding must be byte-identical.
+   CI job `go` enforces it on every PR.
+3. A fix or a new rule goes into both engines in the same PR, so they never drift.
 
 ## Status
 
