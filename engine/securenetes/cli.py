@@ -266,6 +266,32 @@ def cmd_coverage(a) -> int:
 
 def cmd_intel(a) -> int:
     _ent.require("intel")
+    if a.heal and a.paths:
+        from .intel.heal import STAGES, heal_plan
+        open_ids = [r["id"] for r in intel.analyze(scan(load_docs(a.paths))) if r["status"] == "open"]
+        plan = heal_plan(open_ids)
+        if a.json:
+            print(json.dumps(plan, indent=2))
+            return 0
+        print(f"Heal plan for {len(open_ids)} open techniques (close first, respond last):\n")
+        for i, stage in enumerate(STAGES, 1):
+            if plan[stage]:
+                print(f"{i}. {stage.upper()}")
+                for h in plan[stage]:
+                    print(f"   - {h['tool']} [{h['autonomy']}]: {h['how']} ({h['technique']})")
+        return 0
+    if a.heal:
+        from .intel.heal import layers_for
+        rows = [{"technique": t.id, "name": t.name, "layers": layers_for(t.id)} for t in intel.TECHNIQUES]
+        if a.json:
+            print(json.dumps(rows, indent=2))
+            return 0
+        for r in rows:
+            print(f"{r['technique']} {r['name']}")
+            for h in r["layers"]:
+                print(f"    {h['stage']:8} {h['autonomy']:8} {h['tool']} ({h['layer']}): {h['how']}")
+        print(f"\n{sum(1 for r in rows if r['layers'])}/{len(rows)} techniques have heal layers.")
+        return 0
     if a.tools:
         cov = intel.tool_coverage()
         if a.json:
@@ -458,6 +484,9 @@ def _print_technique(t) -> None:
         if t["tools"]:
             print(f"    tools:    {', '.join(t['tools'][:6])}")
         print(f"    detect:   {t['detect']}")
+        for h in t.get("heal_layers", []):
+            if h["tool"] not in ("Securenetes fix",):
+                print(f"    layer:    {h['tool']} [{h['layer']}, {h['mode']}, {h['autonomy']}]: {h['how']}")
     elif t["status"] == "gap":
         print(f"    not checked yet: {t['gap']}")
     print()
@@ -537,6 +566,7 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("paths", nargs="*")
     s.add_argument("--tool", help="what one red-team tool could do here, e.g. LinPEAS")
     s.add_argument("--tools", action="store_true", help="coverage of the red-team tool list")
+    s.add_argument("--heal", action="store_true", help="heal map: which open tools prevent / detect / respond")
     s.add_argument("--json", action="store_true")
     s.set_defaults(func=cmd_intel)
 

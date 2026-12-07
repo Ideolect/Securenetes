@@ -11,6 +11,8 @@ from collections import defaultdict
 
 from ..graph import INTERNET
 from ..rules import RULES_BY_ID, Finding
+from .techniques import TECHNIQUES as TECHNIQUES  # re-exported for the CLI
+from .heal import EXTRA_ATTACK_TOOLS, layers_for
 from .techniques import BY_ID, TECHNIQUES
 from .tools import SOURCE_ENTRIES, TOOLS
 
@@ -18,7 +20,9 @@ SEV = {"info": 0, "low": 1, "medium": 2, "high": 3, "critical": 4}
 
 
 def tools_for(technique_id: str) -> list[str]:
-    return sorted(n for n, (_, _, techs) in TOOLS.items() if technique_id in techs)
+    names = [n for n, (_, _, techs) in TOOLS.items() if technique_id in techs]
+    names += [n for n, (_, techs) in EXTRA_ATTACK_TOOLS.items() if technique_id in techs]
+    return sorted(set(names), key=str.lower)
 
 
 def analyze(findings: list[Finding]) -> list[dict]:
@@ -44,6 +48,7 @@ def analyze(findings: list[Finding]) -> list[dict]:
             "detect": t.detect, "gap": t.gap,
             "max_severity": max((f.severity for f in enabling), key=SEV.get, default=""),
             "tools": tools_for(t.id),
+            "heal_layers": layers_for(t.id),
         })
     order = {"open": 0, "gap": 1, "closed": 2}
     return sorted(out, key=lambda r: (order[r["status"]], -SEV.get(r["max_severity"], 0), r["id"]))
@@ -77,9 +82,14 @@ def tool_coverage() -> dict:
 
 def tool_report(name: str, findings: list[Finding]) -> dict:
     match = next((n for n in TOOLS if n.lower() == name.lower()), None)
-    if not match:
-        raise KeyError(name)
-    tactic, scope, techs = TOOLS[match]
+    if match:
+        tactic, scope, techs = TOOLS[match]
+    else:
+        match = next((n for n in EXTRA_ATTACK_TOOLS if n.lower() == name.lower()), None)
+        if not match:
+            raise KeyError(name)
+        scope, techs = EXTRA_ATTACK_TOOLS[match]
+        tactic = "Exploit development" if scope == "exploit-dev" else "Reconnaissance / Initial Access"
     rows = {r["id"]: r for r in analyze(findings)}
     return {"tool": match, "tactic": tactic, "scope": scope,
             "techniques": [rows[t] for t in techs]}
