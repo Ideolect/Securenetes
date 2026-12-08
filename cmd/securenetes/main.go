@@ -43,7 +43,8 @@ usage: securenetes [--license TOKEN|FILE] [--lock FILE] COMMAND ...
   report   --k8s P --cicd P --deps P    Markdown PR report, solution first
   mirror   PATH... [-o OUT]             canaried copy of the manifests for the twin
   verify   PATH... [--twin-context C]   dual-gate check of the heal before it ships
-  prove    PATH...                      attack, heal and re-attack real duplicates in Docker
+  prove    PATH...                      attack, heal and re-attack real duplicates in Docker (apps, databases, hosts)
+  collect  host [--out DIR]             read this Linux host into a snapshot (read-only) for scan, prove and on
   respond  PATH... [--compromised W]    fight back live: runtime defences, quarantine, respawn
   certify  PATH...                      Mirror Proof Certificate: proven heals, signed by Securenetes, public link
   certificate verify FILE               check a certificate offline
@@ -151,6 +152,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		code, err = cmdVerify(c, rest)
 	case "prove":
 		code, err = cmdProve(c, rest)
+	case "collect":
+		code, err = cmdCollect(c, rest)
 	case "respond":
 		code, err = cmdRespond(c, rest)
 	case "gate":

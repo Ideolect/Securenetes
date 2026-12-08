@@ -31,6 +31,10 @@ Do not ask him to repeat these points.
 2. **Map the company -> build a mirror (duplicate) -> test attack and heal in the mirror -> apply the
    same fix to the real company -> lock it.** Never test attacks on the real/prod system; the mirror
    refuses any context with "prod".
+   The founder's rule, in his words: the mirror always sits in the middle. Attacks only ever hit the
+   duplicate (same to same, down to the small details), never the live network. After the attack, the
+   heal fills the holes in the original, and Securenetes stays active beside the original to keep
+   confidentiality, integrity and availability, defending and fighting back.
 3. **Intelligence layer**: every red-team tool (A-poc/RedTeam-Tools, 133 tools) maps to ATT&CK
    techniques, and every technique has heal layers (close -> lock -> contain -> shield -> detect ->
    respond). New tools or techniques must keep this true; tests enforce it.
@@ -53,6 +57,13 @@ Do not ask him to repeat these points.
 
 - `securenetes prove`: real containers duplicate the company's databases and web apps on an isolated
   Docker network; attack -> heal -> re-attack -> health. A heal ships only when all three gates pass.
+- Linux hosts: `securenetes collect host` reads a host without changing it (no password hashes, no keys);
+  `prove HOST.snhost.json` rebuilds the same OS release with the same accounts, SSH and sudo files,
+  setuid bits and file modes, attacks it from an attacker container on the internal network, runs the
+  real heal script inside it, attacks again and checks health (`internal/host`, `internal/prove/host.go`).
+  Tested in CI on Ubuntu 24.04, Debian 12, Amazon Linux 2023, Rocky 9 and Alpine 3.20. The heal script
+  reaches the live host only when a person runs it with `--apply`. Not yet: Windows hosts, cloud, AD,
+  network topology mirrors.
 - `securenetes verify --twin-context sn-mirror` and `respond --twin-context sn-mirror`: a real
   Kubernetes API server (`tools/mirror-plane.sh`, etcd + kube-apiserver, Pod Security
   "restricted", real Tetragon/KubeArmor CRDs) judges every fix and runtime policy before it ships.

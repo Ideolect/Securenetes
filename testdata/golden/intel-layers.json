@@ -2010,5 +2010,123 @@
    "how": "a dumped and modified image will not boot",
    "url": ""
   }
+ ],
+ "T1021.004": [
+  {
+   "stage": "shield",
+   "tool": "Securenetes host heal",
+   "layer": "host",
+   "mode": "prevent",
+   "autonomy": "approval",
+   "how": "PermitRootLogin prohibit-password at the top of sshd_config, checked with sshd -t",
+   "url": "https://github.com/mzpworkspace/securenetes"
+  },
+  {
+   "stage": "shield",
+   "tool": "fail2ban",
+   "layer": "host",
+   "mode": "prevent",
+   "autonomy": "auto",
+   "how": "ban sources that keep failing SSH logins",
+   "url": "https://github.com/fail2ban/fail2ban"
+  },
+  {
+   "stage": "detect",
+   "tool": "Wazuh",
+   "layer": "host",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "alert on root SSH logins and password spraying",
+   "url": "https://wazuh.com"
+  }
+ ],
+ "T1078.003": [
+  {
+   "stage": "shield",
+   "tool": "Securenetes host heal",
+   "layer": "host",
+   "mode": "prevent",
+   "autonomy": "approval",
+   "how": "lock accounts without a password and set PermitEmptyPasswords no",
+   "url": "https://github.com/mzpworkspace/securenetes"
+  },
+  {
+   "stage": "detect",
+   "tool": "Wazuh",
+   "layer": "host",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "alert on logins to accounts without a password",
+   "url": "https://wazuh.com"
+  }
+ ],
+ "T1222.002": [
+  {
+   "stage": "shield",
+   "tool": "Securenetes host heal",
+   "layer": "host",
+   "mode": "prevent",
+   "autonomy": "approval",
+   "how": "chmod o-w on /etc/passwd, shadow, group, sudoers, crontab, sshd_config",
+   "url": "https://github.com/mzpworkspace/securenetes"
+  },
+  {
+   "stage": "detect",
+   "tool": "File integrity monitoring",
+   "layer": "host",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "alert on changes to account and sudo files",
+   "url": ""
+  }
+ ],
+ "T1548.001": [
+  {
+   "stage": "shield",
+   "tool": "Securenetes host heal",
+   "layer": "host",
+   "mode": "prevent",
+   "autonomy": "approval",
+   "how": "chmod u-s on binaries that start a root shell",
+   "url": "https://github.com/mzpworkspace/securenetes"
+  },
+  {
+   "stage": "detect",
+   "tool": "auditd",
+   "layer": "kernel",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "alert on execve with euid 0 from user sessions",
+   "url": "https://github.com/linux-audit/audit-userspace"
+  },
+  {
+   "stage": "detect",
+   "tool": "osquery",
+   "layer": "host",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "list setuid binaries fleet-wide; alert on new ones",
+   "url": "https://osquery.io"
+  }
+ ],
+ "T1548.003": [
+  {
+   "stage": "shield",
+   "tool": "Securenetes host heal",
+   "layer": "host",
+   "mode": "prevent",
+   "autonomy": "approval",
+   "how": "remove NOPASSWD from ALL rules (visudo -c checked); sudo asks for the password",
+   "url": "https://github.com/mzpworkspace/securenetes"
+  },
+  {
+   "stage": "detect",
+   "tool": "auditd",
+   "layer": "kernel",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "log every command run through sudo",
+   "url": "https://github.com/linux-audit/audit-userspace"
+  }
  ]
 }

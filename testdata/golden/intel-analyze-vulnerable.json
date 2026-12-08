@@ -257,6 +257,8 @@
    "John the Ripper",
    "kerbrute",
    "MailSniper",
+   "ncrack",
+   "Patator",
    "TREVORspray"
   ],
   "heal_layers": [
@@ -3654,6 +3656,52 @@
   ]
  },
  {
+  "id": "T1021.004",
+  "name": "Remote Services: SSH (root with a password)",
+  "tactic": "Lateral Movement",
+  "status": "gap",
+  "approach": "Logs in to SSH as root with a guessed, sprayed or leaked password and owns the host at once.",
+  "enabled_by": [],
+  "heal_auto": [],
+  "heal_manual": [],
+  "detect": "sshd auth logs (failed and accepted root logins)",
+  "gap": "needs the host snapshot (`securenetes collect host` on each Linux host)",
+  "max_severity": "",
+  "tools": [
+   "ncrack",
+   "Patator"
+  ],
+  "heal_layers": [
+   {
+    "stage": "shield",
+    "tool": "Securenetes host heal",
+    "layer": "host",
+    "mode": "prevent",
+    "autonomy": "approval",
+    "how": "PermitRootLogin prohibit-password at the top of sshd_config, checked with sshd -t",
+    "url": "https://github.com/mzpworkspace/securenetes"
+   },
+   {
+    "stage": "shield",
+    "tool": "fail2ban",
+    "layer": "host",
+    "mode": "prevent",
+    "autonomy": "auto",
+    "how": "ban sources that keep failing SSH logins",
+    "url": "https://github.com/fail2ban/fail2ban"
+   },
+   {
+    "stage": "detect",
+    "tool": "Wazuh",
+    "layer": "host",
+    "mode": "detect",
+    "autonomy": "auto",
+    "how": "alert on root SSH logins and password spraying",
+    "url": "https://wazuh.com"
+   }
+  ]
+ },
+ {
   "id": "T1021.006",
   "name": "Remote Services: Windows Remote Management",
   "tactic": "Lateral Movement",
@@ -4013,6 +4061,42 @@
     "autonomy": "auto",
     "how": "find default accounts baked into firmware",
     "url": "https://github.com/e-m-b-a/emba"
+   }
+  ]
+ },
+ {
+  "id": "T1078.003",
+  "name": "Valid Accounts: Local Accounts (no password)",
+  "tactic": "Initial Access",
+  "status": "gap",
+  "approach": "Logs in to a local account that has an empty password, over SSH or at the console.",
+  "enabled_by": [],
+  "heal_auto": [],
+  "heal_manual": [],
+  "detect": "auth logs: logins without a password",
+  "gap": "needs the host snapshot (`securenetes collect host` on each Linux host)",
+  "max_severity": "",
+  "tools": [
+   "Patator"
+  ],
+  "heal_layers": [
+   {
+    "stage": "shield",
+    "tool": "Securenetes host heal",
+    "layer": "host",
+    "mode": "prevent",
+    "autonomy": "approval",
+    "how": "lock accounts without a password and set PermitEmptyPasswords no",
+    "url": "https://github.com/mzpworkspace/securenetes"
+   },
+   {
+    "stage": "detect",
+    "tool": "Wazuh",
+    "layer": "host",
+    "mode": "detect",
+    "autonomy": "auto",
+    "how": "alert on logins to accounts without a password",
+    "url": "https://wazuh.com"
    }
   ]
  },
@@ -4443,6 +4527,42 @@
   ]
  },
  {
+  "id": "T1222.002",
+  "name": "File Permissions Modification: world-writable system file",
+  "tactic": "Privilege Escalation",
+  "status": "gap",
+  "approach": "Appends a uid-0 account to a world-writable /etc/passwd, or rewrites sudoers, crontab or sshd_config.",
+  "enabled_by": [],
+  "heal_auto": [],
+  "heal_manual": [],
+  "detect": "file integrity monitoring on /etc",
+  "gap": "needs the host snapshot (`securenetes collect host` on each Linux host)",
+  "max_severity": "",
+  "tools": [
+   "traitor"
+  ],
+  "heal_layers": [
+   {
+    "stage": "shield",
+    "tool": "Securenetes host heal",
+    "layer": "host",
+    "mode": "prevent",
+    "autonomy": "approval",
+    "how": "chmod o-w on /etc/passwd, shadow, group, sudoers, crontab, sshd_config",
+    "url": "https://github.com/mzpworkspace/securenetes"
+   },
+   {
+    "stage": "detect",
+    "tool": "File integrity monitoring",
+    "layer": "host",
+    "mode": "detect",
+    "autonomy": "auto",
+    "how": "alert on changes to account and sudo files",
+    "url": ""
+   }
+  ]
+ },
+ {
   "id": "T1547.001",
   "name": "Boot or Logon Autostart: Registry Run Keys / Startup Folder",
   "tactic": "Persistence",
@@ -4485,6 +4605,90 @@
     "autonomy": "approval",
     "how": "hunt and remove persistence across hosts",
     "url": "https://docs.velociraptor.app"
+   }
+  ]
+ },
+ {
+  "id": "T1548.001",
+  "name": "Abuse Elevation Control: Setuid binary (GTFOBins)",
+  "tactic": "Privilege Escalation",
+  "status": "gap",
+  "approach": "Runs a setuid-root find, env, python, perl or shell to start a root shell (GTFOBins).",
+  "enabled_by": [],
+  "heal_auto": [],
+  "heal_manual": [],
+  "detect": "auditd: execve with euid 0 from a user session",
+  "gap": "needs the host snapshot (`securenetes collect host` on each Linux host)",
+  "max_severity": "",
+  "tools": [
+   "GTFOBins",
+   "traitor"
+  ],
+  "heal_layers": [
+   {
+    "stage": "shield",
+    "tool": "Securenetes host heal",
+    "layer": "host",
+    "mode": "prevent",
+    "autonomy": "approval",
+    "how": "chmod u-s on binaries that start a root shell",
+    "url": "https://github.com/mzpworkspace/securenetes"
+   },
+   {
+    "stage": "detect",
+    "tool": "auditd",
+    "layer": "kernel",
+    "mode": "detect",
+    "autonomy": "auto",
+    "how": "alert on execve with euid 0 from user sessions",
+    "url": "https://github.com/linux-audit/audit-userspace"
+   },
+   {
+    "stage": "detect",
+    "tool": "osquery",
+    "layer": "host",
+    "mode": "detect",
+    "autonomy": "auto",
+    "how": "list setuid binaries fleet-wide; alert on new ones",
+    "url": "https://osquery.io"
+   }
+  ]
+ },
+ {
+  "id": "T1548.003",
+  "name": "Abuse Elevation Control: Sudo (NOPASSWD ALL)",
+  "tactic": "Privilege Escalation",
+  "status": "gap",
+  "approach": "From any foothold in the account, runs sudo without a password and gets root.",
+  "enabled_by": [],
+  "heal_auto": [],
+  "heal_manual": [],
+  "detect": "sudo logs (auth.log / journal) for root commands",
+  "gap": "needs the host snapshot (`securenetes collect host` on each Linux host)",
+  "max_severity": "",
+  "tools": [
+   "GTFOBins",
+   "SUDO_KILLER",
+   "traitor"
+  ],
+  "heal_layers": [
+   {
+    "stage": "shield",
+    "tool": "Securenetes host heal",
+    "layer": "host",
+    "mode": "prevent",
+    "autonomy": "approval",
+    "how": "remove NOPASSWD from ALL rules (visudo -c checked); sudo asks for the password",
+    "url": "https://github.com/mzpworkspace/securenetes"
+   },
+   {
+    "stage": "detect",
+    "tool": "auditd",
+    "layer": "kernel",
+    "mode": "detect",
+    "autonomy": "auto",
+    "how": "log every command run through sudo",
+    "url": "https://github.com/linux-audit/audit-userspace"
    }
   ]
  },

@@ -9,6 +9,7 @@ import (
 	"github.com/mzpworkspace/securenetes/internal/cicd"
 	"github.com/mzpworkspace/securenetes/internal/deps"
 	"github.com/mzpworkspace/securenetes/internal/heal"
+	"github.com/mzpworkspace/securenetes/internal/host"
 	"github.com/mzpworkspace/securenetes/internal/k8s"
 	"github.com/mzpworkspace/securenetes/internal/rules"
 )
@@ -191,12 +192,116 @@ func (c collector) Match(path string, head func() string) bool { return c.match(
 func (collector) Scan([]string, Opts) ([]rules.Finding, error) { return nil, nil }
 func (collector) Heal([]string, string, Opts) (*Heal, error)   { return &Heal{}, nil }
 
-// Needs is the collector a collector pack waits for.
+// Needs is the collector a pack waits for.
 func Needs(p Pack) string {
-	if c, ok := p.(collector); ok {
+	switch c := p.(type) {
+	case collector:
 		return c.needs
+	case linuxHosts:
+		return hostCollector
 	}
 	return ""
+}
+
+// StatusOf is a pack's status for what analysis found: a pack that reads collected data is ready only
+// when that data is there (hosts: a snapshot), never on configuration files alone.
+func StatusOf(p Pack, evidence []string) string {
+	if d, ok := p.(interface{ StatusFor([]string) string }); ok {
+		return d.StatusFor(evidence)
+	}
+	return p.Status()
+}
+
+// ---------- Linux hosts: read with `securenetes collect host`, proven in a same-OS mirror ----------
+
+const hostCollector = "a host snapshot: run `securenetes collect host` on each Linux host (read-only; as root to see sudo and passwords)"
+
+type linuxHosts struct{}
+
+func (linuxHosts) Name() string   { return "hosts" }
+func (linuxHosts) Status() string { return Ready }
+
+// StatusFor: ready with a snapshot; configuration files alone only show that hosts exist.
+func (linuxHosts) StatusFor(ev []string) string {
+	for _, e := range ev {
+		if strings.HasSuffix(e, host.Suffix) {
+			return Ready
+		}
+	}
+	return Collector
+}
+
+func (linuxHosts) Match(p string, head func() string) bool {
+	b, e := filepath.Base(p), ext(p)
+	if strings.HasSuffix(b, host.Suffix) || b == "sshd_config" || b == "inventory" || b == "hosts.ini" ||
+		strings.HasSuffix(b, ".service") {
+		return true
+	}
+	if (e == ".yaml" || e == ".yml") && !isCI(p) {
+		h := head()
+		return !strings.Contains(h, "apiVersion:") && strings.Contains(h, "hosts:") &&
+			(strings.Contains(h, "tasks:") || strings.Contains(h, "roles:"))
+	}
+	return false
+}
+
+func hostSnapshots(roots []string) ([]*host.Snapshot, []string, error) {
+	var snaps []*host.Snapshot
+	files := host.Find(roots)
+	for _, f := range files {
+		s, err := host.Load(f)
+		if err != nil {
+			return nil, nil, err
+		}
+		snaps = append(snaps, s)
+	}
+	return snaps, files, nil
+}
+
+func (linuxHosts) Scan(roots []string, _ Opts) ([]rules.Finding, error) {
+	snaps, files, err := hostSnapshots(roots)
+	var out []rules.Finding
+	for i, s := range snaps {
+		out = append(out, host.Scan(s, files[i])...)
+	}
+	return out, err
+}
+
+// Heal writes one heal script per host. It is not applied here: a live host changes only when a person runs
+// the script with --apply (after the mirror proved it), so every hole is also listed for that person.
+func (linuxHosts) Heal(roots []string, out string, _ Opts) (*Heal, error) {
+	snaps, files, err := hostSnapshots(roots)
+	if err != nil {
+		return nil, err
+	}
+	h := &Heal{}
+	for i, s := range snaps {
+		f := host.Scan(s, files[i])
+		h.Manual = append(h.Manual, f...)
+		h.After = append(h.After, f...)
+		dest := filepath.Join(out, "hosts", "heal-"+safeName(s.Hostname)+".sh")
+		if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+			return h, err
+		}
+		if err := os.WriteFile(dest, []byte(host.Script(s)), 0o700); err != nil {
+			return h, err
+		}
+		h.Written = append(h.Written, dest)
+	}
+	return h, nil
+}
+
+func safeName(s string) string {
+	b := []byte(s)
+	for i, c := range b {
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '.' || c == '_') {
+			b[i] = '_'
+		}
+	}
+	if len(b) == 0 {
+		return "host"
+	}
+	return string(b)
 }
 
 func init() {
@@ -213,18 +318,7 @@ func init() {
 		return e == ".tf" || e == ".bicep" || b == "Pulumi.yaml" || b == "cdk.json" ||
 			((e == ".yaml" || e == ".yml") && !isCI(p) && strings.Contains(head(), "AWSTemplateFormatVersion"))
 	}}, "Cartography import (AWS/GCP/Azure IAM, storage, network)"})
-	Register(collector{base{"hosts", func(p string, head func() string) bool {
-		b, e := filepath.Base(p), ext(p)
-		if b == "sshd_config" || b == "inventory" || b == "hosts.ini" || strings.HasSuffix(b, ".service") {
-			return true
-		}
-		if (e == ".yaml" || e == ".yml") && !isCI(p) {
-			h := head()
-			return !strings.Contains(h, "apiVersion:") && strings.Contains(h, "hosts:") &&
-				(strings.Contains(h, "tasks:") || strings.Contains(h, "roles:"))
-		}
-		return false
-	}}, "osquery / Wazuh agent inventory"})
+	Register(linuxHosts{})
 	Register(collector{base{"windows-ad", func(p string, head func() string) bool {
 		b, e := filepath.Base(p), ext(p)
 		if (strings.HasPrefix(b, "ad_hc_") && e == ".xml") || strings.HasPrefix(b, "ADRecon") {
