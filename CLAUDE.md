@@ -63,8 +63,10 @@ Do not ask him to repeat these points.
 ## Plans
 
 - Free: impressive but limited (scan, viz, json, intel; small limits).
-- Startup ₹2,099 / Business ₹10,999 / Infra ₹25,999 per month: paid gets "max enrich"
-  (fix, lock, choke points, gate, mirror). Prices live in `internal/plans/plans.go`.
+- Starter ₹4,999 / Pro ₹10,999 / Enterprise ₹29,999 per month (yearly = 10 months). Every paid plan gets the
+  whole core: the mirror (duplicate test), full real heal + lock, the gate (guard) and live fight-back. The mirror
+  is core, never sold or metered separately. Plans differ only in limits (resources, clusters, repos).
+  Prices live in `internal/plans/plans.go`. Never name other companies or compare with them in product or docs.
 - 80% of yearly net profit goes to public benefit.
 
 ## Working rules

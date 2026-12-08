@@ -56,7 +56,7 @@ func TestNoLicenceIsFreeNotACrash(t *testing.T) {
 	if e.Plan != "free" || !e.Allows("scan") || e.Allows("fix") {
 		t.Fatalf("got %+v", e)
 	}
-	if CheapestPlanWith("mirror") != "Business" || CheapestPlanWith("fix") != "Startup" {
+	if CheapestPlanWith("mirror") != "Starter" || CheapestPlanWith("fix") != "Starter" || CheapestPlanWith("gate") != "Starter" { // the whole core is in every paid plan
 		t.Error("upgrade hints are wrong")
 	}
 }
