@@ -3563,6 +3563,52 @@
   ]
  },
  {
+  "id": "T1021",
+  "name": "Remote Services (across segments)",
+  "tactic": "Lateral Movement",
+  "status": "gap",
+  "approach": "From one compromised segment, logs in to SSH, RDP, WinRM or the Docker API, or straight into a database, on hosts in other segments.",
+  "enabled_by": [],
+  "heal_auto": [],
+  "heal_manual": [],
+  "detect": "flow logs and auth logs: connections between segments that the business never uses",
+  "gap": "needs the host snapshots of every host (`securenetes collect host`, collected into one folder)",
+  "max_severity": "",
+  "tools": [
+   "masscan",
+   "sshuttle"
+  ],
+  "heal_layers": [
+   {
+    "stage": "contain",
+    "tool": "Network segmentation (VLAN)",
+    "layer": "network",
+    "mode": "prevent",
+    "autonomy": "audit",
+    "how": "a router or firewall between segments that drops what the business does not use",
+    "url": ""
+   },
+   {
+    "stage": "shield",
+    "tool": "Securenetes network heal",
+    "layer": "network",
+    "mode": "prevent",
+    "autonomy": "approval",
+    "how": "allow management and database ports only from their own segment, the hosts that use them and the admin hosts",
+    "url": "https://github.com/mzpworkspace/securenetes"
+   },
+   {
+    "stage": "detect",
+    "tool": "Wazuh",
+    "layer": "host",
+    "mode": "detect",
+    "autonomy": "auto",
+    "how": "alert on logins from segments that never log in",
+    "url": "https://wazuh.com"
+   }
+  ]
+ },
+ {
   "id": "T1021.001",
   "name": "Remote Services: Remote Desktop Protocol",
   "tactic": "Lateral Movement",
@@ -5035,6 +5081,43 @@
     "autonomy": "auto",
     "how": "do not reveal valid users (no VRFY/EXPN)",
     "url": ""
+   }
+  ]
+ },
+ {
+  "id": "T1599",
+  "name": "Network Boundary Bridging (no default deny)",
+  "tactic": "Defense Evasion",
+  "status": "gap",
+  "approach": "Uses hosts that accept every inbound connection to cross from one segment into the next.",
+  "enabled_by": [],
+  "heal_auto": [],
+  "heal_manual": [],
+  "detect": "firewall and flow logs",
+  "gap": "needs the host snapshots of every host (`securenetes collect host`, collected into one folder)",
+  "max_severity": "",
+  "tools": [
+   "chisel",
+   "sshuttle"
+  ],
+  "heal_layers": [
+   {
+    "stage": "contain",
+    "tool": "Host firewall",
+    "layer": "network",
+    "mode": "prevent",
+    "autonomy": "audit",
+    "how": "a default-deny inbound policy that lists the services meant to be public",
+    "url": ""
+   },
+   {
+    "stage": "shield",
+    "tool": "Securenetes network heal",
+    "layer": "network",
+    "mode": "prevent",
+    "autonomy": "approval",
+    "how": "per-port allow-lists on every host that answers other segments",
+    "url": "https://github.com/mzpworkspace/securenetes"
    }
   ]
  },

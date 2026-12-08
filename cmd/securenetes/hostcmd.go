@@ -10,8 +10,8 @@ import (
 
 // cmdCollect reads a live system without changing it, so the packs and the mirror can work on a copy.
 func cmdCollect(c *ctx, args []string) (int, error) {
-	o, err := parse(spec{strs: map[string]string{"root": "/", "out": "."}, minPos: 1,
-		usage: "securenetes collect host [--root /] [--out DIR]"}, args, nil)
+	o, err := parse(spec{strs: map[string]string{"root": "/", "out": ".", "role": ""}, minPos: 1,
+		usage: "securenetes collect host [--root /] [--out DIR] [--role foothold|admin]"}, args, nil)
 	if err != nil {
 		return 0, err
 	}
@@ -21,6 +21,10 @@ func cmdCollect(c *ctx, args []string) (int, error) {
 	s, err := host.Collect(o.str("root"))
 	if err != nil {
 		return 0, err
+	}
+	s.Role = o.str("role")
+	if err := host.Validate(s); err != nil {
+		return 0, refuse("use --role foothold (where an attacker starts) or --role admin (where admins connect from).", err.Error())
 	}
 	if err := os.MkdirAll(o.str("out"), 0o700); err != nil {
 		return 0, err
@@ -35,6 +39,15 @@ func cmdCollect(c *ctx, args []string) (int, error) {
 	fmt.Fprintf(c.stdout, "  read only: nothing on this host changed; no password hash or key is in the snapshot (mode 0600)\n")
 	fmt.Fprintf(c.stdout, "  %s, %d accounts, %d SSH files, %d setuid files; %d holes\n", s.OS.Name, len(s.Users), len(s.SSHD),
 		len(s.SUID), len(holes))
+	fw := "not read"
+	if s.Firewall != nil && s.Firewall.Readable {
+		fw = s.Firewall.Kind
+		if fw == "" {
+			fw = "none"
+		}
+	}
+	fmt.Fprintf(c.stdout, "  network: %d addresses, %d listening sockets, %d live flows, firewall %s; collect every host "+
+		"into one folder so the mirror rebuilds the network between them\n", len(s.Addrs), len(s.Listens), len(s.Conns), fw)
 	if !s.SudoReadable {
 		fmt.Fprintln(c.stdout, "  sudo rules and password states were not readable: run as root to see them")
 	}

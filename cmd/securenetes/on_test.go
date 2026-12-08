@@ -218,3 +218,26 @@ func TestHostEvidenceWithoutSnapshotWaitsForTheCollector(t *testing.T) {
 		t.Fatalf("a config file alone is not a read host: %+v", r.Packs["hosts"])
 	}
 }
+
+func TestNetworkOfSnapshotsHealsBetweenSegments(t *testing.T) {
+	tok := businessLicence(t)
+	out := t.TempDir()
+	// no Docker here on purpose: the mirror stage must say so, never pass
+	r := runOn(t, "--license", tok, "--out", out, "--docker", "/nonexistent/docker", "../../examples/network")
+	st := status(r)
+	if r.Packs["hosts"]["status"] != "on" || st["heal"] != "done" || st["mirror"] != "skipped" {
+		t.Fatalf("got %+v %+v", r.Packs, r.Stages)
+	}
+	for _, s := range r.Stages {
+		if s.Name == "scan" && !strings.Contains(s.Summary, "5 Linux host holes") {
+			t.Fatalf("scan: %s (4 between segments + 1 open by default)", s.Summary)
+		}
+	}
+	db, err := os.ReadFile(filepath.Join(out, "hosts", "heal-net-db.sh"))
+	if err != nil || !strings.Contains(string(db), "tcp dport 5432 ip saddr { 10.77.1.10, 10.77.2.0/24 } accept") {
+		t.Fatalf("network heal for db: %v\n%s", err, db)
+	}
+	if _, err := os.Stat(filepath.Join(out, "hosts", "heal-net-web.sh")); err != nil {
+		t.Fatal("web's SSH answers other segments: it gets a network heal too")
+	}
+}

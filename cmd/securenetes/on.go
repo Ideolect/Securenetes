@@ -443,6 +443,9 @@ func proveHosts(roots []string, docker string) (*bool, []string) {
 			detail = append(detail, "host mirror: "+err.Error())
 			continue
 		}
+		if len(host.Scan(s, f)) == 0 {
+			continue
+		}
 		proofs, h, err := prove.ProveHost(m, s, host.Script(s))
 		m.CloseHost(h)
 		if err != nil {
@@ -464,6 +467,23 @@ func proveHosts(roots []string, docker string) (*bool, []string) {
 				detail = append(detail, "host mirror "+s.Hostname+" differs: "+d)
 			}
 		}
+	}
+	np, nd, _, err := proveNetwork(m, files, "")
+	if err != nil {
+		all = false
+		detail = append(detail, "network mirror: "+err.Error())
+	}
+	for _, p := range np {
+		all = all && p.Proven
+		word := "HOLD"
+		if p.Proven {
+			word = "PROVEN"
+		}
+		detail = append(detail, fmt.Sprintf("%s %s %s: attack %s -> %s, health %s", word, p.Target, p.Hole,
+			p.AttackBefore, p.AttackAfter, p.HealthAfter))
+	}
+	for _, d := range nd {
+		detail = append(detail, "network mirror differs: "+d)
 	}
 	return &all, detail
 }
@@ -719,6 +739,9 @@ func cmdProve(c *ctx, args []string) (int, error) {
 			m.Close()
 			return 0, err
 		}
+		if len(host.Scan(s, f)) == 0 {
+			continue // nothing to prove on this host itself; it may still take part in the network mirror
+		}
 		script := host.Script(s)
 		ps, h, err := prove.ProveHost(m, s, script)
 		m.CloseHost(h)
@@ -741,6 +764,12 @@ func cmdProve(c *ctx, args []string) (int, error) {
 		}
 		scripts = append(scripts, dest)
 	}
+	np, nd, ns, err := proveNetwork(m, snapFiles, o.str("out"))
+	if err != nil {
+		m.Close()
+		return 0, err
+	}
+	proofs, diffs, scripts = append(proofs, np...), append(diffs, nd...), append(scripts, ns...)
 	m.Close()
 	good := 0
 	for _, p := range proofs {

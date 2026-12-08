@@ -47,6 +47,7 @@ flowchart LR
 | ATT&CK intel: 133 red-team tools + growing YAML catalog (IoT pack), heal plan per tool / many tools | `intel PATH`, `intel --tool A B C` |
 | Mirror: real API server judges heals and runtime defences; Docker attack → heal → re-attack | `verify`, `prove`, `mirror` |
 | Linux hosts: read-only snapshot (no hashes or keys), 5 rules (root SSH password, empty passwords, sudo NOPASSWD, GTFOBins setuid, world-writable system files); a same-OS mirror (Ubuntu, Debian, Amazon Linux, Rocky/RHEL, Alma, Fedora, Alpine) is attacked, healed by the real heal script, attacked again | `collect host`, `prove HOST.snhost.json`, `on` |
+| Network between segments: addresses, listening sockets, live flows and host firewall in each snapshot; 3 rules (management and database ports across segments, no default deny); mirror with the same subnets and addresses, a router at the hosts' gateway and an attacker per segment; per-host firewall heal (nftables or iptables) keeps the flows the business uses | `collect host [--role foothold\|admin]`, `prove DIR`, `on` |
 | Fight back live: KubeArmor / Tetragon / NetworkPolicy quarantine / OWASP CRS WAF / respawn | `respond PATH [--compromised W]` |
 | Admission gate (ValidatingWebhook) | `gate --cert --key` |
 | Knowledge index (SQLite FTS5, Hinglish words), answers fixes first | `knowledge build`, `ask "..."` |
@@ -66,6 +67,7 @@ tools/mirror-plane.sh start                     # real API-server mirror (contex
 ./securenetes --license TOKEN on . --apply      # paid: heal passes the mirror, then the real files
 sudo ./securenetes collect host                 # on a Linux host: read-only snapshot <hostname>.snhost.json
 ./securenetes --license TOKEN prove web-01.snhost.json   # same-OS mirror: attack, heal script, re-attack, health
+./securenetes --license TOKEN prove examples/network     # 3 segments: lateral movement, firewall heal, re-attack, flows still work
 docker build -t securenetes .                   # 24 MB distroless image, non-root
 ```
 
@@ -119,7 +121,7 @@ internal/rules/      Kubernetes rules + fixes          internal/cicd/  internal/
 internal/graph/      attack graph, choke points        internal/intel/ ATT&CK, tools, heal layers, catalog
 internal/heal/       heal a copy, switch, lock         internal/mirror/ API-server twin, canaries, CRDs
 internal/prove/      Docker attack/heal mirror (apps, databases, Linux hosts)   internal/respond/ runtime defences
-internal/host/       Linux host snapshot (read-only), rules, heal script
+internal/host/       Linux host + network snapshot (read-only), rules, heal scripts
 internal/gate/       admission webhook                 internal/report/ PR Markdown
 internal/knowledge/  SQLite FTS5 index                 internal/visualize/ HTML attack graph
 internal/license/    Ed25519 licences, plans gating    internal/plans/  prices (paise)
