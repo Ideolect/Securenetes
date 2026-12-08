@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mzpworkspace/securenetes/go/internal/k8s"
+	"github.com/mzpworkspace/securenetes/internal/k8s"
 )
 
 func load(t *testing.T, path string) []k8s.Doc {
@@ -57,7 +57,7 @@ func TestListKindsAreFlattened(t *testing.T) {
 }
 
 func TestFixMakesRulesStopFiring(t *testing.T) {
-	docs := load(t, "../../../engine/examples/vulnerable")
+	docs := load(t, "../../engine/examples/vulnerable")
 	for _, r := range All {
 		if r.Fix == nil {
 			continue
@@ -91,7 +91,7 @@ func TestDuplicateKeysLastWinsLikeKubectl(t *testing.T) {
 }
 
 func TestHardenedIsClean(t *testing.T) {
-	if fs := Scan(load(t, "../../../engine/examples/hardened"), nil); len(fs) != 0 {
+	if fs := Scan(load(t, "../../engine/examples/hardened"), nil); len(fs) != 0 {
 		var b strings.Builder
 		for _, f := range fs {
 			b.WriteString(f.RuleID + " " + f.Resource + "; ")

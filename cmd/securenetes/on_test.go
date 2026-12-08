@@ -8,9 +8,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/mzpworkspace/securenetes/go/internal/k8s"
-	"github.com/mzpworkspace/securenetes/go/internal/license"
-	"github.com/mzpworkspace/securenetes/go/internal/rules"
+	"github.com/mzpworkspace/securenetes/internal/k8s"
+	"github.com/mzpworkspace/securenetes/internal/license"
+	"github.com/mzpworkspace/securenetes/internal/rules"
 )
 
 func businessLicence(t *testing.T) string {
@@ -48,7 +48,7 @@ func status(r onResult) map[string]string {
 func TestFreeStopsAtHealWithUpgrade(t *testing.T) {
 	t.Setenv("SECURENETES_LICENSE", "")
 	t.Setenv("SECURENETES_LICENSE_FILE", "/nonexistent/sn")
-	r := runOn(t, "--out", t.TempDir(), "../../../engine/examples/vulnerable")
+	r := runOn(t, "--out", t.TempDir(), "../../engine/examples/vulnerable")
 	if st := status(r); st["scan"] != "done" || st["heal"] != "plan" || r.Plan != "free" {
 		t.Fatalf("got %+v", r.Stages)
 	}
@@ -56,10 +56,10 @@ func TestFreeStopsAtHealWithUpgrade(t *testing.T) {
 
 func TestPaidHealsACopyLocksAndLeavesOriginals(t *testing.T) {
 	tok := businessLicence(t)
-	src := "../../../engine/examples/vulnerable/app.yaml"
+	src := "../../engine/examples/vulnerable/app.yaml"
 	before, _ := os.ReadFile(src)
 	out := t.TempDir()
-	r := runOn(t, "--license", tok, "--out", out, "../../../engine/examples/vulnerable")
+	r := runOn(t, "--license", tok, "--out", out, "../../engine/examples/vulnerable")
 	st := status(r)
 	if st["heal"] != "done" || st["lock"] != "done" || st["apply"] != "skipped" || r.Plan != "business" {
 		t.Fatalf("got %+v", r.Stages)
@@ -75,7 +75,7 @@ func TestPaidHealsACopyLocksAndLeavesOriginals(t *testing.T) {
 	}
 	// the healed copy really has fewer holes, and no auto-fixable one is left
 	healed := rules.Scan(k8s.Load([]string{filepath.Join(out, "kubernetes")}, io.Discard), nil)
-	orig := rules.Scan(k8s.Load([]string{"../../../engine/examples/vulnerable"}, io.Discard), nil)
+	orig := rules.Scan(k8s.Load([]string{"../../engine/examples/vulnerable"}, io.Discard), nil)
 	if len(healed) >= len(orig) {
 		t.Fatalf("healed copy %d holes, original %d", len(healed), len(orig))
 	}

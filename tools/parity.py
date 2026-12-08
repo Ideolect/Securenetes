@@ -1,5 +1,5 @@
 """Parity gate: the Go engine must give exactly the same findings as the Python engine for every rule it has
-ported. Run from the repo root:  python3 go/parity.py /path/to/go-binary  [folders...]
+ported. Run from the repo root:  python3 tools/parity.py /path/to/securenetes-binary  [folders...]
 """
 from __future__ import annotations
 

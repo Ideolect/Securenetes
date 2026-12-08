@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"sort"
 
-	"github.com/mzpworkspace/securenetes/go/internal/rules"
+	"github.com/mzpworkspace/securenetes/internal/rules"
 )
 
 // Status of a pack in this build.

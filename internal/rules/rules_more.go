@@ -9,7 +9,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/mzpworkspace/securenetes/go/internal/k8s"
+	"github.com/mzpworkspace/securenetes/internal/k8s"
 )
 
 // ---------- SN035 subdomain takeover ----------

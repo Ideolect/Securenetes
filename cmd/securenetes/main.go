@@ -9,9 +9,9 @@ import (
 	"io"
 	"os"
 
-	"github.com/mzpworkspace/securenetes/go/internal/k8s"
-	_ "github.com/mzpworkspace/securenetes/go/internal/pack"
-	"github.com/mzpworkspace/securenetes/go/internal/rules"
+	"github.com/mzpworkspace/securenetes/internal/k8s"
+	_ "github.com/mzpworkspace/securenetes/internal/pack"
+	"github.com/mzpworkspace/securenetes/internal/rules"
 )
 
 var version = "dev"
