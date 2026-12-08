@@ -193,5 +193,5 @@ func CheapestPlanWith(feature string) string {
 	if p := plans.CheapestWith(feature); p != "" {
 		return p
 	}
-	return "Infra"
+	return "Enterprise"
 }

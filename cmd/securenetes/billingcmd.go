@@ -15,7 +15,8 @@ const billingUsage = `securenetes billing: the vendor-side tool (your server, ne
 
   securenetes billing keygen                         new licence signing key pair
   securenetes billing serve [--host H --port P]      billing API + /pay page (put TLS in front)
-  securenetes billing tenant-create NAME EMAIL [--type T]
+  securenetes billing tenant-create NAME EMAIL [--type T] [--ref SHARE_CODE]   (the sharer earns +50% / +15 days)
+  securenetes billing referral TENANT               a company's share code and what sharing earned it
   securenetes billing record-payment TENANT PLAN CYCLE AMOUNT_PAISE REFERENCE
   securenetes billing revoke TENANT --reason R
   securenetes billing license TENANT                 print a fresh licence
@@ -149,11 +150,12 @@ func cmdBilling(c *ctx, args []string) (int, error) {
 			WriteTimeout: 30 * time.Second, IdleTimeout: 120 * time.Second}
 		return fail(srv.ListenAndServe())
 	case "tenant-create":
-		o, err := parse(spec{strs: map[string]string{"type": ""}, minPos: 2, usage: "tenant-create NAME EMAIL [--type T]"}, rest, nil)
+		o, err := parse(spec{strs: map[string]string{"type": "", "ref": ""}, minPos: 2,
+			usage: "tenant-create NAME EMAIL [--type T] [--ref SHARE_CODE]"}, rest, nil)
 		if err != nil {
 			return 0, err
 		}
-		t, key, err := svc.CreateTenant(o.pos[0], o.pos[1], o.str("type"))
+		t, key, err := svc.CreateTenantReferred(o.pos[0], o.pos[1], o.str("type"), o.str("ref"))
 		if err != nil {
 			return fail(err)
 		}
@@ -199,6 +201,16 @@ func cmdBilling(c *ctx, args []string) (int, error) {
 			return fail(fmt.Errorf("tenant has no active paid plan"))
 		}
 		fmt.Fprintln(c.stdout, *tok)
+	case "referral":
+		o, err := parse(spec{minPos: 1, usage: "referral TENANT"}, rest, nil)
+		if err != nil {
+			return 0, err
+		}
+		r, err := svc.ReferralOf(o.pos[0])
+		if err != nil {
+			return fail(err)
+		}
+		jsonOut(c.stdout, r)
 	case "upi-pending":
 		l, err := svc.PendingUPI()
 		if err != nil {

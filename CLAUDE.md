@@ -63,8 +63,19 @@ Do not ask him to repeat these points.
 ## Plans
 
 - Free: impressive but limited (scan, viz, json, intel; small limits).
-- Startup ₹2,099 / Business ₹10,999 / Infra ₹25,999 per month: paid gets "max enrich"
-  (fix, lock, choke points, gate, mirror). Prices live in `internal/plans/plans.go`.
+- Starter ₹4,999 / Pro ₹10,999 / Enterprise ₹29,999 per month; yearly is always 20% off 12 months. Every paid plan gets the
+  whole core: the mirror (duplicate test), full real heal + lock, the gate (guard) and live fight-back. The mirror
+  is core, never sold or metered separately. Plans differ only in limits (resources, clusters, repos).
+  Prices live in `internal/plans/plans.go`. Never name other companies or compare with them in product or docs.
+- Comeback offer: a new company that left without paying and came back gets 50% off its first monthly payment
+  (₹2,499 / ₹5,499 / ₹14,999) for 48 hours; existing customers never get it (`internal/billing/offer.go`).
+- Gift with every paid plan (only one): the **Mirror Proof Certificate**. `securenetes certify` runs the mirror
+  (attack -> heal -> re-attack -> health, plus the API-server twin); only when every heal is proven, the billing
+  server signs it (SNC1, vendor Ed25519 key) and serves a public page `/c/<id>`; anyone checks it offline with
+  `securenetes certificate verify`. The page says honestly that the tests ran on the company's side.
+- Sharing: a company's share code (`billing referral`); when a shared company joins, the sharer gets +50% capacity
+  for its current billing period; when that company buys any plan, the sharer's plan gets +15 days (once per
+  shared company). The shared company gets nothing extra.
 - 80% of yearly net profit goes to public benefit.
 
 ## Working rules

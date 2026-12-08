@@ -18,12 +18,15 @@
   #upi a.paylink { display: inline-block; margin: .5rem 0; padding: .6rem 1rem; background: #222; color: #fff; border-radius: 8px; text-decoration: none; }
   #out { margin-top: 1.5rem; white-space: pre-wrap; word-break: break-all; font-family: ui-monospace, monospace; font-size: .85rem; }
   .err { color: #b00; } .ok { color: #070; }
+  #offer { display: none; margin: 1rem 0; padding: .8rem 1rem; border-radius: 10px; background: #fff7e0; border: 1px solid #f0b400; font-weight: 600; }
+  .was { text-decoration: line-through; color: #888; font-size: 1rem; font-weight: 400; margin-right: .4rem; }
 </style>
 </head>
 <body>
 <h1>Unlock Securenetes for your company</h1>
 <p class="sub">Pay once per cycle; every machine and cluster with your licence unlocks.</p>
 
+<div id="offer"></div>
 <label for="cycle">Billing cycle</label>
 <select id="cycle"></select>
 <div class="plans" id="plans"></div>
@@ -49,12 +52,12 @@
 
 <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
 <script>
-let plans = [], methods = [], chosen = null, method = null, upiOrder = null;
+let plans = [], methods = [], chosen = null, method = null, upiOrder = null, offer = null;
 const $ = id => document.getElementById(id);
 const out = (text, cls) => { $("out").className = cls || ""; $("out").textContent = text; };
 const money = (minor, cur) => (cur === "USD" ? "$" : "₹") + (minor / 100).toLocaleString(cur === "USD" ? "en-US" : "en-IN", { minimumFractionDigits: minor % 100 ? 2 : 0 });
 const label = { razorpay: "Razorpay (UPI, cards, netbanking)", upi: "UPI direct", stripe: "Stripe (cards)", paypal: "PayPal (outside India, USD)" };
-const per = { monthly: "/mo", yearly: "/yr", day: " / 1 day" };
+const per = { monthly: "/mo", yearly: "/yr (20% off)", day: " / 1 day" };
 
 function currencies() { const m = methods.find(x => x.id === method); return m ? m.currencies : ["INR"]; }
 function priceOf(p) {
@@ -70,7 +73,14 @@ function draw() {
     const d = document.createElement("button");
     d.type = "button"; d.className = "card" + (chosen === p.id ? " sel" : "");
     const h = document.createElement("h3"); h.textContent = p.name;
-    const v = document.createElement("div"); v.className = "price"; v.textContent = money(pr[0], pr[1]) + per[$("cycle").value];
+    const v = document.createElement("div"); v.className = "price";
+    const o = offer && offer.active && $("cycle").value === "monthly" && pr[1] === "INR" ? offer.prices[p.id] : null;
+    if (o) {
+      const was = document.createElement("span"); was.className = "was"; was.textContent = money(o.list, "INR");
+      v.append(was, document.createTextNode(money(o.offer, "INR") + per.monthly));
+    } else {
+      v.textContent = money(pr[0], pr[1]) + per[$("cycle").value];
+    }
     const f = document.createElement("div"); f.className = "for"; f.textContent = "For: " + p.for;
     const ft = document.createElement("div"); ft.className = "feat"; ft.textContent = p.features.join(" · ");
     d.append(h, v, f, ft);
@@ -104,6 +114,22 @@ function unlocked(res) {
 }
 
 $("cycle").onchange = () => { chosen = null; draw(); };
+// the server decides the offer for this company (new, came back, never paid); the page only shows it
+$("key").onchange = async () => {
+  offer = null; $("offer").style.display = "none";
+  const k = $("key").value.trim(); if (!k.startsWith("snk_")) return draw();
+  try {
+    const r = await fetch("/v1/offer", { headers: { "Authorization": "Bearer " + k } });
+    if (r.ok) offer = await r.json();
+  } catch (e) {}
+  if (offer && offer.active) {
+    const hours = Math.max(1, Math.round((offer.until * 1000 - Date.now()) / 3600000));
+    $("offer").textContent = "Welcome back: " + offer.percent + "% off your first month, for the next " + hours + " hours.";
+    $("offer").style.display = "block";
+    $("cycle").value = "monthly";
+  }
+  draw();
+};
 $("pay").onclick = async () => {
   if (!method) return out("Choose how to pay.", "err");
   if (!chosen) return out("Choose a plan.", "err");

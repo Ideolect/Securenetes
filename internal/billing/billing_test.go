@@ -135,25 +135,26 @@ func (e env) plan(t *testing.T) string {
 
 func TestCheckoutUnlocksTenant(t *testing.T) {
 	e := setup(t)
-	o, err := e.svc.StartCheckout(e.t.ID, "startup", "monthly", "razorpay")
-	if err != nil || o.Amount != price("startup", "monthly") || o.Client["key_id"] != "rzp_test_key" {
+	o, err := e.svc.StartCheckout(e.t.ID, "starter", "monthly", "razorpay")
+	if err != nil || o.Amount != price("starter", "monthly") || o.Client["key_id"] != "rzp_test_key" {
 		t.Fatal(err, o)
 	}
 	pid, sig := e.rzp.pay(o.ProviderOrderID, 0, "")
 	res, err := e.svc.Confirm("razorpay", o.ProviderOrderID, e.t.ID, rzp(pid, sig))
-	if err != nil || !res.Activated || res.Tenant.Plan != "startup" || res.Tenant.PeriodEnd != *e.clock+30*day {
+	if err != nil || !res.Activated || res.Tenant.Plan != "starter" || res.Tenant.PeriodEnd != *e.clock+30*day {
 		t.Fatal(err, res)
 	}
 	lic := e.verify(t, res.License)
 	f := fmt.Sprint(lic["features"])
-	if lic["tenant"] != e.t.ID || !strings.Contains(f, "fix") || strings.Contains(f, "gate") {
+	// every paid plan gets the whole core: heal, lock, the mirror, the gate and fight-back
+	if lic["tenant"] != e.t.ID || !strings.Contains(f, "fix") || !strings.Contains(f, "mirror") || !strings.Contains(f, "gate") {
 		t.Fatal(lic)
 	}
 }
 
 func TestBadSignatureIsRejected(t *testing.T) {
 	e := setup(t)
-	o, _ := e.svc.StartCheckout(e.t.ID, "business", "monthly", "razorpay")
+	o, _ := e.svc.StartCheckout(e.t.ID, "pro", "monthly", "razorpay")
 	pid, _ := e.rzp.pay(o.ProviderOrderID, 0, "")
 	_, err := e.svc.Confirm("razorpay", o.ProviderOrderID, e.t.ID, rzp(pid, strings.Repeat("0", 64)))
 	mustErr(t, err, "signature")
@@ -164,7 +165,7 @@ func TestBadSignatureIsRejected(t *testing.T) {
 
 func TestUnderpaidOrUncapturedIsRejected(t *testing.T) {
 	e := setup(t)
-	o, _ := e.svc.StartCheckout(e.t.ID, "infra", "monthly", "razorpay")
+	o, _ := e.svc.StartCheckout(e.t.ID, "enterprise", "monthly", "razorpay")
 	pid, sig := e.rzp.pay(o.ProviderOrderID, 100, "")
 	_, err := e.svc.Confirm("razorpay", o.ProviderOrderID, e.t.ID, rzp(pid, sig))
 	mustErr(t, err, "amount")
@@ -179,7 +180,7 @@ func TestUnderpaidOrUncapturedIsRejected(t *testing.T) {
 func TestCannotConfirmAnotherTenantsOrder(t *testing.T) {
 	e := setup(t)
 	attacker, _, _ := e.svc.CreateTenant("Evil", "e@evil.example", "")
-	o, _ := e.svc.StartCheckout(e.t.ID, "infra", "monthly", "razorpay")
+	o, _ := e.svc.StartCheckout(e.t.ID, "enterprise", "monthly", "razorpay")
 	pid, sig := e.rzp.pay(o.ProviderOrderID, 0, "")
 	_, err := e.svc.Confirm("razorpay", o.ProviderOrderID, attacker.ID, rzp(pid, sig))
 	mustErr(t, err, "not found")
@@ -190,23 +191,23 @@ func TestCannotConfirmAnotherTenantsOrder(t *testing.T) {
 
 func TestPaymentReplayedOnAnotherOrderDoesNotUnlock(t *testing.T) {
 	e := setup(t)
-	o1, _ := e.svc.StartCheckout(e.t.ID, "startup", "monthly", "razorpay")
+	o1, _ := e.svc.StartCheckout(e.t.ID, "starter", "monthly", "razorpay")
 	pid, sig := e.rzp.pay(o1.ProviderOrderID, 0, "")
 	if _, err := e.svc.Confirm("razorpay", o1.ProviderOrderID, e.t.ID, rzp(pid, sig)); err != nil {
 		t.Fatal(err)
 	}
-	o2, _ := e.svc.StartCheckout(e.t.ID, "infra", "yearly", "razorpay")
+	o2, _ := e.svc.StartCheckout(e.t.ID, "enterprise", "yearly", "razorpay")
 	if _, err := e.svc.Confirm("razorpay", o2.ProviderOrderID, e.t.ID, rzp(pid, sig)); err == nil {
 		t.Fatal("signature is bound to order 1")
 	}
-	if e.plan(t) != "startup" {
+	if e.plan(t) != "starter" {
 		t.Fatal(e.plan(t))
 	}
 }
 
 func TestCheckoutAndWebhookActivateOnce(t *testing.T) {
 	e := setup(t)
-	o, _ := e.svc.StartCheckout(e.t.ID, "business", "monthly", "razorpay")
+	o, _ := e.svc.StartCheckout(e.t.ID, "pro", "monthly", "razorpay")
 	pid, sig := e.rzp.pay(o.ProviderOrderID, 0, "")
 	if _, err := e.svc.Confirm("razorpay", o.ProviderOrderID, e.t.ID, rzp(pid, sig)); err != nil {
 		t.Fatal(err)
@@ -229,7 +230,7 @@ func TestCheckoutAndWebhookActivateOnce(t *testing.T) {
 
 func TestWebhookAloneUnlocksWhenBrowserClosed(t *testing.T) {
 	e := setup(t)
-	o, _ := e.svc.StartCheckout(e.t.ID, "infra", "yearly", "razorpay")
+	o, _ := e.svc.StartCheckout(e.t.ID, "enterprise", "yearly", "razorpay")
 	pid, _ := e.rzp.pay(o.ProviderOrderID, 0, "")
 	body, h := e.rzp.webhook("payment.captured", pid, "evt_9")
 	if r, err := e.svc.HandleWebhook("razorpay", body, h); err != nil || r != "activated" {
@@ -242,7 +243,7 @@ func TestWebhookAloneUnlocksWhenBrowserClosed(t *testing.T) {
 
 func TestWebhookWithBadSignatureIsRefused(t *testing.T) {
 	e := setup(t)
-	o, _ := e.svc.StartCheckout(e.t.ID, "infra", "monthly", "razorpay")
+	o, _ := e.svc.StartCheckout(e.t.ID, "enterprise", "monthly", "razorpay")
 	pid, _ := e.rzp.pay(o.ProviderOrderID, 0, "")
 	body, h := e.rzp.webhook("payment.captured", pid, "evt_x")
 	h.Set("X-Razorpay-Signature", strings.Repeat("f", 64))
@@ -256,7 +257,7 @@ func TestWebhookWithBadSignatureIsRefused(t *testing.T) {
 
 func TestRefundRevokesAndStopsNewLicences(t *testing.T) {
 	e := setup(t)
-	o, _ := e.svc.StartCheckout(e.t.ID, "business", "monthly", "razorpay")
+	o, _ := e.svc.StartCheckout(e.t.ID, "pro", "monthly", "razorpay")
 	pid, sig := e.rzp.pay(o.ProviderOrderID, 0, "")
 	_, _ = e.svc.Confirm("razorpay", o.ProviderOrderID, e.t.ID, rzp(pid, sig))
 	body, _ := json.Marshal(map[string]any{"event": "refund.processed", "payload": map[string]any{"refund": map[string]any{
@@ -272,11 +273,11 @@ func TestRefundRevokesAndStopsNewLicences(t *testing.T) {
 
 func TestRenewalStacksAndLicenceIsShortLived(t *testing.T) {
 	e := setup(t)
-	p := price("startup", "yearly")
-	if _, err := e.svc.RecordManualPayment(e.t.ID, "startup", "yearly", p, "UTR000111", "admin"); err != nil {
+	p := price("starter", "yearly")
+	if _, err := e.svc.RecordManualPayment(e.t.ID, "starter", "yearly", p, "UTR000111", "admin"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.svc.RecordManualPayment(e.t.ID, "startup", "yearly", p, "UTR000222", "admin"); err != nil {
+	if _, err := e.svc.RecordManualPayment(e.t.ID, "starter", "yearly", p, "UTR000222", "admin"); err != nil {
 		t.Fatal(err)
 	}
 	if tn, _ := e.svc.Tenant(e.t.ID); tn.PeriodEnd != *e.clock+730*day {
@@ -294,19 +295,19 @@ func TestRenewalStacksAndLicenceIsShortLived(t *testing.T) {
 
 func TestManualPaymentChecksAmountAndReference(t *testing.T) {
 	e := setup(t)
-	_, err := e.svc.RecordManualPayment(e.t.ID, "infra", "monthly", 100, "UTR123456", "admin")
+	_, err := e.svc.RecordManualPayment(e.t.ID, "enterprise", "monthly", 100, "UTR123456", "admin")
 	mustErr(t, err, "does not match")
-	p := price("startup", "monthly")
-	if _, err := e.svc.RecordManualPayment(e.t.ID, "startup", "monthly", p, "utr123456", "admin"); err != nil {
+	p := price("starter", "monthly")
+	if _, err := e.svc.RecordManualPayment(e.t.ID, "starter", "monthly", p, "utr123456", "admin"); err != nil {
 		t.Fatal(err)
 	}
-	_, err = e.svc.RecordManualPayment(e.t.ID, "startup", "monthly", p, "UTR123456", "admin")
+	_, err = e.svc.RecordManualPayment(e.t.ID, "starter", "monthly", p, "UTR123456", "admin")
 	mustErr(t, err, "already used")
 }
 
 func TestCustomLimitsGoIntoLicence(t *testing.T) {
 	e := setup(t)
-	if _, err := e.svc.RecordManualPayment(e.t.ID, "infra", "monthly", price("infra", "monthly"), "UTR999999", "a"); err != nil {
+	if _, err := e.svc.RecordManualPayment(e.t.ID, "enterprise", "monthly", price("enterprise", "monthly"), "UTR999999", "a"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.svc.SetCustomLimits(e.t.ID, map[string]int{"max_clusters": 40}, "admin"); err != nil {
@@ -343,7 +344,7 @@ func TestTestPlanIsSoldOnlyWhenEnabledAndLastsOneDay(t *testing.T) {
 	if exp := e.verify(t, a.License)["exp"].(float64); int64(exp) != *e.clock+day {
 		t.Fatal("test licence: one day, no grace", exp)
 	}
-	if plans.CheapestWith("fix") != "Startup" {
+	if plans.CheapestWith("fix") != "Starter" {
 		t.Fatal("upgrade messages must never point at the test plan")
 	}
 }
@@ -576,7 +577,7 @@ func TestPayPalUSDCaptureOnServerAndWebhook(t *testing.T) {
 	}
 	pp.API = fp.srv.URL
 	e := setupWith(t, Options{TestPlan: true, Providers: []Provider{pp}})
-	if _, err := e.svc.StartCheckout(e.t.ID, "startup", "monthly", "paypal"); err == nil {
+	if _, err := e.svc.StartCheckout(e.t.ID, "starter", "monthly", "paypal"); err == nil {
 		t.Fatal("no USD price for startup yet: PayPal must refuse it, never guess a price")
 	}
 	o, err := e.svc.StartCheckout(e.t.ID, "test", "day", "paypal")
@@ -676,19 +677,19 @@ func TestHTTPAPIEndToEnd(t *testing.T) {
 	if st, _ := call("GET", "/v1/license", nil, "snk_nope", nil); st != 401 {
 		t.Fatal(st)
 	}
-	st, o := call("POST", "/v1/checkout", map[string]any{"plan": "business", "cycle": "monthly", "amount": 1}, key, nil)
-	if st != 201 || int64(o["amount"].(float64)) != price("business", "monthly") {
+	st, o := call("POST", "/v1/checkout", map[string]any{"plan": "pro", "cycle": "monthly", "amount": 1}, key, nil)
+	if st != 201 || int64(o["amount"].(float64)) != price("pro", "monthly") {
 		t.Fatal("client amount must be ignored", st, o)
 	}
 	pid, sig := e.rzp.pay(o["provider_order_id"].(string), 0, "")
 	st, res := call("POST", "/v1/checkout/confirm", map[string]any{"razorpay_order_id": o["provider_order_id"],
 		"razorpay_payment_id": pid, "razorpay_signature": sig}, key, nil)
-	if st != 200 || res["tenant"].(map[string]any)["plan"] != "business" {
+	if st != 200 || res["tenant"].(map[string]any)["plan"] != "pro" {
 		t.Fatal(st, res)
 	}
 	st, lic := call("GET", "/v1/license", nil, key, nil)
 	tok := lic["license"].(string)
-	if st != 200 || e.verify(t, &tok)["plan"] != "business" {
+	if st != 200 || e.verify(t, &tok)["plan"] != "pro" {
 		t.Fatal(st, lic)
 	}
 	if st, _ := call("POST", "/v1/webhooks/razorpay", []byte("{}"), "", map[string]string{"X-Razorpay-Signature": "x"}); st != 401 {
@@ -730,5 +731,161 @@ func TestHTTPAPIEndToEnd(t *testing.T) {
 	b, _ := io.ReadAll(resp.Body)
 	if resp.StatusCode != 200 || strings.Contains(string(b), "<script>") {
 		t.Fatal("return page must escape and not unlock", string(b))
+	}
+}
+
+// ---------- comeback offer and yearly ----------
+
+func TestComebackOfferOnlyForNewCompaniesWhoLeftAndCameBack(t *testing.T) {
+	e := setup(t)
+	if o, _ := e.svc.CurrentOffer(e.t.ID); o.Active {
+		t.Fatal("no offer before they ever looked at a plan")
+	}
+	first, _ := e.svc.StartCheckout(e.t.ID, "starter", "monthly", "razorpay")
+	if first.Amount != 4_999_00 || first.Discount != "" {
+		t.Fatal("first visit pays the list price", first)
+	}
+	*e.clock += 10 * 60
+	if o, _ := e.svc.CurrentOffer(e.t.ID); o.Active {
+		t.Fatal("10 minutes is not leaving")
+	}
+	*e.clock += OfferCooldown // they left and came back
+	o, err := e.svc.CurrentOffer(e.t.ID)
+	if err != nil || !o.Active || o.Prices["starter"]["offer"] != 2_499_00 || o.Prices["pro"]["offer"] != 5_499_00 ||
+		o.Prices["enterprise"]["offer"] != 14_999_00 {
+		t.Fatal(o, err)
+	}
+	back, _ := e.svc.StartCheckout(e.t.ID, "starter", "monthly", "razorpay")
+	if back.Amount != 2_499_00 || back.ListAmount != 4_999_00 || back.Discount != "comeback-50" {
+		t.Fatal(back)
+	}
+	if y, _ := e.svc.StartCheckout(e.t.ID, "starter", "yearly", "razorpay"); y.Amount != 47_990_00 || y.Discount != "" {
+		t.Fatal("the offer is monthly only; yearly is always 20% off", y)
+	}
+	// they pay the offer price: the provider is checked against the discounted order amount
+	pid, sig := e.rzp.pay(back.ProviderOrderID, 0, "")
+	if a, err := e.svc.Confirm("razorpay", back.ProviderOrderID, e.t.ID, rzp(pid, sig)); err != nil || a.Tenant.Plan != "starter" {
+		t.Fatal(a, err)
+	}
+	// once a customer: never again, even after the window
+	if o, _ := e.svc.CurrentOffer(e.t.ID); o.Active {
+		t.Fatal("existing customers never get the comeback offer")
+	}
+	if again, _ := e.svc.StartCheckout(e.t.ID, "pro", "monthly", "razorpay"); again.Amount != 10_999_00 {
+		t.Fatal(again)
+	}
+}
+
+func TestComebackOfferExpires(t *testing.T) {
+	e := setup(t)
+	_, _ = e.svc.StartCheckout(e.t.ID, "pro", "monthly", "razorpay")
+	*e.clock += OfferCooldown
+	if o, _ := e.svc.CurrentOffer(e.t.ID); !o.Active {
+		t.Fatal("offer starts on return")
+	}
+	*e.clock += OfferWindow
+	if o, _ := e.svc.CurrentOffer(e.t.ID); o.Active {
+		t.Fatal("offer ends after its window")
+	}
+	if c, _ := e.svc.StartCheckout(e.t.ID, "pro", "monthly", "razorpay"); c.Amount != 10_999_00 {
+		t.Fatal(c)
+	}
+}
+
+func TestYearlyIsAlwaysTwentyPercentOff(t *testing.T) {
+	for _, id := range []string{"starter", "pro", "enterprise"} {
+		p := plans.Plans[id]
+		m, _ := p.Price("monthly", "INR")
+		y, _ := p.Price("yearly", "INR")
+		if want := m * 12 * 80 / 100 / 100 * 100; y != want {
+			t.Errorf("%s yearly %d, want %d (20%% off 12 months)", id, y, want)
+		}
+	}
+}
+
+func TestSharingRewards(t *testing.T) {
+	e := setup(t) // e.t is the sharer
+	if _, err := e.svc.RecordManualPayment(e.t.ID, "pro", "monthly", price("pro", "monthly"), "UTR111111", "admin"); err != nil {
+		t.Fatal(err)
+	}
+	sharer, _ := e.svc.Tenant(e.t.ID)
+	ref, _ := e.svc.ReferralOf(e.t.ID)
+	if !strings.HasPrefix(ref.Code, "ref_") {
+		t.Fatal(ref)
+	}
+	if _, _, err := e.svc.CreateTenantReferred("X", "x@x.example", "", "ref_nope"); err == nil {
+		t.Fatal("unknown share code must be refused")
+	}
+	// the shared company joins: +50% capacity for the sharer's current billing period
+	joined, _, err := e.svc.CreateTenantReferred("Beta", "b@beta.example", "", ref.Code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tok, _ := e.svc.IssueLicense(e.t.ID)
+	if l := e.verify(t, tok)["limits"].(map[string]any); l["max_resources"].(float64) != 7_500 || l["max_clusters"].(float64) != 7 {
+		t.Fatal("+50% for sharing", l)
+	}
+	// it buys any plan: +15 days for the sharer, once
+	if _, err := e.svc.RecordManualPayment(joined.ID, "starter", "monthly", price("starter", "monthly"), "UTR222222", "admin"); err != nil {
+		t.Fatal(err)
+	}
+	if tn, _ := e.svc.Tenant(e.t.ID); tn.PeriodEnd != sharer.PeriodEnd+15*day {
+		t.Fatal("+15 days when the shared company buys", tn.PeriodEnd-sharer.PeriodEnd)
+	}
+	if _, err := e.svc.RecordManualPayment(joined.ID, "starter", "monthly", price("starter", "monthly"), "UTR333333", "admin"); err != nil {
+		t.Fatal(err)
+	}
+	if tn, _ := e.svc.Tenant(e.t.ID); tn.PeriodEnd != sharer.PeriodEnd+15*day {
+		t.Fatal("the reward is once per shared company, not per renewal")
+	}
+	if r, _ := e.svc.ReferralOf(e.t.ID); r.Joined != 1 || r.Paid != 1 {
+		t.Fatal(r)
+	}
+	// the bonus ends with the billing period
+	*e.clock = sharer.PeriodEnd + 16*day - 1
+	tok, _ = e.svc.IssueLicense(e.t.ID)
+	if l := e.verify(t, tok)["limits"].(map[string]any); l["max_resources"].(float64) != 5_000 {
+		t.Fatal("bonus capacity ends with the period it was given for", l)
+	}
+}
+
+func TestMirrorProofCertificate(t *testing.T) {
+	e := setup(t)
+	claim := CertClaim{Version: "dev", Resources: 9, Findings: 108, Healed: 52, Twin: "accepted",
+		Evidence: strings.Repeat("ab", 32), Proofs: []CertProof{{"Deployment/shop/cache", "SN040 Redis without a password",
+			"requirepass from a Secret", "WORKED", "BLOCKED", "PASS"}}}
+	if _, _, err := e.svc.IssueCertificate(e.t.ID, claim); status(err) != 402 {
+		t.Fatal("free companies get no certificate", err)
+	}
+	_, _ = e.svc.RecordManualPayment(e.t.ID, "starter", "monthly", price("starter", "monthly"), "UTR444444", "admin")
+	bad := claim
+	bad.Proofs = []CertProof{{"x", "y", "z", "WORKED", "WORKED", "PASS"}}
+	if _, _, err := e.svc.IssueCertificate(e.t.ID, bad); status(err) != 422 {
+		t.Fatal("an unproven heal is never certified", err)
+	}
+	id, tok, err := e.svc.IssueCertificate(e.t.ID, claim)
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, err := license.VerifyDoc(CertPrefix, tok, e.pubs)
+	if err != nil || doc["id"] != id || doc["tenant"] != e.t.ID {
+		t.Fatal(doc, err)
+	}
+	if _, err := license.VerifyDoc(CertPrefix, strings.Replace(tok, ".", ".x", 1), e.pubs); err == nil {
+		t.Fatal("an edited certificate must fail")
+	}
+	if _, err := license.VerifyDoc("SN1", tok, e.pubs); err == nil {
+		t.Fatal("a certificate is not a licence")
+	}
+	h, _ := Handler(e.svc, adminToken)
+	srv := httptest.NewServer(h)
+	defer srv.Close()
+	resp, _ := http.Get(srv.URL + "/c/" + id)
+	page, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != 200 || !strings.Contains(string(page), "Verified: signed by Securenetes") || !strings.Contains(string(page), "SN040") {
+		t.Fatal(resp.StatusCode, string(page))
+	}
+	if resp, _ := http.Get(srv.URL + "/c/snc_0000000000000000"); resp.StatusCode != 404 {
+		t.Fatal("unknown certificate", resp.StatusCode)
 	}
 }

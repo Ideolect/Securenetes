@@ -51,8 +51,17 @@ CREATE TABLE IF NOT EXISTS audit (at INTEGER NOT NULL, tenant_id TEXT, action TE
 
 // migrations add columns to databases made by earlier versions (each runs once; "duplicate column" is fine).
 var migrations = []string{
-	"ALTER TABLE orders ADD COLUMN claim_ref TEXT",     // UPI: UTR the customer says they paid with
-	"ALTER TABLE orders ADD COLUMN claimed_at INTEGER", // UPI: when they said so
+	"ALTER TABLE orders ADD COLUMN claim_ref TEXT",      // UPI: UTR the customer says they paid with
+	"ALTER TABLE orders ADD COLUMN claimed_at INTEGER",  // UPI: when they said so
+	"ALTER TABLE orders ADD COLUMN list_amount INTEGER", // price before an offer
+	"ALTER TABLE orders ADD COLUMN discount TEXT",       // which offer (comeback-50)
+	"ALTER TABLE tenants ADD COLUMN offer_started_at INTEGER",
+	"ALTER TABLE tenants ADD COLUMN offer_used INTEGER NOT NULL DEFAULT 0",
+	"ALTER TABLE tenants ADD COLUMN referral_code TEXT",                       // this company's share code
+	"ALTER TABLE tenants ADD COLUMN referred_by TEXT",                         // tenant id of the company that shared with it
+	"ALTER TABLE tenants ADD COLUMN bonus_until INTEGER",                      // +50% capacity until this time (sharing reward)
+	"ALTER TABLE tenants ADD COLUMN referral_paid INTEGER NOT NULL DEFAULT 0", // its first payment rewarded the sharer
+	"CREATE UNIQUE INDEX IF NOT EXISTS tenants_referral_code ON tenants(referral_code)",
 }
 
 // Error carries an HTTP status.
@@ -126,7 +135,7 @@ func Open(path string, signer *license.Signer, o Options) (*Service, error) {
 	if err != nil {
 		return nil, err
 	}
-	if _, err := db.Exec(schema); err != nil {
+	if _, err := db.Exec(schema + ";" + certSchema); err != nil {
 		db.Close()
 		return nil, err
 	}
@@ -194,6 +203,11 @@ func HashKey(k string) string { h := sha256.Sum256([]byte(k)); return hex.Encode
 
 // CreateTenant returns the tenant and its API key (shown once).
 func (s *Service) CreateTenant(name, email, typ string) (Tenant, string, error) {
+	return s.CreateTenantReferred(name, email, typ, "")
+}
+
+// CreateTenantReferred creates a company that another company shared Securenetes with (ref = its share code).
+func (s *Service) CreateTenantReferred(name, email, typ, ref string) (Tenant, string, error) {
 	name, email = strings.TrimSpace(name), strings.ToLower(strings.TrimSpace(email))
 	if name == "" || len(name) > 200 || !strings.Contains(email, "@") || len(email) > 254 {
 		return Tenant{}, "", bad(400, "tenant needs a name and a valid email")
@@ -205,11 +219,24 @@ func (s *Service) CreateTenant(name, email, typ string) (Tenant, string, error) 
 	key := "snk_" + base64.RawURLEncoding.EncodeToString(kb)
 	id := "tn_" + randHex(8)
 	err := s.tx(func(t *sql.Tx) error {
-		if _, err := t.Exec("INSERT INTO tenants (id,name,email,tenant_type,api_key_hash,created_at) VALUES (?,?,?,?,?,?)",
-			id, name, email, typ, HashKey(key), s.Now()); err != nil {
+		var sharer any
+		if ref = strings.TrimSpace(ref); ref != "" {
+			var sid string
+			if err := t.QueryRow("SELECT id FROM tenants WHERE referral_code=?", ref).Scan(&sid); err != nil {
+				return bad(400, "unknown share code")
+			}
+			sharer = sid
+		}
+		if _, err := t.Exec("INSERT INTO tenants (id,name,email,tenant_type,api_key_hash,created_at,referral_code,referred_by) VALUES (?,?,?,?,?,?,?,?)",
+			id, name, email, typ, HashKey(key), s.Now(), "ref_"+randHex(5), sharer); err != nil {
 			return err
 		}
-		return s.audit(t, id, "tenant.created", map[string]any{"name": name})
+		if sharer != nil {
+			if err := s.rewardJoin(t, sharer.(string), id); err != nil {
+				return err
+			}
+		}
+		return s.audit(t, id, "tenant.created", map[string]any{"name": name, "referred_by": sharer})
 	})
 	if err != nil {
 		return Tenant{}, "", err
@@ -294,6 +321,8 @@ type Checkout struct {
 	Name            string            `json:"name"`
 	Email           string            `json:"email"`
 	Client          map[string]string `json:"client"`
+	ListAmount      int64             `json:"list_amount"`        // price before an offer
+	Discount        string            `json:"discount,omitempty"` // offer applied
 }
 
 func (s *Service) price(planID, cycle string, currencies []string) (plans.Plan, int64, string, error) {
@@ -347,6 +376,16 @@ func (s *Service) StartCheckout(tenantID, planID, cycle, method string) (Checkou
 	if err != nil {
 		return Checkout{}, err
 	}
+	list, discount := amount, ""
+	if cycle == "monthly" && currency == "INR" && !p.Hidden {
+		active, _, err := s.offer(tenantID)
+		if err != nil {
+			return Checkout{}, err
+		}
+		if active {
+			amount, discount = offerPrice(amount), offerName
+		}
+	}
 	desc := fmt.Sprintf("Securenetes %s (%s)", p.Name, cycle)
 	var created Created
 	if prov == nil { // direct UPI: our own order id is the reference
@@ -361,14 +400,18 @@ func (s *Service) StartCheckout(tenantID, planID, cycle, method string) (Checkou
 		}
 	}
 	err = s.tx(func(tx *sql.Tx) error {
-		if _, err := tx.Exec("INSERT INTO orders (id,tenant_id,plan,cycle,amount,currency,provider,provider_order_id,created_at) VALUES (?,?,?,?,?,?,?,?,?)",
-			oid, tenantID, p.ID, cycle, amount, currency, method, created.ProviderOrderID, s.Now()); err != nil {
+		var disc any
+		if discount != "" {
+			disc = discount
+		}
+		if _, err := tx.Exec("INSERT INTO orders (id,tenant_id,plan,cycle,amount,currency,provider,provider_order_id,created_at,list_amount,discount) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+			oid, tenantID, p.ID, cycle, amount, currency, method, created.ProviderOrderID, s.Now(), list, disc); err != nil {
 			return err
 		}
 		return s.audit(tx, tenantID, "order.created", map[string]any{"order": oid, "plan": p.ID, "cycle": cycle,
-			"amount": amount, "currency": currency, "provider": method})
+			"amount": amount, "currency": currency, "provider": method, "discount": discount})
 	})
-	return Checkout{oid, method, created.ProviderOrderID, amount, currency, p.ID, cycle, t.Name, t.Email, created.Client}, err
+	return Checkout{oid, method, created.ProviderOrderID, amount, currency, p.ID, cycle, t.Name, t.Email, created.Client, list, discount}, err
 }
 
 func (s *Service) orderBy(where string, args ...any) (*order, error) {
@@ -622,6 +665,9 @@ func (s *Service) activate(o *order, provider, paymentID string, amount int64, c
 		case !errors.Is(err, sql.ErrNoRows):
 			return err
 		}
+		var earlier int
+		_ = t.QueryRow("SELECT COUNT(*) FROM payments WHERE tenant_id=?", o.TenantID).Scan(&earlier)
+		first := earlier == 0
 		if _, err := t.Exec("INSERT INTO payments VALUES (?,?,?,?,?,?,?,?,?,?)", provider, paymentID, o.ID, o.TenantID, amount,
 			strings.ToUpper(currency), "captured", source, by, now); err != nil {
 			return err
@@ -645,7 +691,16 @@ func (s *Service) activate(o *order, provider, paymentID string, amount int64, c
 			start = tn.PeriodEnd // renewal of the same plan stacks; a plan change starts a fresh period
 		}
 		end := start + days
+		if first {
+			if err := s.rewardSharer(t, o.TenantID); err != nil {
+				return err
+			}
+		}
 		if _, err := t.Exec("UPDATE tenants SET plan=?, status='active', period_end=? WHERE id=?", o.Plan, end, o.TenantID); err != nil {
+			return err
+		}
+		// any first payment ends the comeback offer for good (used or not)
+		if _, err := t.Exec("UPDATE tenants SET offer_used=1 WHERE id=?", o.TenantID); err != nil {
 			return err
 		}
 		return s.audit(t, o.TenantID, "plan.activated", map[string]any{"order": o.ID, "plan": o.Plan, "payment": paymentID,
@@ -760,6 +815,16 @@ func (s *Service) IssueLicense(tenantID string) (*string, error) {
 		}
 		for k, v := range extra {
 			limits[k] = v
+		}
+	}
+	// sharing reward: +50% on every limit until bonus_until (0 = unlimited stays 0)
+	var bonusUntil sql.NullInt64
+	_ = s.db.QueryRow("SELECT bonus_until FROM tenants WHERE id=?", t.ID).Scan(&bonusUntil)
+	if bonusUntil.Valid && now < bonusUntil.Int64 && !p.Hidden {
+		for k, v := range limits {
+			if k != "ask_per_day" {
+				limits[k] = v + v*plans.ReferralCapacityPercent/100
+			}
 		}
 	}
 	exp := t.PeriodEnd + g
