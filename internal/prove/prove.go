@@ -66,6 +66,7 @@ type Mirror struct {
 	Net     string
 	started []string
 	timeout time.Duration
+	hunter  bool // host mirrors get the hunter image (full tool set) for the LLM agent
 }
 
 // New finds docker (or `$SN_DOCKER`, e.g. "sudo docker").

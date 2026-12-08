@@ -1,6 +1,7 @@
 package prove
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -25,6 +26,7 @@ type HostMirror struct {
 	Differences []string          // where the copy is not the same as the host (always shown with the proofs)
 	pw          map[string]string // canary passwords of the copy (never the real ones)
 	key         string            // attacker-side private key path for footholds
+	canary      string            // root-only value planted in the copy (/root/.sn-canary)
 	target      string            // container names
 	attacker    string
 	built       string // image built for this run (removed on Close)
@@ -195,8 +197,11 @@ func setupScript(s *host.Snapshot, pw map[string]string) string {
 		sh := u.Shell
 		fmt.Fprintf(&b, "SH=%s; [ -x \"$SH\" ] || case \"$SH\" in */nologin|*/false|*/sync|*/halt|*/shutdown) ;; *) note \"%s: shell $SH is not in the image, /bin/sh used\"; SH=/bin/sh;; esac\n",
 			q(sh), u.Name)
-		fmt.Fprintf(&b, "if id -u %s >/dev/null 2>&1; then usermod -s \"$SH\" %s; else useradd -o -m -u %d -g %d -d %s -s \"$SH\" %s; fi\n",
-			q(u.Name), q(u.Name), u.UID, u.GID, q(u.Home), q(u.Name))
+		// an account the image already has takes the host's uid, gid, home and shell (same to same)
+		fmt.Fprintf(&b, "if id -u %s >/dev/null 2>&1; then usermod -o -u %d -g %d -d %s -s \"$SH\" %s 2>/dev/null || note %s; "+
+			"else useradd -o -m -u %d -g %d -d %s -s \"$SH\" %s; fi\n",
+			q(u.Name), u.UID, u.GID, q(u.Home), q(u.Name), q(u.Name+": uid/gid/home could not be matched"), u.UID, u.GID, q(u.Home), q(u.Name))
+		fmt.Fprintf(&b, "mkdir -p %s && chown %d:%d %s 2>/dev/null || true\n", q(u.Home), u.UID, u.GID, q(u.Home))
 		for _, g := range u.Groups {
 			fmt.Fprintf(&b, "usermod -aG %s %s 2>/dev/null || gpasswd -a %s %s >/dev/null 2>&1 || addgroup %s %s >/dev/null 2>&1 || note %s\n",
 				q(g), q(u.Name), q(u.Name), q(g), q(u.Name), q(g), q(u.Name+": not added to group "+g))
@@ -315,7 +320,7 @@ func (m *Mirror) StartHost(s *host.Snapshot) (*HostMirror, error) {
 	if c, out := m.run(buildTimeout, append(append([]string{"build", "-q"}, buildArgs()...), "-t", h.built, dir)...); c != 0 {
 		return nil, fmt.Errorf("could not build the mirror of %s on %s: %s", s.Hostname, image, tailOf(out, 600))
 	}
-	if err := m.ensureAttacker(); err != nil {
+	if err := m.ensureAttackerImage(); err != nil {
 		m.run(0, "rmi", "-f", h.built)
 		return nil, err
 	}
@@ -323,8 +328,13 @@ func (m *Mirror) StartHost(s *host.Snapshot) (*HostMirror, error) {
 		m.run(0, "rmi", "-f", h.built)
 		return nil, err
 	}
-	if h.attacker, err = m.startWith("attacker", AttackerImage, nil, nil, "sleep", "3600"); err != nil {
+	if h.attacker, err = m.startWith("attacker", m.attackerImage(), nil, nil, "sleep", "3600"); err != nil {
 		return nil, err
+	}
+	h.canary = "sn-canary-" + randHex(12)
+	if c, out := m.run(0, "exec", h.target, "sh", "-c", "printf '%s\\n' \"$1\" > /root/.sn-canary && chmod 600 /root/.sn-canary",
+		"sh", h.canary); c != 0 {
+		return nil, fmt.Errorf("plant canary: %s", out)
 	}
 	if _, d := m.run(0, "exec", h.target, "cat", "/sn/differences"); d != "" {
 		h.Differences = append(h.Differences, strings.Split(d, "\n")...)
@@ -353,11 +363,114 @@ func (m *Mirror) StartHost(s *host.Snapshot) (*HostMirror, error) {
 	return h, nil
 }
 
+// fingerprint is the content hash of every file under /etc and the mode of every given path, in the copy.
+func (m *Mirror) fingerprint(h *HostMirror, paths []string) map[string]string {
+	fp := map[string]string{}
+	_, out := m.run(2*time.Minute, "exec", h.target, "sh", "-c", "find /etc -xdev -type f -exec sha256sum {} + 2>/dev/null")
+	for _, l := range strings.Split(out, "\n") {
+		if f := strings.Fields(l); len(f) == 2 {
+			fp["content "+f[1]] = f[0]
+		}
+	}
+	if len(paths) > 0 {
+		args := append([]string{"exec", h.target, "stat", "-c", "%n %a"}, paths...)
+		_, out := m.run(0, args...)
+		for _, l := range strings.Split(out, "\n") {
+			if f := strings.Fields(l); len(f) == 2 {
+				fp["mode "+f[0]] = f[1]
+			}
+		}
+	}
+	return fp
+}
+
+// integrity reports what changed between two fingerprints that the heal did not declare.
+func integrity(before, after map[string]string, files, modes map[string]bool) []string {
+	var bad []string
+	seen := map[string]bool{}
+	for k := range before {
+		seen[k] = true
+	}
+	for k := range after {
+		seen[k] = true
+	}
+	for k := range seen {
+		if before[k] == after[k] {
+			continue
+		}
+		kind, p, _ := strings.Cut(k, " ")
+		if (kind == "content" && files[p]) || (kind == "mode" && modes[p]) {
+			continue
+		}
+		bad = append(bad, k)
+	}
+	sort.Strings(bad)
+	return bad
+}
+
+// healWithIntegrity runs the heal in the copy and checks it changed only what it declared.
+func (m *Mirror) healWithIntegrity(h *HostMirror, s *host.Snapshot, script string) (code int, out string, unexpected []string, err error) {
+	files, modes := host.Changes(host.Steps(s))
+	var watch []string
+	for p := range modes {
+		watch = append(watch, p)
+	}
+	for _, p := range s.SUID {
+		watch = append(watch, p)
+	}
+	sort.Strings(watch)
+	before := m.fingerprint(h, watch)
+	code, out, err = m.runHeal(h, script)
+	if err != nil {
+		return code, out, nil, err
+	}
+	return code, out, integrity(before, m.fingerprint(h, watch), files, modes), nil
+}
+
+// runHeal copies the heal script into the copy of the host and runs it with --apply there.
+func (m *Mirror) runHeal(h *HostMirror, script string) (int, string, error) {
+	if c, out := m.run(0, "exec", h.target, "true"); c != 0 {
+		return 0, "", fmt.Errorf("mirror stopped before the heal: %s", out)
+	}
+	tmp, err := os.CreateTemp("", "sn-heal-*.sh")
+	if err != nil {
+		return 0, "", err
+	}
+	defer os.Remove(tmp.Name())
+	if _, err := tmp.WriteString(script); err != nil {
+		tmp.Close()
+		return 0, "", err
+	}
+	if err := tmp.Close(); err != nil {
+		return 0, "", err
+	}
+	if c, out := m.run(0, "cp", tmp.Name(), h.target+":/sn/heal.sh"); c != 0 {
+		return 0, "", fmt.Errorf("copy heal into the mirror: %s", out)
+	}
+	hc, hout := m.run(2*time.Minute, "exec", h.target, "sh", "/sn/heal.sh", "--apply")
+	time.Sleep(time.Second) // sshd re-reads its config on SIGHUP
+	return hc, hout, nil
+}
+
 func tailOf(s string, n int) string {
 	if len(s) > n {
 		return "…" + s[len(s)-n:]
 	}
 	return s
+}
+
+func (m *Mirror) attackerImage() string {
+	if m.hunter {
+		return HunterImage
+	}
+	return AttackerImage
+}
+
+func (m *Mirror) ensureAttackerImage() error {
+	if m.hunter {
+		return m.ensureHunter()
+	}
+	return m.ensureAttacker()
 }
 
 func (m *Mirror) ensureAttacker() error {
@@ -429,6 +542,16 @@ type hostAttack struct {
 // ProveHost attacks the copy, runs the real heal script inside it, attacks again and checks the host still
 // works. The heal script is the same file the real host gets.
 func ProveHost(m *Mirror, s *host.Snapshot, script string) ([]*Proof, *HostMirror, error) {
+	return ProveHostWith(m, s, script, nil)
+}
+
+// ProveHostWith also replays attacks the agent found before (no model): each must still show the canary
+// before the heal and must not after it.
+func ProveHostWith(m *Mirror, s *host.Snapshot, script string, learned []Learned) ([]*Proof, *HostMirror, error) {
+	if len(learned) > 0 { // learned attacks may use any hunter tool
+		m.hunter = true
+		defer func() { m.hunter = false }()
+	}
 	h, err := m.StartHost(s)
 	if err != nil {
 		return nil, h, err
@@ -527,30 +650,25 @@ func ProveHost(m *Mirror, s *host.Snapshot, script string) ([]*Proof, *HostMirro
 				return lastLine(o) == "ok", "accounts resolve: " + cut(o, 40)
 			}})
 	}
+	for _, l := range learned {
+		l := l
+		bx := box{m, h.attacker}
+		attacks = append(attacks, hostAttack{"LEARNED", l.Technique + " " + l.Title + " (found by the agent before)",
+			func() (bool, string) {
+				out, code := bx.Run(context.Background(), l.Reproduce, 60*time.Second)
+				return strings.Contains(out, h.canary), fmt.Sprintf("replay exit %d: %s", code, cut(out, 80))
+			}, sshAlive})
+	}
 	before := make([]bool, len(attacks))
 	evBefore := make([]string, len(attacks))
 	for i, a := range attacks {
 		before[i], evBefore[i] = a.try()
 	}
-	// heal: the same script the real host gets, run inside the copy
-	if c, out := m.run(0, "exec", h.target, "true"); c != 0 {
-		return nil, h, fmt.Errorf("mirror stopped before the heal: %s", out)
-	}
-	tmp, err := os.CreateTemp("", "sn-heal-*.sh")
+	// heal: the same script the real host gets, run inside the copy; it may change only what it declares
+	hc, hout, unexpected, err := m.healWithIntegrity(h, s, script)
 	if err != nil {
 		return nil, h, err
 	}
-	defer os.Remove(tmp.Name())
-	if _, err := tmp.WriteString(script); err != nil {
-		tmp.Close()
-		return nil, h, err
-	}
-	tmp.Close()
-	if c, out := m.run(0, "cp", tmp.Name(), h.target+":/sn/heal.sh"); c != 0 {
-		return nil, h, fmt.Errorf("copy heal into the mirror: %s", out)
-	}
-	hc, hout := m.run(2*time.Minute, "exec", h.target, "sh", "/sn/heal.sh", "--apply")
-	time.Sleep(time.Second) // sshd re-reads its config on SIGHUP
 	var proofs []*Proof
 	for i, a := range attacks {
 		after, evAfter := a.try()
@@ -558,11 +676,15 @@ func ProveHost(m *Mirror, s *host.Snapshot, script string) ([]*Proof, *HostMirro
 		if hc != 0 {
 			ok, evHealth = false, "the heal script failed in the mirror: "+tailOf(hout, 200)
 		}
+		evIntegrity := "integrity: only the files the heal declares changed"
+		if len(unexpected) > 0 {
+			ok, evIntegrity = false, "integrity FAIL: the heal changed undeclared files: "+strings.Join(unexpected, ", ")
+		}
 		hp := "FAIL"
 		if ok {
 			hp = "PASS"
 		}
-		ev := []string{"before: " + evBefore[i], "after: " + evAfter, "health: " + evHealth, "mirror image: " + h.Image}
+		ev := []string{"before: " + evBefore[i], "after: " + evAfter, "health: " + evHealth, evIntegrity, "mirror image: " + h.Image}
 		for _, d := range h.Differences {
 			ev = append(ev, "difference: "+d)
 		}
