@@ -46,7 +46,8 @@ Do not ask him to repeat these points.
 
 ## What really runs today (tested on real systems, in CI on every PR)
 
-- **`securenetes on <path>`: the core in one switch.** analyze -> select the packs that fit -> scan ->
+- **`securenetes on <path>`: the core in one switch** (Python today with the full mirror; the Go plugin
+  runs analyze/select/scan/heal/lock for the packs already in Go). analyze -> select the packs that fit -> scan ->
   heal (to a copy) -> defend (runtime defences) -> mirror (real API-server twin + Docker attack/heal) ->
   lock -> apply (`--apply`, only after the mirror passed). Plan limits decide how far it goes
   (Free stops after scan with a heal preview). `engine/securenetes/onboard.py`.
@@ -69,12 +70,12 @@ Do not ask him to repeat these points.
 
 ## Working rules
 
-- **One product, unified architecture** (`ARCHITECTURE.md`): Go = data plane (everything that runs in
-  the customer's infra: scan rules, gate, agents/collectors, enforcement), Python = brain (graph, choke
-  points, intel/heal/catalog, knowledge, AI, reports, orchestration), Python API = control plane today,
-  Next.js = frontend. They talk only through versioned contracts in `schemas/`. No logic is written twice:
-  rules live in Go; the Python rule code is the parity reference until the brain calls the Go binary, then
-  it retires. Never break a working feature on the way.
+- **Go replaces Python. One plugin = one Go binary** (`go/`, `ARCHITECTURE.md`). Inside it, every
+  domain is a pack (`go/internal/pack`): each pack says from the files whether it fits, and
+  `securenetes on` switches on only the packs that fit, then scans, heals, tests in the mirror and locks.
+  Python (`engine/`) is retired pack by pack: a pack moves to Go at byte-identical parity
+  (`go/parity.py`, CI job `go`), and that pack's Python code is deleted in the same PR. Until a pack is in
+  Go, its Python version keeps working; never break a working feature on the way.
 
 - Product depth comes before the trademark.
 - Auto-fix only when it is safe (e.g. dependency bumps stay within the same major version);

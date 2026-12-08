@@ -17,16 +17,21 @@ func Keys(m map[string]any) []string {
 	if m == nil {
 		return nil
 	}
+	var keys []string
+	seen := map[string]bool{}
 	if v, ok := keyOrder.Load(reflect.ValueOf(m).Pointer()); ok {
-		keys := v.([]string)
-		if len(keys) == len(m) {
-			return keys
+		for _, k := range v.([]string) { // file order first ...
+			if _, still := m[k]; still && !seen[k] {
+				keys, seen[k] = append(keys, k), true
+			}
 		}
 	}
-	keys := make([]string, 0, len(m))
+	var added []string // ... then keys a fix added, sorted
 	for k := range m {
-		keys = append(keys, k)
+		if !seen[k] {
+			added = append(added, k)
+		}
 	}
-	sort.Strings(keys)
-	return keys
+	sort.Strings(added)
+	return append(keys, added...)
 }

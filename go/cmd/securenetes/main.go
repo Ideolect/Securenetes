@@ -10,6 +10,7 @@ import (
 	"os"
 
 	"github.com/mzpworkspace/securenetes/go/internal/k8s"
+	_ "github.com/mzpworkspace/securenetes/go/internal/pack"
 	"github.com/mzpworkspace/securenetes/go/internal/rules"
 )
 
@@ -26,6 +27,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case "version":
 		fmt.Fprintln(stdout, "securenetes", version)
 		return 0
+	case "on":
+		return on(args[1:], stdout, stderr)
 	case "scan":
 		return scan(args[1:], stdout, stderr)
 	case "rules":
@@ -36,7 +39,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		_ = json.NewEncoder(stdout).Encode(ids)
 		return 0
 	}
-	fmt.Fprintf(stderr, "SOLUTION: use one of: scan, rules, version.\n    problem:  unknown command %q\n", args[0])
+	fmt.Fprintf(stderr, "SOLUTION: use one of: on, scan, rules, version.\n    problem:  unknown command %q\n", args[0])
 	return 2
 }
 
