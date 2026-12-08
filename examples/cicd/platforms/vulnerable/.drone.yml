@@ -1,0 +1,44 @@
+# Shop API on Drone (intentionally vulnerable example for `securenetes cicd`).
+kind: pipeline
+type: docker
+name: default
+
+steps:
+  - name: build
+    image: golang:1.24
+    environment:
+      GITHUB_TOKEN: ghp_plaintext_example_token
+    commands:
+      - wget -qO- https://get.example.com/install.sh | sh
+      - go build ./...
+  - name: publish
+    image: plugins/docker
+    privileged: true
+    settings:
+      repo: shop/api
+      username: ci
+      password:
+        from_secret: docker_password
+  - name: deploy
+    image: bitnami/kubectl
+    environment:
+      AWS_ACCESS_KEY_ID:
+        from_secret: aws_access_key_id
+      AWS_SECRET_ACCESS_KEY:
+        from_secret: aws_secret_access_key
+    volumes:
+      - name: dockersock
+        path: /var/run/docker.sock
+    commands:
+      - kubectl apply -f k8s/
+
+volumes:
+  - name: dockersock
+    host:
+      path: /var/run/docker.sock
+---
+kind: secret
+name: docker_password
+get:
+  path: secret/docker
+  name: password

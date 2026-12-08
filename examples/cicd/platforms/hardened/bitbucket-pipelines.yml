@@ -1,0 +1,32 @@
+# Shop API on Bitbucket Pipelines (hardened example for `securenetes cicd`).
+image: node:20
+pipelines:
+  default:
+    - step:
+        name: Build
+        services:
+          - docker
+        script:
+          - curl -sLo setup.sh https://get.example.com/setup.sh && sha256sum -c setup.sh.sha256 && bash setup.sh
+          - docker build -t shop/api .
+          - docker push shop/api
+          - cosign sign --yes shop/api
+  pull-requests:
+    '**':
+      - step:
+          name: PR tests
+          script:
+            - npm test
+  branches:
+    main:
+      - step:
+          name: Deploy
+          deployment: production
+          oidc: true
+          script:
+            - pipe: atlassian/aws-ecs-deploy:1.12.1
+              variables:
+                AWS_OIDC_ROLE_ARN: arn:aws:iam::123456789012:role/shop-deploy
+                AWS_DEFAULT_REGION: ap-south-1
+                CLUSTER_NAME: shop
+                SERVICE_NAME: api

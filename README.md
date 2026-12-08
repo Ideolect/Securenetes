@@ -42,7 +42,7 @@ flowchart LR
 |---|---|
 | Switch everything on: analyze, select packs, scan, heal, defend, mirror, lock, apply | `securenetes on PATH [--apply]` |
 | Kubernetes: 42 rules (all OWASP K8s Top 10, databases), attack graph, choke points | `scan`, `graph`, `chokepoints`, `viz` |
-| CI/CD: 10 rules (9/10 OWASP CI/CD Top 10) with safe fixes | `cicd PATH [--fix]` |
+| CI/CD: 13 rules (9/10 OWASP CI/CD Top 10) for GitHub Actions, GitLab CI, Jenkins, Azure Pipelines, Bitbucket Pipelines and Drone, with safe fixes (the Jenkins credential-interpolation fix is proven by running the Jenkinsfile in Groovy) | `cicd PATH [--fix]` |
 | Dependencies: npm, composer, pip, poetry, pipenv via OSV; same-major safe bumps | `deps PATH [--fix]` |
 | ATT&CK intel: 133 red-team tools + growing YAML catalog (IoT pack), heal plan per tool / many tools | `intel PATH`, `intel --tool A B C` |
 | Mirror: real API server judges heals and runtime defences; Docker attack → heal → re-attack | `verify`, `prove`, `mirror` |

@@ -1,0 +1,31 @@
+// Shop API: build, publish and deploy (intentionally vulnerable example for `securenetes cicd`).
+@Library('shared-pipeline') _
+
+pipeline {
+  agent { label 'built-in' }
+  environment {
+    REGISTRY_TOKEN = credentials('registry-token')
+    SLACK_WEBHOOK_TOKEN = 'xoxb-1111-2222-plain-text'
+    AWS_ACCESS_KEY_ID = credentials('aws-access-key-id')
+    AWS_SECRET_ACCESS_KEY = credentials('aws-secret-access-key')
+  }
+  stages {
+    stage('Build') {
+      steps {
+        sh 'curl -fsSL https://get.example.com/install.sh | bash'
+        sh "docker login -u ci -p ${REGISTRY_TOKEN} registry.example.com"
+        sh 'docker build -t registry.example.com/shop/api:${BUILD_NUMBER} .'
+        sh 'docker push registry.example.com/shop/api:${BUILD_NUMBER}'
+      }
+    }
+    stage('Deploy') {
+      steps {
+        withCredentials([string(credentialsId: 'deploy-token', variable: 'DEPLOY_TOKEN')]) {
+          sh """
+            kubectl apply -f k8s/ --token=$DEPLOY_TOKEN
+          """
+        }
+      }
+    }
+  }
+}

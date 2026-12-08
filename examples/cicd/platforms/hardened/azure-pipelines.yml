@@ -1,0 +1,39 @@
+# Shop API on Azure Pipelines (hardened example for `securenetes cicd`).
+trigger:
+  - main
+pr: none
+pool:
+  vmImage: ubuntu-latest
+variables:
+  - group: shop-secrets
+  - name: REGISTRY
+    value: shopacr.azurecr.io
+stages:
+  - stage: Build
+    jobs:
+      - job: build
+        steps:
+          - checkout: self
+          - bash: |
+              echo "Building commit: $COMMIT_MESSAGE"
+            env:
+              COMMIT_MESSAGE: $(Build.SourceVersionMessage)
+          - task: Docker@2
+            inputs:
+              command: buildAndPush
+              repository: shop/api
+          - bash: cosign sign --yes shopacr.azurecr.io/shop/api:$(Build.BuildId)
+  - stage: Deploy
+    jobs:
+      - deployment: deploy
+        environment: production
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - task: AzureCLI@2
+                  inputs:
+                    azureSubscription: shop-federated
+                    scriptType: bash
+                    scriptLocation: inlineScript
+                    inlineScript: kubectl apply -f $(Pipeline.Workspace)/k8s/

@@ -1,6 +1,7 @@
 // Package cicd is the CI/CD pack: pipeline holes mapped to the OWASP Top 10 CI/CD Security Risks.
-// Reads GitHub Actions workflows (.github/workflows/*.yml) and GitLab CI (.gitlab-ci.yml); deterministic
-// checks, solution first, auto-fix where it is safe, re-scan to verify.
+// Reads GitHub Actions workflows (.github/workflows/*.yml), GitLab CI (.gitlab-ci.yml), Jenkins (Jenkinsfile),
+// Azure Pipelines (azure-pipelines.yml), Bitbucket Pipelines (bitbucket-pipelines.yml) and Drone (.drone.yml);
+// deterministic checks, solution first, auto-fix where it is safe, re-scan to verify.
 package cicd
 
 import (
@@ -34,9 +35,33 @@ var Gaps = map[string]string{"CICD-SEC-10": "audit log streaming is a platform s
 
 // Pipeline is one pipeline file.
 type Pipeline struct {
-	Kind string // github | gitlab
+	Kind string // github | gitlab | jenkins | azure | bitbucket | drone
 	Path string
-	Doc  map[string]any
+	Doc  map[string]any   // YAML pipelines (github, gitlab, azure, bitbucket)
+	Docs []map[string]any // drone: every pipeline document in the file
+	Raw  string           // jenkins and drone: the file text, written back as text
+}
+
+// KindOf names the CI system a file belongs to, or "" when it is not a pipeline file.
+func KindOf(path string) string {
+	b := filepath.Base(path)
+	ext := strings.ToLower(filepath.Ext(b))
+	dir := filepath.Dir(path)
+	switch {
+	case (ext == ".yml" || ext == ".yaml") && filepath.Base(dir) == "workflows" && filepath.Base(filepath.Dir(dir)) == ".github":
+		return "github"
+	case b == ".gitlab-ci.yml":
+		return "gitlab"
+	case b == "Jenkinsfile" || strings.HasPrefix(b, "Jenkinsfile.") || strings.HasSuffix(b, ".Jenkinsfile"):
+		return "jenkins"
+	case b == "azure-pipelines.yml" || b == "azure-pipelines.yaml":
+		return "azure"
+	case b == "bitbucket-pipelines.yml":
+		return "bitbucket"
+	case b == ".drone.yml" || b == ".drone.yaml":
+		return "drone"
+	}
+	return ""
 }
 
 // ---------- loading ----------
@@ -76,9 +101,12 @@ func Load(paths []string, warn io.Writer) []Pipeline {
 			continue
 		}
 		if !st.IsDir() {
-			kind := "github"
-			if isGitlab(filepath.Base(p)) {
-				kind = "gitlab"
+			kind := KindOf(p)
+			if kind == "" {
+				kind = "github"
+				if isGitlab(filepath.Base(p)) {
+					kind = "gitlab"
+				}
 			}
 			files = append(files, f{kind, p})
 			continue
@@ -92,14 +120,10 @@ func Load(paths []string, warn io.Writer) []Pipeline {
 		})
 		sort.Slice(all, func(i, j int) bool { return lessParts(all[i], all[j]) })
 		for _, wf := range all {
-			ext := filepath.Ext(wf)
-			dir := filepath.Dir(wf)
-			if (ext == ".yml" || ext == ".yaml") && filepath.Base(dir) == "workflows" && filepath.Base(filepath.Dir(dir)) == ".github" {
+			if kind := KindOf(wf); kind != "" {
 				if st, err := os.Stat(wf); err == nil && !st.IsDir() {
-					files = append(files, f{"github", wf})
+					files = append(files, f{kind, wf})
 				}
-			} else if filepath.Base(wf) == ".gitlab-ci.yml" {
-				files = append(files, f{"gitlab", wf})
 			}
 		}
 	}
@@ -109,13 +133,34 @@ func Load(paths []string, warn io.Writer) []Pipeline {
 		if err != nil {
 			continue
 		}
+		switch x.kind {
+		case "jenkins":
+			out = append(out, Pipeline{Kind: x.kind, Path: x.path, Raw: string(raw)})
+			continue
+		case "drone":
+			docs, err := k8s.DecodeAll(raw)
+			if err != nil {
+				fmt.Fprintf(warn, "securenetes: skipped %s: not valid YAML\n", x.path)
+				continue
+			}
+			var pipes []map[string]any
+			for _, d := range docs {
+				if m := k8s.Map(d); m != nil && str(m["kind"]) == "pipeline" {
+					pipes = append(pipes, m)
+				}
+			}
+			if len(pipes) > 0 {
+				out = append(out, Pipeline{Kind: x.kind, Path: x.path, Docs: pipes, Raw: string(raw)})
+			}
+			continue
+		}
 		doc, err := load(raw)
 		if err != nil {
 			fmt.Fprintf(warn, "securenetes: skipped %s: not valid YAML\n", x.path)
 			continue
 		}
 		if doc != nil {
-			out = append(out, Pipeline{x.kind, x.path, doc})
+			out = append(out, Pipeline{Kind: x.kind, Path: x.path, Doc: doc})
 		}
 	}
 	return out
@@ -459,7 +504,10 @@ func ci010(p Pipeline) []string {
 
 // ---------- fixes (only the safe ones) ----------
 
-func fixPermissions(p Pipeline) {
+func fixPermissions(p *Pipeline) {
+	if p.Kind != "github" {
+		return
+	}
 	if v, ok := p.Doc["permissions"]; !ok || v == nil || v == "write-all" {
 		if !ok {
 			k8s.SetKeys(p.Doc, append(k8s.Keys(p.Doc), "permissions"))
@@ -473,7 +521,14 @@ func fixPermissions(p Pipeline) {
 	}
 }
 
-func fixInjection(p Pipeline) {
+func fixInjection(p *Pipeline) {
+	if p.Kind == "azure" {
+		fixAzureInjection(p)
+		return
+	}
+	if p.Kind != "github" {
+		return
+	}
 	for _, j := range jobs(p.Doc) {
 		for _, s := range steps(j.job) {
 			run, ok := s["run"].(string)
@@ -499,39 +554,73 @@ func fixInjection(p Pipeline) {
 type Rule struct {
 	ID, Title, Severity string
 	Risks               []string
-	Check               func(Pipeline) []string
+	Check               func(Pipeline) []string // GitHub Actions and GitLab CI
 	Solution            string
-	Fix                 func(Pipeline)
+	Fix                 func(*Pipeline)
+	Platform            map[string]func(Pipeline) []string // the same risk read from other CI systems
 }
 
-// Rules are CI001-CI010.
+// Run is the rule's check for the pipeline's CI system.
+func (r Rule) Run(p Pipeline) []string {
+	if p.Kind == "github" || p.Kind == "gitlab" {
+		return r.Check(p)
+	}
+	if f := r.Platform[p.Kind]; f != nil {
+		return f(p)
+	}
+	return nil
+}
+
+type checks = map[string]func(Pipeline) []string
+
+func none(Pipeline) []string { return nil }
+
+// Rules are CI001-CI013.
 var Rules = []Rule{
 	{"CI001", "Poisoned pipeline execution (pull_request_target)", "critical", []string{"CICD-SEC-4"}, ci001,
 		"Never check out PR code in pull_request_target/workflow_run; run untrusted code in a plain " +
-			"pull_request workflow with no secrets, and pass results through artifacts.", nil},
+			"pull_request workflow with no secrets, and pass results through artifacts.", nil, nil},
 	{"CI002", "Script injection from event data", "high", []string{"CICD-SEC-4"}, ci002,
-		"Pass event fields through env: and quote them in the script (auto-fix).", fixInjection},
+		"Pass event fields through env: and quote them in the script (auto-fix).", fixInjection,
+		checks{"azure": azInjection}},
 	{"CI003", "Over-privileged GITHUB_TOKEN", "medium", []string{"CICD-SEC-5", "CICD-SEC-2"}, ci003,
 		"Add a top-level `permissions: contents: read` and grant extra scopes per job only where needed " +
-			"(auto-fix).", fixPermissions},
+			"(auto-fix).", fixPermissions, nil},
 	{"CI004", "Action not pinned to a commit SHA", "medium", []string{"CICD-SEC-8", "CICD-SEC-3"}, ci004,
 		"Pin every action to its full 40-character commit SHA (keep the version as a comment) and let " +
-			"Dependabot bump it.", nil},
+			"Dependabot bump it.", nil, checks{"jenkins": jkLibraries}},
 	{"CI005", "Self-hosted runner on pull requests", "high", []string{"CICD-SEC-7"}, ci005,
-		"Run PR jobs on GitHub-hosted or ephemeral runners; keep self-hosted runners for trusted branches.", nil},
+		"Run PR jobs on GitHub-hosted or ephemeral runners; keep self-hosted runners for trusted branches.", nil,
+		checks{"azure": azPRSelfHosted, "bitbucket": bbPRSelfHosted}},
 	{"CI006", "Long-lived cloud keys in CI", "high", []string{"CICD-SEC-6", "CICD-SEC-2"}, ci006,
 		"Switch to OIDC federation (aws-actions/configure-aws-credentials with role-to-assume, GCP Workload " +
-			"Identity Federation, Azure federated credentials) and delete the static keys.", nil},
+			"Identity Federation, Azure federated credentials) and delete the static keys.", nil,
+		checks{"jenkins": jkCloudKeys, "azure": azCloudKeys, "bitbucket": bbCloudKeys, "drone": droneCloudKeys}},
 	{"CI007", "Credential written in the pipeline file", "critical", []string{"CICD-SEC-6"}, ci007,
 		"Rotate the value now, then read it from the CI secret store (`${{ secrets.X }}` / masked " +
-			"protected variables).", nil},
+			"protected variables).", nil,
+		checks{"jenkins": jkLiterals, "azure": azLiterals, "bitbucket": bbLiterals, "drone": droneLiterals}},
 	{"CI008", "Deploy without approval gate", "medium", []string{"CICD-SEC-1"}, ci008,
-		"Put deploy jobs behind a protected `environment:` with required reviewers and branch rules.", nil},
+		"Put deploy jobs behind a protected `environment:` with required reviewers and branch rules.", nil,
+		checks{"jenkins": jkDeploy, "azure": azDeploy, "bitbucket": bbDeploy, "drone": droneDeploy}},
 	{"CI009", "Downloaded script piped to shell", "medium", []string{"CICD-SEC-3"}, ci009,
-		"Download to a file, verify its checksum or signature, then run it; or use a pinned package.", nil},
+		"Download to a file, verify its checksum or signature, then run it; or use a pinned package.", nil,
+		checks{"jenkins": jkPipe, "azure": azPipe, "bitbucket": bbPipe, "drone": dronePipe}},
 	{"CI010", "Unsigned published artifacts", "medium", []string{"CICD-SEC-9"}, ci010,
 		"Sign images with cosign (keyless) and publish build provenance (actions/attest-build-provenance); " +
-			"verify signatures at admission (SN036).", nil},
+			"verify signatures at admission (SN036).", nil,
+		checks{"jenkins": jkSigning, "azure": azSigning, "bitbucket": bbSigning, "drone": droneSigning}},
+	{"CI011", "Secret interpolated into a shell command by Groovy", "high", []string{"CICD-SEC-6"}, none,
+		"Let the shell read the credential from the step's environment: `sh '...$TOKEN...'` or an escaped " +
+			"`\\${TOKEN}` (auto-fix); never \"${TOKEN}\" in a Groovy string.", fixGroovyInterp,
+		checks{"jenkins": jkLeaks}},
+	{"CI012", "Build runs with host-level privileges", "high", []string{"CICD-SEC-7"}, none,
+		"Run builds on ephemeral agents without privileged mode or the host Docker socket (build images with " +
+			"kaniko or buildah); give the Jenkins controller 0 executors.", nil,
+		checks{"jenkins": jkController, "drone": dronePrivileged}},
+	{"CI013", "Pipeline token kept for later steps", "medium", []string{"CICD-SEC-6", "CICD-SEC-5"}, none,
+		"Remove persistCredentials: true; give a scoped token only to the one step that pushes.", nil,
+		checks{"azure": azPersist}},
 }
 
 // Scan runs every pipeline rule.
@@ -539,7 +628,7 @@ func Scan(pipes []Pipeline) []rules.Finding {
 	out := []rules.Finding{}
 	for _, p := range pipes {
 		for _, r := range Rules {
-			for _, d := range r.Check(p) {
+			for _, d := range r.Run(p) {
 				out = append(out, rules.Finding{RuleID: r.ID, Title: r.Title, Severity: r.Severity,
 					Resource: p.Kind + ":" + p.Path, Detail: d, Fixable: r.Fix != nil, Solution: r.Solution, Source: p.Path})
 			}
@@ -565,11 +654,15 @@ func Fix(pipes []Pipeline) ([]Pipeline, []rules.Finding, []rules.Finding) {
 	before := Scan(pipes)
 	fixed := make([]Pipeline, len(pipes))
 	for i, p := range pipes {
-		fixed[i] = Pipeline{p.Kind, p.Path, k8s.CloneValue(p.Doc).(map[string]any)}
+		fixed[i] = p
+		if p.Doc != nil {
+			fixed[i].Doc = k8s.CloneValue(p.Doc).(map[string]any)
+		}
 	}
-	for _, p := range fixed {
+	for i := range fixed {
+		p := &fixed[i]
 		for _, r := range Rules {
-			if r.Fix != nil && len(r.Check(p)) > 0 {
+			if r.Fix != nil && len(r.Run(*p)) > 0 {
 				r.Fix(p)
 			}
 		}
@@ -588,8 +681,11 @@ func Fix(pipes []Pipeline) ([]Pipeline, []rules.Finding, []rules.Finding) {
 	return fixed, closed, after
 }
 
-// Dump writes a pipeline back, keeping `name:` and `on:` first.
+// Dump writes a pipeline back, keeping `name:` and `on:` first. Jenkinsfiles and Drone files are text.
 func Dump(p Pipeline) ([]byte, error) {
+	if p.Kind == "jenkins" || p.Kind == "drone" {
+		return []byte(p.Raw), nil
+	}
 	keys := k8s.Keys(p.Doc)
 	var order []string
 	for _, k := range []string{"name", "on"} {

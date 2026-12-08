@@ -38,7 +38,8 @@
   "risk": "CICD-SEC-5",
   "title": "Insufficient PBAC (Pipeline-Based Access Controls)",
   "rules": [
-   "CI003"
+   "CI003",
+   "CI013"
   ],
   "gap": ""
  },
@@ -47,7 +48,9 @@
   "title": "Insufficient Credential Hygiene",
   "rules": [
    "CI006",
-   "CI007"
+   "CI007",
+   "CI011",
+   "CI013"
   ],
   "gap": ""
  },
@@ -55,7 +58,8 @@
   "risk": "CICD-SEC-7",
   "title": "Insecure System Configuration",
   "rules": [
-   "CI005"
+   "CI005",
+   "CI012"
   ],
   "gap": ""
  },
