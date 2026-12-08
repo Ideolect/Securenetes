@@ -1,0 +1,99 @@
+# Billing server on your VPS: ₹1 / $1 real payment test
+
+**SOLUTION:** run `securenetes billing serve` on your VPS behind Caddy (automatic HTTPS). Turn on each
+payment method with its environment variables, pay ₹1 (or $1) with the hidden one-day test plan, then
+`securenetes license pull` on your laptop unlocks the paid features for one day.
+
+What each method needs:
+
+| Method | Currency | Confirmed by | Needs |
+|---|---|---|---|
+| UPI direct (your own UPI ID) | INR | **you**: `securenetes billing upi-confirm` after you see the money in the bank | `SN_UPI_VPA` |
+| Razorpay (UPI, cards, netbanking) | INR | signed webhook + API re-fetch, automatic | Razorpay account with KYC, live keys |
+| Stripe Checkout | INR, USD | signed webhook + session re-fetch, automatic | Stripe account (Stripe India is invite-only today) |
+| PayPal | USD only | server-side capture + webhook verified by PayPal's API | PayPal Business REST app; buyers **outside India** |
+
+PayPal ended India-to-India payments on 1 April 2021, so a buyer in India cannot pay an Indian PayPal
+account. Test PayPal with a non-India PayPal account (or a sandbox buyer). Plans are sold through PayPal only
+once they have a USD price in `internal/plans/plans.go` (today only the test plan: $1).
+
+## 1. Build and copy (from your laptop)
+
+```sh
+CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o securenetes ./cmd/securenetes
+scp securenetes you@vps:/usr/local/bin/securenetes
+```
+
+## 2. Signing key (on the VPS, once)
+
+```sh
+securenetes billing keygen
+```
+
+It prints `SN_SIGNING_KID` / `SN_SIGNING_KEY` (server-only) and the `go build -ldflags ...` line that builds
+**the customer binary** with your public key. Build your own laptop's binary with that line too, or it will
+stay on Free (it does not trust a key it was not built with).
+
+## 3. `/etc/securenetes/billing.env` (mode 0600, owner `securenetes`)
+
+```sh
+SN_DB=/var/lib/securenetes/billing.db
+SN_SIGNING_KID=...                 # from keygen
+SN_SIGNING_KEY=...                 # from keygen
+SN_ADMIN_TOKEN=...                 # openssl rand -base64 36
+SN_PUBLIC_URL=https://billing.example.com
+SN_ENABLE_TEST_PLAN=1              # remove after the test
+SN_UPI_VPA=yourid@bank             # your UPI ID
+SN_UPI_NAME=Your Business Name
+# RAZORPAY_KEY_ID=... RAZORPAY_KEY_SECRET=... RAZORPAY_WEBHOOK_SECRET=...
+# STRIPE_SECRET_KEY=sk_live_... STRIPE_WEBHOOK_SECRET=whsec_...
+# PAYPAL_CLIENT_ID=... PAYPAL_CLIENT_SECRET=... PAYPAL_WEBHOOK_ID=... PAYPAL_LIVE=1
+```
+
+Keys go only in this file. Never paste them in chat, a ticket or git.
+
+## 4. systemd + Caddy
+
+```sh
+sudo useradd --system --home /var/lib/securenetes --create-home securenetes
+sudo cp deploy/billing/securenetes-billing.service /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now securenetes-billing
+# Caddy (https://caddyserver.com/docs/install), /etc/caddy/Caddyfile:
+#   billing.example.com {
+#     reverse_proxy 127.0.0.1:8080
+#   }
+sudo systemctl reload caddy
+curl https://billing.example.com/healthz          # {"ok":true}
+```
+
+## 5. Webhooks (in each provider's dashboard)
+
+| Provider | URL | Events |
+|---|---|---|
+| Razorpay | `https://billing.example.com/v1/webhooks/razorpay` | `payment.captured`, `order.paid`, `refund.processed` (set the webhook secret = `RAZORPAY_WEBHOOK_SECRET`) |
+| Stripe | `https://billing.example.com/v1/webhooks/stripe` | `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `charge.refunded` (signing secret = `STRIPE_WEBHOOK_SECRET`) |
+| PayPal | `https://billing.example.com/v1/webhooks/paypal` | `PAYMENT.CAPTURE.COMPLETED`, `PAYMENT.CAPTURE.REFUNDED`, `PAYMENT.CAPTURE.REVERSED` (its webhook id = `PAYPAL_WEBHOOK_ID`) |
+
+PayPal API credentials: developer.paypal.com → log in with the business account → Apps & Credentials →
+Live → create a REST app → client id + secret. The business email itself is not used by the API.
+
+## 6. The ₹1 test
+
+```sh
+# on the VPS: a tenant for yourself (the API key is shown once)
+sudo -u securenetes env $(sudo cat /etc/securenetes/billing.env | xargs) securenetes billing tenant-create "Your Business" you@example.com
+```
+
+1. Open `https://billing.example.com/pay`, pick **1 day (payment test)**, a method, paste the `snk_...` key.
+2. **UPI direct:** tap *Open UPI app* (or pay ₹1 to the UPI ID shown), enter the 12-digit UTR, *I have paid*.
+   On the VPS: `securenetes billing upi-pending`, check the UTR and ₹1 in your bank app, then
+   `securenetes billing upi-confirm ORDER UTR`.
+   **Razorpay / Stripe / PayPal:** pay; it unlocks by itself (return page + webhook).
+3. On your laptop (binary built with your key):
+   ```sh
+   export SECURENETES_BILLING_URL=https://billing.example.com SECURENETES_API_KEY=snk_...
+   securenetes license pull && securenetes license status     # plan: test, expires in one day
+   securenetes fix examples/vulnerable                         # a paid feature now runs
+   ```
+4. Refund the ₹1 from the provider dashboard: the webhook revokes the plan (Razorpay / Stripe / PayPal).
+5. Remove `SN_ENABLE_TEST_PLAN=1` and restart: the test plan is no longer sold.

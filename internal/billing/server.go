@@ -142,7 +142,16 @@ func route(svc *Service, admin string, w http.ResponseWriter, r *http.Request) (
 		case "/healthz":
 			return map[string]bool{"ok": true}, 200, nil
 		case "/v1/plans":
-			return map[string]any{"plans": PublicPlans()}, 200, nil
+			return map[string]any{"plans": svc.PublicPlans(), "methods": svc.Methods()}, 200, nil
+		case "/pay/return":
+			returnPage(svc, w, r)
+			return nil, 200, nil
+		case "/v1/admin/upi/pending":
+			if err := isAdmin(); err != nil {
+				return nil, 0, err
+			}
+			l, err := svc.PendingUPI()
+			return map[string]any{"pending": l}, 200, err
 		case "/pay":
 			for k, v := range securityHeaders {
 				w.Header().Set(k, v)
@@ -171,12 +180,12 @@ func route(svc *Service, admin string, w http.ResponseWriter, r *http.Request) (
 		}
 	case http.MethodPost:
 		switch path {
-		case "/v1/webhooks/razorpay":
+		case "/v1/webhooks/razorpay", "/v1/webhooks/stripe", "/v1/webhooks/paypal":
 			b, err := raw(r)
 			if err != nil {
 				return nil, 0, err
 			}
-			res, err := svc.HandleWebhook(b, r.Header.Get("X-Razorpay-Signature"), r.Header.Get("X-Razorpay-Event-Id"))
+			res, err := svc.HandleWebhook(strings.TrimPrefix(path, "/v1/webhooks/"), b, r.Header)
 			return map[string]string{"result": res}, 200, err
 		case "/v1/checkout":
 			t, err := tenant()
@@ -187,8 +196,23 @@ func route(svc *Service, admin string, w http.ResponseWriter, r *http.Request) (
 			if err != nil {
 				return nil, 0, err
 			}
-			c, err := svc.StartCheckout(t.ID, str(b, "plan", ""), str(b, "cycle", "monthly")) // any client amount is ignored
+			// any amount the client sends is ignored: the price comes from plans
+			c, err := svc.StartCheckout(t.ID, str(b, "plan", ""), str(b, "cycle", "monthly"), str(b, "method", "razorpay"))
 			return c, 201, err
+		case "/v1/checkout/upi-claim":
+			t, err := tenant()
+			if err != nil {
+				return nil, 0, err
+			}
+			b, err := object(r)
+			if err != nil {
+				return nil, 0, err
+			}
+			if err := svc.ClaimUPI(t.ID, str(b, "order_id", ""), str(b, "utr", "")); err != nil {
+				return nil, 0, err
+			}
+			return map[string]string{"status": "waiting for confirmation",
+				"next": "access unlocks as soon as the payment is seen in the bank; then run: securenetes license pull"}, 202, nil
 		case "/v1/checkout/confirm":
 			t, err := tenant()
 			if err != nil {
@@ -198,8 +222,18 @@ func route(svc *Service, admin string, w http.ResponseWriter, r *http.Request) (
 			if err != nil {
 				return nil, 0, err
 			}
-			a, err := svc.ConfirmCheckout(t.ID, str(b, "razorpay_order_id", ""), str(b, "razorpay_payment_id", ""),
-				str(b, "razorpay_signature", ""))
+			a, err := svc.Confirm("razorpay", str(b, "razorpay_order_id", ""), t.ID, map[string]string{
+				"razorpay_payment_id": str(b, "razorpay_payment_id", ""), "razorpay_signature": str(b, "razorpay_signature", "")})
+			return a, 200, err
+		case "/v1/admin/upi/confirm":
+			if err := isAdmin(); err != nil {
+				return nil, 0, err
+			}
+			b, err := object(r)
+			if err != nil {
+				return nil, 0, err
+			}
+			a, err := svc.ConfirmUPI(str(b, "order_id", ""), str(b, "utr", ""), "admin")
 			return a, 200, err
 		case "/v1/admin/tenants":
 			if err := isAdmin(); err != nil {

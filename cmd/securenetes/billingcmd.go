@@ -19,10 +19,19 @@ const billingUsage = `securenetes billing: the vendor-side tool (your server, ne
   securenetes billing record-payment TENANT PLAN CYCLE AMOUNT_PAISE REFERENCE
   securenetes billing revoke TENANT --reason R
   securenetes billing license TENANT                 print a fresh licence
+  securenetes billing upi-pending                    UPI orders a customer says they paid (check your bank)
+  securenetes billing upi-confirm ORDER UTR          you saw the money: unlock that order
 
-Environment: SN_DB (default securenetes-billing.db), SN_SIGNING_KEY + SN_SIGNING_KID (from keygen),
-SN_ADMIN_TOKEN (32+ chars), RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET / RAZORPAY_WEBHOOK_SECRET (optional;
-without them only manual payments work).`
+Environment (server only; never commit these):
+  SN_DB                      SQLite file (default securenetes-billing.db)
+  SN_SIGNING_KEY, SN_SIGNING_KID   licence signing key from keygen
+  SN_ADMIN_TOKEN             admin API token, 32+ chars
+  SN_PUBLIC_URL              https://your-billing-host (Stripe / PayPal send buyers back here)
+  SN_ENABLE_TEST_PLAN=1      sell the hidden ₹1 / $1 one-day test plan
+  SN_UPI_VPA, SN_UPI_NAME    direct UPI to your own UPI ID (you confirm each payment)
+  RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, RAZORPAY_WEBHOOK_SECRET
+  STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET
+  PAYPAL_CLIENT_ID, PAYPAL_CLIENT_SECRET, PAYPAL_WEBHOOK_ID, PAYPAL_LIVE=1 (unset = sandbox)`
 
 func need(name string) (string, error) {
 	if v := os.Getenv(name); v != "" {
@@ -44,27 +53,44 @@ func billingService() (*billing.Service, error) {
 	if err != nil {
 		return nil, refuse("run `securenetes billing keygen` and set its output.", err.Error())
 	}
-	var provider billing.Provider
+	opts := billing.Options{PublicURL: os.Getenv("SN_PUBLIC_URL"), TestPlan: os.Getenv("SN_ENABLE_TEST_PLAN") == "1"}
 	if id := os.Getenv("RAZORPAY_KEY_ID"); id != "" {
-		ks, err := need("RAZORPAY_KEY_SECRET")
+		rp, err := billing.NewRazorpay(id, os.Getenv("RAZORPAY_KEY_SECRET"), os.Getenv("RAZORPAY_WEBHOOK_SECRET"))
 		if err != nil {
-			return nil, err
+			return nil, refuse("set RAZORPAY_KEY_SECRET and RAZORPAY_WEBHOOK_SECRET too.", err.Error())
 		}
-		wh, err := need("RAZORPAY_WEBHOOK_SECRET")
+		opts.Providers = append(opts.Providers, rp)
+	}
+	if k := os.Getenv("STRIPE_SECRET_KEY"); k != "" {
+		st, err := billing.NewStripe(k, os.Getenv("STRIPE_WEBHOOK_SECRET"))
 		if err != nil {
-			return nil, err
+			return nil, refuse("set STRIPE_SECRET_KEY (sk_...) and STRIPE_WEBHOOK_SECRET (whsec_...).", err.Error())
 		}
-		rp, err := billing.NewRazorpay(id, ks, wh)
+		opts.Providers = append(opts.Providers, st)
+	}
+	if id := os.Getenv("PAYPAL_CLIENT_ID"); id != "" {
+		pp, err := billing.NewPayPal(id, os.Getenv("PAYPAL_CLIENT_SECRET"), os.Getenv("PAYPAL_WEBHOOK_ID"), os.Getenv("PAYPAL_LIVE") == "1")
 		if err != nil {
-			return nil, err
+			return nil, refuse("set PAYPAL_CLIENT_SECRET and PAYPAL_WEBHOOK_ID too.", err.Error())
 		}
-		provider = rp
+		opts.Providers = append(opts.Providers, pp)
+	}
+	if vpa := os.Getenv("SN_UPI_VPA"); vpa != "" {
+		name := os.Getenv("SN_UPI_NAME")
+		if name == "" {
+			name = "Securenetes"
+		}
+		opts.UPI = &billing.UPI{VPA: vpa, Payee: name}
 	}
 	db := os.Getenv("SN_DB")
 	if db == "" {
 		db = "securenetes-billing.db"
 	}
-	return billing.Open(db, signer, provider)
+	svc, err := billing.Open(db, signer, opts)
+	if err != nil {
+		return nil, refuse("fix the billing configuration (see `securenetes billing help`).", err.Error())
+	}
+	return svc, nil
 }
 
 func who() string {
@@ -88,8 +114,10 @@ func cmdBilling(c *ctx, args []string) (int, error) {
 		kid := time.Now().UTC().Format("sn-2006-01")
 		fmt.Fprintln(c.stdout, "# 1. Server-only values (keep out of git, put them in your secret manager):")
 		fmt.Fprintf(c.stdout, "SN_SIGNING_KID=%s\nSN_SIGNING_KEY=%s\n\n", kid, priv)
-		fmt.Fprintln(c.stdout, "# 2. Paste into internal/license/license.go PublicKeys and ship a new build:")
-		fmt.Fprintf(c.stdout, "\t%q: %q,\n", kid, pub)
+		fmt.Fprintln(c.stdout, "# 2. Build the binary your customers use with this public key (no code change):")
+		fmt.Fprintf(c.stdout, "go build -ldflags \"-X %s.BuildKID=%s -X %s.BuildPublicKey=%s\" ./cmd/securenetes\n",
+			"github.com/mzpworkspace/securenetes/internal/license", kid, "github.com/mzpworkspace/securenetes/internal/license", pub)
+		fmt.Fprintln(c.stdout, "#    (or paste it into PublicKeys in internal/license/license.go)")
 		return exitOK, nil
 	}
 	svc, err := billingService()
@@ -171,6 +199,31 @@ func cmdBilling(c *ctx, args []string) (int, error) {
 			return fail(fmt.Errorf("tenant has no active paid plan"))
 		}
 		fmt.Fprintln(c.stdout, *tok)
+	case "upi-pending":
+		l, err := svc.PendingUPI()
+		if err != nil {
+			return fail(err)
+		}
+		if len(l) == 0 {
+			fmt.Fprintln(c.stdout, "No UPI payment is waiting for confirmation.")
+			break
+		}
+		fmt.Fprintln(c.stdout, "SOLUTION: open your bank / UPI app, find each UTR below with the same amount, then run")
+		fmt.Fprintln(c.stdout, "`securenetes billing upi-confirm ORDER UTR`. Never confirm a UTR you cannot see in the bank.")
+		for _, p := range l {
+			fmt.Fprintf(c.stdout, "  %s  ₹%s  UTR %s  %s/%s  %s  (%s)\n", p.OrderID, p.Amount, p.UTR, p.Plan, p.Cycle, p.Tenant,
+				time.Unix(p.Claimed, 0).Format("2006-01-02 15:04"))
+		}
+	case "upi-confirm":
+		o, err := parse(spec{minPos: 2, usage: "upi-confirm ORDER UTR"}, rest, nil)
+		if err != nil {
+			return 0, err
+		}
+		a, err := svc.ConfirmUPI(o.pos[0], o.pos[1], who())
+		if err != nil {
+			return fail(err)
+		}
+		jsonOut(c.stdout, a)
 	default:
 		return 0, usageErr("unknown billing command " + sub)
 	}

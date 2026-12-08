@@ -29,17 +29,16 @@ type fakeRazorpay struct {
 
 func newFake() *fakeRazorpay {
 	r, _ := NewRazorpay("rzp_test_key", keySecret, whSecret)
-	return &fakeRazorpay{Razorpay: r, orders: map[string][2]any{}, payments: map[string]Payment{}}
+	f := &fakeRazorpay{Razorpay: r, orders: map[string][2]any{}, payments: map[string]Payment{}}
+	r.Create = func(amount int64, currency, _ string, _ map[string]string) (string, error) {
+		f.n++
+		id := fmt.Sprintf("order_%d", f.n)
+		f.orders[id] = [2]any{amount, currency}
+		return id, nil
+	}
+	r.Fetch = func(id string) (Payment, error) { return f.payments[id], nil }
+	return f
 }
-
-func (f *fakeRazorpay) CreateOrder(amount int64, currency, _ string, _ map[string]string) (string, error) {
-	f.n++
-	id := fmt.Sprintf("order_%d", f.n)
-	f.orders[id] = [2]any{amount, currency}
-	return id, nil
-}
-
-func (f *fakeRazorpay) FetchPayment(id string) (Payment, error) { return f.payments[id], nil }
 
 func (f *fakeRazorpay) pay(order string, amount int64, status string) (string, string) {
 	id := fmt.Sprintf("pay_%d", len(f.payments)+1)
@@ -54,9 +53,13 @@ func (f *fakeRazorpay) pay(order string, amount int64, status string) (string, s
 	return id, hmacHex(keySecret, []byte(order+"|"+id))
 }
 
-func (f *fakeRazorpay) webhook(event, pid string) ([]byte, string) {
+func (f *fakeRazorpay) webhook(event, pid, eventID string) ([]byte, http.Header) {
 	b, _ := json.Marshal(map[string]any{"event": event, "payload": map[string]any{"payment": map[string]any{"entity": f.payments[pid]}}})
-	return b, hmacHex(whSecret, b)
+	return b, http.Header{"X-Razorpay-Signature": {hmacHex(whSecret, b)}, "X-Razorpay-Event-Id": {eventID}}
+}
+
+func rzp(pid, sig string) map[string]string {
+	return map[string]string{"razorpay_payment_id": pid, "razorpay_signature": sig}
 }
 
 type env struct {
@@ -67,7 +70,7 @@ type env struct {
 	pubs  map[string]string
 }
 
-func setup(t *testing.T) env {
+func setupWith(t *testing.T, o Options) env {
 	priv, pub, err := license.GenerateKeypair()
 	if err != nil {
 		t.Fatal(err)
@@ -76,8 +79,12 @@ func setup(t *testing.T) env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rzp := newFake()
-	svc, err := Open(filepath.Join(t.TempDir(), "b.db"), signer, rzp)
+	rz := newFake()
+	o.Providers = append([]Provider{rz}, o.Providers...)
+	if o.PublicURL == "" {
+		o.PublicURL = "https://billing.example"
+	}
+	svc, err := Open(filepath.Join(t.TempDir(), "b.db"), signer, o)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,8 +95,10 @@ func setup(t *testing.T) env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return env{svc, rzp, &clock, tn, map[string]string{"sn-test": pub}}
+	return env{svc, rz, &clock, tn, map[string]string{"sn-test": pub}}
 }
+
+func setup(t *testing.T) env { return setupWith(t, Options{}) }
 
 func (e env) verify(t *testing.T, tok *string) map[string]any {
 	t.Helper()
@@ -103,7 +112,7 @@ func (e env) verify(t *testing.T, tok *string) map[string]any {
 	return p
 }
 
-func price(id, cycle string) int64 { p, _ := plans.Plans[id].Price(cycle); return p }
+func price(id, cycle string) int64 { p, _ := plans.Plans[id].Price(cycle, "INR"); return p }
 
 func status(err error) int {
 	if be, ok := err.(*Error); ok {
@@ -119,14 +128,19 @@ func mustErr(t *testing.T, err error, contains string) {
 	}
 }
 
+func (e env) plan(t *testing.T) string {
+	tn, _ := e.svc.Tenant(e.t.ID)
+	return tn.Plan
+}
+
 func TestCheckoutUnlocksTenant(t *testing.T) {
 	e := setup(t)
-	o, err := e.svc.StartCheckout(e.t.ID, "startup", "monthly")
-	if err != nil || o.Amount != price("startup", "monthly") {
+	o, err := e.svc.StartCheckout(e.t.ID, "startup", "monthly", "razorpay")
+	if err != nil || o.Amount != price("startup", "monthly") || o.Client["key_id"] != "rzp_test_key" {
 		t.Fatal(err, o)
 	}
 	pid, sig := e.rzp.pay(o.ProviderOrderID, 0, "")
-	res, err := e.svc.ConfirmCheckout(e.t.ID, o.ProviderOrderID, pid, sig)
+	res, err := e.svc.Confirm("razorpay", o.ProviderOrderID, e.t.ID, rzp(pid, sig))
 	if err != nil || !res.Activated || res.Tenant.Plan != "startup" || res.Tenant.PeriodEnd != *e.clock+30*day {
 		t.Fatal(err, res)
 	}
@@ -139,25 +153,25 @@ func TestCheckoutUnlocksTenant(t *testing.T) {
 
 func TestBadSignatureIsRejected(t *testing.T) {
 	e := setup(t)
-	o, _ := e.svc.StartCheckout(e.t.ID, "business", "monthly")
+	o, _ := e.svc.StartCheckout(e.t.ID, "business", "monthly", "razorpay")
 	pid, _ := e.rzp.pay(o.ProviderOrderID, 0, "")
-	_, err := e.svc.ConfirmCheckout(e.t.ID, o.ProviderOrderID, pid, strings.Repeat("0", 64))
+	_, err := e.svc.Confirm("razorpay", o.ProviderOrderID, e.t.ID, rzp(pid, strings.Repeat("0", 64)))
 	mustErr(t, err, "signature")
-	if tn, _ := e.svc.Tenant(e.t.ID); tn.Plan != "free" {
+	if e.plan(t) != "free" {
 		t.Fatal("still free")
 	}
 }
 
 func TestUnderpaidOrUncapturedIsRejected(t *testing.T) {
 	e := setup(t)
-	o, _ := e.svc.StartCheckout(e.t.ID, "infra", "monthly")
+	o, _ := e.svc.StartCheckout(e.t.ID, "infra", "monthly", "razorpay")
 	pid, sig := e.rzp.pay(o.ProviderOrderID, 100, "")
-	_, err := e.svc.ConfirmCheckout(e.t.ID, o.ProviderOrderID, pid, sig)
+	_, err := e.svc.Confirm("razorpay", o.ProviderOrderID, e.t.ID, rzp(pid, sig))
 	mustErr(t, err, "amount")
 	pid, sig = e.rzp.pay(o.ProviderOrderID, 0, "authorized")
-	_, err = e.svc.ConfirmCheckout(e.t.ID, o.ProviderOrderID, pid, sig)
+	_, err = e.svc.Confirm("razorpay", o.ProviderOrderID, e.t.ID, rzp(pid, sig))
 	mustErr(t, err, "not captured")
-	if tn, _ := e.svc.Tenant(e.t.ID); tn.Plan != "free" {
+	if e.plan(t) != "free" {
 		t.Fatal("still free")
 	}
 }
@@ -165,9 +179,9 @@ func TestUnderpaidOrUncapturedIsRejected(t *testing.T) {
 func TestCannotConfirmAnotherTenantsOrder(t *testing.T) {
 	e := setup(t)
 	attacker, _, _ := e.svc.CreateTenant("Evil", "e@evil.example", "")
-	o, _ := e.svc.StartCheckout(e.t.ID, "infra", "monthly")
+	o, _ := e.svc.StartCheckout(e.t.ID, "infra", "monthly", "razorpay")
 	pid, sig := e.rzp.pay(o.ProviderOrderID, 0, "")
-	_, err := e.svc.ConfirmCheckout(attacker.ID, o.ProviderOrderID, pid, sig)
+	_, err := e.svc.Confirm("razorpay", o.ProviderOrderID, attacker.ID, rzp(pid, sig))
 	mustErr(t, err, "not found")
 	if tn, _ := e.svc.Tenant(attacker.ID); tn.Plan != "free" {
 		t.Fatal("attacker unlocked")
@@ -176,49 +190,49 @@ func TestCannotConfirmAnotherTenantsOrder(t *testing.T) {
 
 func TestPaymentReplayedOnAnotherOrderDoesNotUnlock(t *testing.T) {
 	e := setup(t)
-	o1, _ := e.svc.StartCheckout(e.t.ID, "startup", "monthly")
+	o1, _ := e.svc.StartCheckout(e.t.ID, "startup", "monthly", "razorpay")
 	pid, sig := e.rzp.pay(o1.ProviderOrderID, 0, "")
-	if _, err := e.svc.ConfirmCheckout(e.t.ID, o1.ProviderOrderID, pid, sig); err != nil {
+	if _, err := e.svc.Confirm("razorpay", o1.ProviderOrderID, e.t.ID, rzp(pid, sig)); err != nil {
 		t.Fatal(err)
 	}
-	o2, _ := e.svc.StartCheckout(e.t.ID, "infra", "yearly")
-	if _, err := e.svc.ConfirmCheckout(e.t.ID, o2.ProviderOrderID, pid, sig); err == nil {
+	o2, _ := e.svc.StartCheckout(e.t.ID, "infra", "yearly", "razorpay")
+	if _, err := e.svc.Confirm("razorpay", o2.ProviderOrderID, e.t.ID, rzp(pid, sig)); err == nil {
 		t.Fatal("signature is bound to order 1")
 	}
-	if tn, _ := e.svc.Tenant(e.t.ID); tn.Plan != "startup" {
-		t.Fatal(tn.Plan)
+	if e.plan(t) != "startup" {
+		t.Fatal(e.plan(t))
 	}
 }
 
 func TestCheckoutAndWebhookActivateOnce(t *testing.T) {
 	e := setup(t)
-	o, _ := e.svc.StartCheckout(e.t.ID, "business", "monthly")
+	o, _ := e.svc.StartCheckout(e.t.ID, "business", "monthly", "razorpay")
 	pid, sig := e.rzp.pay(o.ProviderOrderID, 0, "")
-	if _, err := e.svc.ConfirmCheckout(e.t.ID, o.ProviderOrderID, pid, sig); err != nil {
+	if _, err := e.svc.Confirm("razorpay", o.ProviderOrderID, e.t.ID, rzp(pid, sig)); err != nil {
 		t.Fatal(err)
 	}
 	tn, _ := e.svc.Tenant(e.t.ID)
-	body, wsig := e.rzp.webhook("payment.captured", pid)
-	if r, err := e.svc.HandleWebhook(body, wsig, "evt_1"); err != nil || r != "activated" {
+	body, h := e.rzp.webhook("payment.captured", pid, "evt_1")
+	if r, err := e.svc.HandleWebhook("razorpay", body, h); err != nil || r != "activated" {
 		t.Fatal(r, err)
 	}
-	if a, err := e.svc.ConfirmCheckout(e.t.ID, o.ProviderOrderID, pid, sig); err != nil || a.Activated {
+	if a, err := e.svc.Confirm("razorpay", o.ProviderOrderID, e.t.ID, rzp(pid, sig)); err != nil || a.Activated {
 		t.Fatal("second activation must be a no-op", a, err)
 	}
 	if tn2, _ := e.svc.Tenant(e.t.ID); tn2.PeriodEnd != tn.PeriodEnd {
 		t.Fatal("period extended twice")
 	}
-	if r, _ := e.svc.HandleWebhook(body, wsig, "evt_1"); r != "duplicate" {
+	if r, _ := e.svc.HandleWebhook("razorpay", body, h); r != "duplicate" {
 		t.Fatal(r)
 	}
 }
 
 func TestWebhookAloneUnlocksWhenBrowserClosed(t *testing.T) {
 	e := setup(t)
-	o, _ := e.svc.StartCheckout(e.t.ID, "infra", "yearly")
+	o, _ := e.svc.StartCheckout(e.t.ID, "infra", "yearly", "razorpay")
 	pid, _ := e.rzp.pay(o.ProviderOrderID, 0, "")
-	body, wsig := e.rzp.webhook("payment.captured", pid)
-	if r, err := e.svc.HandleWebhook(body, wsig, "evt_9"); err != nil || r != "activated" {
+	body, h := e.rzp.webhook("payment.captured", pid, "evt_9")
+	if r, err := e.svc.HandleWebhook("razorpay", body, h); err != nil || r != "activated" {
 		t.Fatal(r, err)
 	}
 	if tok, _ := e.svc.IssueLicense(e.t.ID); tok == nil {
@@ -228,30 +242,30 @@ func TestWebhookAloneUnlocksWhenBrowserClosed(t *testing.T) {
 
 func TestWebhookWithBadSignatureIsRefused(t *testing.T) {
 	e := setup(t)
-	o, _ := e.svc.StartCheckout(e.t.ID, "infra", "monthly")
+	o, _ := e.svc.StartCheckout(e.t.ID, "infra", "monthly", "razorpay")
 	pid, _ := e.rzp.pay(o.ProviderOrderID, 0, "")
-	body, _ := e.rzp.webhook("payment.captured", pid)
-	_, err := e.svc.HandleWebhook(body, strings.Repeat("f", 64), "evt_x")
-	if status(err) != 401 {
+	body, h := e.rzp.webhook("payment.captured", pid, "evt_x")
+	h.Set("X-Razorpay-Signature", strings.Repeat("f", 64))
+	if _, err := e.svc.HandleWebhook("razorpay", body, h); status(err) != 401 {
 		t.Fatal(err)
 	}
-	if tn, _ := e.svc.Tenant(e.t.ID); tn.Plan != "free" {
+	if e.plan(t) != "free" {
 		t.Fatal("unlocked by a forged webhook")
 	}
 }
 
 func TestRefundRevokesAndStopsNewLicences(t *testing.T) {
 	e := setup(t)
-	o, _ := e.svc.StartCheckout(e.t.ID, "business", "monthly")
+	o, _ := e.svc.StartCheckout(e.t.ID, "business", "monthly", "razorpay")
 	pid, sig := e.rzp.pay(o.ProviderOrderID, 0, "")
-	_, _ = e.svc.ConfirmCheckout(e.t.ID, o.ProviderOrderID, pid, sig)
+	_, _ = e.svc.Confirm("razorpay", o.ProviderOrderID, e.t.ID, rzp(pid, sig))
 	body, _ := json.Marshal(map[string]any{"event": "refund.processed", "payload": map[string]any{"refund": map[string]any{
 		"entity": map[string]any{"payment_id": pid, "amount": 1, "currency": "INR"}}}})
-	if r, err := e.svc.HandleWebhook(body, hmacHex(whSecret, body), "evt_r"); err != nil || r != "revoked" {
+	h := http.Header{"X-Razorpay-Signature": {hmacHex(whSecret, body)}, "X-Razorpay-Event-Id": {"evt_r"}}
+	if r, err := e.svc.HandleWebhook("razorpay", body, h); err != nil || r != "revoked" {
 		t.Fatal(r, err)
 	}
-	tn, _ := e.svc.Tenant(e.t.ID)
-	if tok, _ := e.svc.IssueLicense(e.t.ID); tn.Plan != "free" || tok != nil {
+	if tok, _ := e.svc.IssueLicense(e.t.ID); e.plan(t) != "free" || tok != nil {
 		t.Fatal("refund must revoke")
 	}
 }
@@ -272,7 +286,7 @@ func TestRenewalStacksAndLicenceIsShortLived(t *testing.T) {
 	if exp := e.verify(t, tok)["exp"].(float64); int64(exp) != *e.clock+35*day {
 		t.Fatal("licence must be short-lived", exp)
 	}
-	*e.clock += 731*day + Grace
+	*e.clock += 731*day + 7*day
 	if tok, _ := e.svc.IssueLicense(e.t.ID); tok != nil {
 		t.Fatal("lapsed tenant got a licence")
 	}
@@ -304,8 +318,314 @@ func TestCustomLimitsGoIntoLicence(t *testing.T) {
 	}
 }
 
+// ---------- test plan ----------
+
+func TestTestPlanIsSoldOnlyWhenEnabledAndLastsOneDay(t *testing.T) {
+	off := setup(t)
+	if _, err := off.svc.StartCheckout(off.t.ID, "test", "day", "razorpay"); err == nil {
+		t.Fatal("the test plan must not be sold unless SN_ENABLE_TEST_PLAN is on")
+	}
+	for _, p := range off.svc.PublicPlans() {
+		if p.ID == "test" {
+			t.Fatal("hidden plan listed")
+		}
+	}
+	e := setupWith(t, Options{TestPlan: true})
+	o, err := e.svc.StartCheckout(e.t.ID, "test", "day", "razorpay")
+	if err != nil || o.Amount != 100 || o.Currency != "INR" {
+		t.Fatal("₹1 =", o.Amount, err)
+	}
+	pid, sig := e.rzp.pay(o.ProviderOrderID, 0, "")
+	a, err := e.svc.Confirm("razorpay", o.ProviderOrderID, e.t.ID, rzp(pid, sig))
+	if err != nil || a.Tenant.Plan != "test" || a.Tenant.PeriodEnd != *e.clock+day {
+		t.Fatal(a, err)
+	}
+	if exp := e.verify(t, a.License)["exp"].(float64); int64(exp) != *e.clock+day {
+		t.Fatal("test licence: one day, no grace", exp)
+	}
+	if plans.CheapestWith("fix") != "Startup" {
+		t.Fatal("upgrade messages must never point at the test plan")
+	}
+}
+
+// ---------- direct UPI ----------
+
+func TestUPIClaimNeedsAdminConfirmationAndUTRIsUsableOnce(t *testing.T) {
+	e := setupWith(t, Options{TestPlan: true, UPI: &UPI{VPA: "founder@axl", Payee: "Securenetes"}})
+	o, err := e.svc.StartCheckout(e.t.ID, "test", "day", "upi")
+	if err != nil || o.Amount != 100 || !strings.HasPrefix(o.Client["uri"], "upi://pay?") ||
+		!strings.HasPrefix(o.Client["uri"], "upi://pay?pa=founder@axl&") || !strings.Contains(o.Client["uri"], "am=1.00") {
+		t.Fatal(o, err)
+	}
+	mustErr(t, e.svc.ClaimUPI(e.t.ID, o.OrderID, "12345"), "12-digit")
+	other, _, _ := e.svc.CreateTenant("Evil", "e@evil.example", "")
+	mustErr(t, e.svc.ClaimUPI(other.ID, o.OrderID, "123456789012"), "not found")
+	if err := e.svc.ClaimUPI(e.t.ID, o.OrderID, "123456789012"); err != nil {
+		t.Fatal(err)
+	}
+	if e.plan(t) != "free" {
+		t.Fatal("a claim alone must never unlock")
+	}
+	pend, _ := e.svc.PendingUPI()
+	if len(pend) != 1 || pend[0].UTR != "123456789012" || pend[0].Amount != "1.00" {
+		t.Fatal(pend)
+	}
+	_, err = e.svc.ConfirmUPI(o.OrderID, "999999999999", "admin")
+	mustErr(t, err, "does not match")
+	a, err := e.svc.ConfirmUPI(o.OrderID, "123456789012", "admin")
+	if err != nil || !a.Activated || a.Tenant.Plan != "test" {
+		t.Fatal(a, err)
+	}
+	// the same UTR cannot unlock a second order or a manual payment
+	o2, _ := e.svc.StartCheckout(e.t.ID, "test", "day", "upi")
+	_ = e.svc.ClaimUPI(e.t.ID, o2.OrderID, "123456789012")
+	_, err = e.svc.ConfirmUPI(o2.OrderID, "123456789012", "admin")
+	mustErr(t, err, "already used")
+	if pend, _ := e.svc.PendingUPI(); len(pend) != 1 || pend[0].OrderID != o2.OrderID {
+		t.Fatal("confirmed orders leave the pending list", pend)
+	}
+}
+
+// ---------- Stripe (a fake Stripe API; real signature checks) ----------
+
+type fakeStripe struct {
+	srv      *httptest.Server
+	sessions map[string]map[string]any
+	t        *testing.T
+}
+
+func newFakeStripe(t *testing.T) *fakeStripe {
+	f := &fakeStripe{sessions: map[string]map[string]any{}, t: t}
+	f.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if u, _, ok := r.BasicAuth(); !ok || u != "sk_test_x" {
+			w.WriteHeader(401)
+			return
+		}
+		switch {
+		case r.Method == "POST" && r.URL.Path == "/v1/checkout/sessions":
+			_ = r.ParseForm()
+			id := fmt.Sprintf("cs_test_%d", len(f.sessions)+1)
+			if !strings.Contains(r.PostForm.Get("success_url"), "{CHECKOUT_SESSION_ID}") {
+				t.Error("success_url must carry the session id")
+			}
+			var amt int64
+			fmt.Sscan(r.PostForm.Get("line_items[0][price_data][unit_amount]"), &amt)
+			f.sessions[id] = map[string]any{"id": id, "url": "https://checkout.stripe.test/" + id, "payment_status": "unpaid",
+				"amount_total": amt, "currency": r.PostForm.Get("line_items[0][price_data][currency]"), "payment_intent": nil}
+			_ = json.NewEncoder(w).Encode(f.sessions[id])
+		case r.Method == "GET" && strings.HasPrefix(r.URL.Path, "/v1/checkout/sessions/"):
+			ss, ok := f.sessions[strings.TrimPrefix(r.URL.Path, "/v1/checkout/sessions/")]
+			if !ok {
+				w.WriteHeader(404)
+				return
+			}
+			_ = json.NewEncoder(w).Encode(ss)
+		default:
+			w.WriteHeader(404)
+		}
+	}))
+	t.Cleanup(f.srv.Close)
+	return f
+}
+
+func (f *fakeStripe) pay(id string, amount int64) {
+	f.sessions[id]["payment_status"] = "paid"
+	f.sessions[id]["payment_intent"] = "pi_" + id
+	if amount > 0 {
+		f.sessions[id]["amount_total"] = amount
+	}
+}
+
+func stripeEvent(st *Stripe, id, typ string, obj any, at time.Time) ([]byte, http.Header) {
+	raw, _ := json.Marshal(map[string]any{"id": id, "type": typ, "data": map[string]any{"object": obj}})
+	ts := fmt.Sprint(at.Unix())
+	return raw, http.Header{"Stripe-Signature": {"t=" + ts + ",v1=" + hmacHex("whsec_test", append([]byte(ts+"."), raw...))}}
+}
+
+func TestStripeCheckoutReturnAndWebhook(t *testing.T) {
+	fs := newFakeStripe(t)
+	st, err := NewStripe("sk_test_x", "whsec_test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.API = fs.srv.URL
+	e := setupWith(t, Options{TestPlan: true, Providers: []Provider{st}})
+	o, err := e.svc.StartCheckout(e.t.ID, "test", "day", "stripe")
+	if err != nil || o.Currency != "INR" || o.Amount != 100 || !strings.HasPrefix(o.Client["url"], "https://checkout.stripe.test/") {
+		t.Fatal(o, err)
+	}
+	// unpaid session: nothing unlocks
+	_, err = e.svc.Confirm("stripe", o.ProviderOrderID, "", nil)
+	mustErr(t, err, "not captured")
+	// paid, but less than the price: refused
+	fs.pay(o.ProviderOrderID, 50)
+	_, err = e.svc.Confirm("stripe", o.ProviderOrderID, "", nil)
+	mustErr(t, err, "amount")
+	fs.pay(o.ProviderOrderID, 100)
+	a, err := e.svc.Confirm("stripe", o.ProviderOrderID, "", nil)
+	if err != nil || !a.Activated || a.Tenant.Plan != "test" {
+		t.Fatal(a, err)
+	}
+	// the webhook for the same payment is a no-op; a forged or stale one is refused
+	obj := fs.sessions[o.ProviderOrderID]
+	raw, h := stripeEvent(st, "evt_1", "checkout.session.completed", obj, time.Now())
+	if r, err := e.svc.HandleWebhook("stripe", raw, h); err != nil || r != "activated" {
+		t.Fatal(r, err)
+	}
+	if tn, _ := e.svc.Tenant(e.t.ID); tn.PeriodEnd != *e.clock+day {
+		t.Fatal("webhook after return must not extend the period")
+	}
+	raw2, h2 := stripeEvent(st, "evt_2", "checkout.session.completed", obj, time.Now().Add(-10*time.Minute))
+	if _, err := e.svc.HandleWebhook("stripe", raw2, h2); status(err) != 401 {
+		t.Fatal("stale signature must be refused (replay)", err)
+	}
+	h.Set("Stripe-Signature", "t=1,v1=00")
+	if _, err := e.svc.HandleWebhook("stripe", raw, h); status(err) != 401 {
+		t.Fatal("forged signature must be refused", err)
+	}
+	// refund revokes
+	raw3, h3 := stripeEvent(st, "evt_3", "charge.refunded", map[string]any{"payment_intent": "pi_" + o.ProviderOrderID}, time.Now())
+	if r, err := e.svc.HandleWebhook("stripe", raw3, h3); err != nil || r != "revoked" {
+		t.Fatal(r, err)
+	}
+}
+
+// ---------- PayPal (a fake PayPal API) ----------
+
+type fakePayPal struct {
+	srv      *httptest.Server
+	orders   map[string]map[string]any
+	captured map[string]bool
+	verify   string
+}
+
+func newFakePayPal(t *testing.T) *fakePayPal {
+	f := &fakePayPal{orders: map[string]map[string]any{}, captured: map[string]bool{}, verify: "SUCCESS"}
+	f.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/oauth2/token" {
+			if u, p, _ := r.BasicAuth(); u != "cid" || p != "csecret" {
+				w.WriteHeader(401)
+				return
+			}
+			_, _ = io.WriteString(w, `{"access_token":"tok","expires_in":3600}`)
+			return
+		}
+		if r.Header.Get("Authorization") != "Bearer tok" {
+			w.WriteHeader(401)
+			return
+		}
+		switch {
+		case r.Method == "POST" && r.URL.Path == "/v2/checkout/orders":
+			var body map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			id := fmt.Sprintf("PP%d", len(f.orders)+1)
+			amt := m(m(body["purchase_units"].([]any)[0])["amount"])
+			f.orders[id] = map[string]any{"value": amt["value"], "currency": amt["currency_code"], "approved": false}
+			_ = json.NewEncoder(w).Encode(map[string]any{"id": id, "status": "PAYER_ACTION_REQUIRED",
+				"links": []any{map[string]any{"rel": "payer-action", "href": "https://paypal.test/approve/" + id}}})
+		case r.Method == "POST" && strings.HasSuffix(r.URL.Path, "/capture"):
+			id := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/v2/checkout/orders/"), "/capture")
+			o := f.orders[id]
+			if o == nil || o["approved"] != true {
+				w.WriteHeader(422)
+				_, _ = io.WriteString(w, `{"name":"UNPROCESSABLE_ENTITY"}`)
+				return
+			}
+			if f.captured[id] {
+				w.WriteHeader(422)
+				_, _ = io.WriteString(w, `{"name":"UNPROCESSABLE_ENTITY","details":[{"issue":"ORDER_ALREADY_CAPTURED"}]}`)
+				return
+			}
+			f.captured[id] = true
+			_ = json.NewEncoder(w).Encode(f.order(id))
+		case r.Method == "GET" && strings.HasPrefix(r.URL.Path, "/v2/checkout/orders/"):
+			_ = json.NewEncoder(w).Encode(f.order(strings.TrimPrefix(r.URL.Path, "/v2/checkout/orders/")))
+		case r.URL.Path == "/v1/notifications/verify-webhook-signature":
+			var body map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			st := f.verify
+			if body["webhook_id"] != "WH1" {
+				st = "FAILURE"
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"verification_status": st})
+		default:
+			w.WriteHeader(404)
+		}
+	}))
+	t.Cleanup(f.srv.Close)
+	return f
+}
+
+func (f *fakePayPal) order(id string) map[string]any {
+	o := f.orders[id]
+	status := "APPROVED"
+	caps := []any{}
+	if f.captured[id] {
+		status = "COMPLETED"
+		caps = []any{map[string]any{"id": "CAP-" + id, "status": "COMPLETED",
+			"amount": map[string]any{"currency_code": o["currency"], "value": o["value"]}}}
+	}
+	return map[string]any{"id": id, "status": status, "purchase_units": []any{map[string]any{"payments": map[string]any{"captures": caps}}}}
+}
+
+func TestPayPalUSDCaptureOnServerAndWebhook(t *testing.T) {
+	fp := newFakePayPal(t)
+	pp, err := NewPayPal("cid", "csecret", "WH1", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pp.API = fp.srv.URL
+	e := setupWith(t, Options{TestPlan: true, Providers: []Provider{pp}})
+	if _, err := e.svc.StartCheckout(e.t.ID, "startup", "monthly", "paypal"); err == nil {
+		t.Fatal("no USD price for startup yet: PayPal must refuse it, never guess a price")
+	}
+	o, err := e.svc.StartCheckout(e.t.ID, "test", "day", "paypal")
+	if err != nil || o.Currency != "USD" || o.Amount != 100 || fp.orders[o.ProviderOrderID]["value"] != "1.00" {
+		t.Fatal(o, err)
+	}
+	if _, err := e.svc.Confirm("paypal", o.ProviderOrderID, "", nil); err == nil {
+		t.Fatal("not approved by the buyer: capture must fail")
+	}
+	fp.orders[o.ProviderOrderID]["approved"] = true
+	a, err := e.svc.Confirm("paypal", o.ProviderOrderID, "", nil)
+	if err != nil || !a.Activated || a.Tenant.Plan != "test" {
+		t.Fatal(a, err)
+	}
+	// second return: PayPal says already captured; we read it back and it is a no-op
+	if a, err := e.svc.Confirm("paypal", o.ProviderOrderID, "", nil); err != nil || a.Activated {
+		t.Fatal("second confirm must be a no-op", a, err)
+	}
+	hdr := http.Header{"Paypal-Cert-Url": {"https://api.paypal.com/v1/notifications/certs/CERT-1"}, "Paypal-Auth-Algo": {"SHA256withRSA"},
+		"Paypal-Transmission-Id": {"t1"}, "Paypal-Transmission-Sig": {"sig"}, "Paypal-Transmission-Time": {"2026-12-08T00:00:00Z"}}
+	refund, _ := json.Marshal(map[string]any{"id": "WH-EVT-1", "event_type": "PAYMENT.CAPTURE.REFUNDED", "resource": map[string]any{
+		"id": "REF-1", "links": []any{map[string]any{"rel": "up", "href": fp.srv.URL + "/v2/payments/captures/CAP-" + o.ProviderOrderID}}}})
+	evil := hdr.Clone()
+	evil.Set("Paypal-Cert-Url", "https://evil.example/cert")
+	if _, err := e.svc.HandleWebhook("paypal", refund, evil); status(err) != 401 {
+		t.Fatal("cert URL outside paypal.com must be refused", err)
+	}
+	fp.verify = "FAILURE"
+	if _, err := e.svc.HandleWebhook("paypal", refund, hdr); status(err) != 401 {
+		t.Fatal("PayPal said FAILURE: refuse", err)
+	}
+	fp.verify = "SUCCESS"
+	if r, err := e.svc.HandleWebhook("paypal", refund, hdr); err != nil || r != "revoked" {
+		t.Fatal(r, err)
+	}
+}
+
+func TestCentsParsing(t *testing.T) {
+	for in, want := range map[string]int64{"1.00": 100, "1": 100, "1.5": 150, "0.01": 1, "1.005": -1, "": -1, "-1.00": -1, "x": -1} {
+		if got := cents(in); got != want {
+			t.Errorf("cents(%q) = %d, want %d", in, got, want)
+		}
+	}
+}
+
+// ---------- HTTP ----------
+
 func TestHTTPAPIEndToEnd(t *testing.T) {
-	e := setup(t)
+	e := setupWith(t, Options{TestPlan: true, UPI: &UPI{VPA: "founder@axl", Payee: "Securenetes"}})
 	*e.clock = time.Now().Unix()
 	h, err := Handler(e.svc, adminToken)
 	if err != nil {
@@ -374,8 +694,30 @@ func TestHTTPAPIEndToEnd(t *testing.T) {
 	if st, _ := call("POST", "/v1/webhooks/razorpay", []byte("{}"), "", map[string]string{"X-Razorpay-Signature": "x"}); st != 401 {
 		t.Fatal(st)
 	}
-	if st, _ := call("GET", "/v1/plans", nil, "", nil); st != 200 {
+	if st, _ := call("POST", "/v1/webhooks/stripe", []byte("{}"), "", nil); st != 404 {
+		t.Fatal("unconfigured provider webhook", st)
+	}
+	st, pl := call("GET", "/v1/plans", nil, "", nil)
+	if st != 200 || !strings.Contains(fmt.Sprint(pl["methods"]), "upi") {
+		t.Fatal(st, pl)
+	}
+	// UPI over HTTP: claim (tenant) -> pending (admin) -> confirm (admin)
+	st, u := call("POST", "/v1/checkout", map[string]any{"plan": "test", "cycle": "day", "method": "upi"}, key, nil)
+	if st != 201 || !strings.HasPrefix(u["client"].(map[string]any)["uri"].(string), "upi://pay?") {
+		t.Fatal(st, u)
+	}
+	if st, _ := call("POST", "/v1/checkout/upi-claim", map[string]any{"order_id": u["order_id"], "utr": "222233334444"}, key, nil); st != 202 {
 		t.Fatal(st)
+	}
+	if st, _ := call("GET", "/v1/admin/upi/pending", nil, key, nil); st != 401 {
+		t.Fatal("pending list is admin only", st)
+	}
+	if st, p := call("GET", "/v1/admin/upi/pending", nil, adminToken, nil); st != 200 || len(p["pending"].([]any)) != 1 {
+		t.Fatal(st, p)
+	}
+	if st, a := call("POST", "/v1/admin/upi/confirm", map[string]any{"order_id": u["order_id"], "utr": "222233334444"}, adminToken, nil); st != 200 ||
+		a["tenant"].(map[string]any)["plan"] != "test" {
+		t.Fatal(st, a)
 	}
 	if st, _ := call("POST", "/v1/checkout", bytes.Repeat([]byte("a"), MaxBody+1), key, nil); st != 413 {
 		t.Fatal("oversized body", st)
@@ -383,5 +725,10 @@ func TestHTTPAPIEndToEnd(t *testing.T) {
 	resp, _ := http.Get(srv.URL + "/pay")
 	if resp.StatusCode != 200 || !strings.Contains(resp.Header.Get("Content-Security-Policy"), "frame-ancestors 'none'") {
 		t.Fatal("pay page")
+	}
+	resp, _ = http.Get(srv.URL + "/pay/return?provider=stripe&session_id=%3Cscript%3E")
+	b, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != 200 || strings.Contains(string(b), "<script>") {
+		t.Fatal("return page must escape and not unlock", string(b))
 	}
 }

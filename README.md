@@ -33,7 +33,7 @@ flowchart LR
   plugin --> G[admission gate]
   plugin --> R[PR report + comment]
   API[control plane: GitHub App] --> plugin
-  B[billing: Razorpay -> signed licence] --> plugin
+  B[billing: UPI, Razorpay, Stripe, PayPal -> signed licence] --> plugin
 ```
 
 ## What it does (all in Go, tested on real systems)
@@ -51,7 +51,7 @@ flowchart LR
 | Knowledge index (SQLite FTS5, Hinglish words), answers fixes first | `knowledge build`, `ask "..."` |
 | PR report + one PR comment, GitHub Action | `report`, `comment`, [`action/`](action/) |
 | Control plane (GitHub App webhooks, install binding, tenant isolation) | `api serve` |
-| Billing (Razorpay, manual UPI/NEFT, signed Ed25519 licences) | `billing ...` |
+| Billing: UPI direct, Razorpay, Stripe, PayPal (USD); signed Ed25519 licences; [VPS deploy](deploy/billing/README.md) | `billing ...` |
 
 A domain Securenetes cannot read yet is shown as **collector needed** with its heal plan, never as covered.
 
@@ -77,7 +77,8 @@ Exit codes: `0` ok, `1` a heal or the mirror failed, `2` `--fail-on` hit, `3` a 
 | `SECURENETES_BILLING_URL`, `SECURENETES_API_KEY` | `license pull` | where to fetch this tenant's licence |
 | `SN_DOCKER` | `prove`, `on` | docker command, e.g. `sudo docker` |
 | `SN_SIGNING_KEY`, `SN_SIGNING_KID`, `SN_ADMIN_TOKEN`, `SN_DB` | `billing` | licence signing key (from `billing keygen`), admin token (32+), database |
-| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | `billing` | online payments (optional; manual payments work without) |
+| `SN_PUBLIC_URL`, `SN_UPI_VPA`, `SN_UPI_NAME`, `SN_ENABLE_TEST_PLAN` | `billing` | return URL for Stripe/PayPal; direct UPI to your UPI ID; hidden ₹1/$1 test plan |
+| `RAZORPAY_*`, `STRIPE_SECRET_KEY` + `STRIPE_WEBHOOK_SECRET`, `PAYPAL_CLIENT_ID` + `PAYPAL_CLIENT_SECRET` + `PAYPAL_WEBHOOK_ID` (+ `PAYPAL_LIVE=1`) | `billing` | each payment provider is on only when its keys are set; see [deploy/billing](deploy/billing/README.md) |
 | `GITHUB_WEBHOOK_SECRET`, `SN_STATE_SECRET`, `SN_ADMIN_TOKEN`, `GITHUB_APP_SLUG`, `SN_API_DB` | `api serve` | GitHub App control plane (secrets 32+ chars) |
 | `SECURENETES_CATALOG` | `intel` | extra catalog folders (new tools/techniques with no code change) |
 
@@ -117,7 +118,7 @@ internal/prove/      Docker attack/heal mirror         internal/respond/ runtime
 internal/gate/       admission webhook                 internal/report/ PR Markdown
 internal/knowledge/  SQLite FTS5 index                 internal/visualize/ HTML attack graph
 internal/license/    Ed25519 licences, plans gating    internal/plans/  prices (paise)
-internal/billing/    Razorpay, store, /pay             internal/api/   control plane
+internal/billing/    UPI/Razorpay/Stripe/PayPal           internal/api/   control plane
 action/  GitHub Action    deploy/  admission gate    examples/  test companies    testdata/  edge cases + golden
 schemas/ contracts        tools/mirror-plane.sh      web/  dashboard (Next.js)
 ```
