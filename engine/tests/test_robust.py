@@ -4,7 +4,7 @@ from pathlib import Path
 from securenetes.loader import load_docs
 from securenetes.rules import scan
 
-TD = Path(__file__).resolve().parents[2] / "go" / "testdata"
+TD = Path(__file__).resolve().parents[2] / "testdata"
 
 
 def test_utf16_manifest_is_scanned_not_skipped():

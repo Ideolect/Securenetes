@@ -13,4 +13,4 @@ securenetes-report.html
 *.db-wal
 *.db-shm
 .env
-/go/securenetes
+/securenetes

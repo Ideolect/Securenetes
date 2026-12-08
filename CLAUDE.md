@@ -70,11 +70,11 @@ Do not ask him to repeat these points.
 
 ## Working rules
 
-- **Go replaces Python. One plugin = one Go binary** (`go/`, `ARCHITECTURE.md`). Inside it, every
-  domain is a pack (`go/internal/pack`): each pack says from the files whether it fits, and
+- **Go replaces Python. One plugin = one Go binary** (repo root: `cmd/`, `internal/`, `go.mod`;
+  `ARCHITECTURE.md`). Inside it, every domain is a pack (`internal/pack`): each pack says from the files whether it fits, and
   `securenetes on` switches on only the packs that fit, then scans, heals, tests in the mirror and locks.
   Python (`engine/`) is retired pack by pack: a pack moves to Go at byte-identical parity
-  (`go/parity.py`, CI job `go`), and that pack's Python code is deleted in the same PR. Until a pack is in
+  (`tools/parity.py`, CI job `go`), and that pack's Python code is deleted in the same PR. Until a pack is in
   Go, its Python version keeps working; never break a working feature on the way.
 
 - Product depth comes before the trademark.

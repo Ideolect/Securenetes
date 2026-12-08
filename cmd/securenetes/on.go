@@ -10,9 +10,9 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/mzpworkspace/securenetes/go/internal/license"
-	"github.com/mzpworkspace/securenetes/go/internal/pack"
-	"github.com/mzpworkspace/securenetes/go/internal/rules"
+	"github.com/mzpworkspace/securenetes/internal/license"
+	"github.com/mzpworkspace/securenetes/internal/pack"
+	"github.com/mzpworkspace/securenetes/internal/rules"
 )
 
 type stage struct {

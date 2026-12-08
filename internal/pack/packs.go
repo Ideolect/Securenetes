@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/mzpworkspace/securenetes/go/internal/k8s"
-	"github.com/mzpworkspace/securenetes/go/internal/rules"
+	"github.com/mzpworkspace/securenetes/internal/k8s"
+	"github.com/mzpworkspace/securenetes/internal/rules"
 )
 
 func readHead(path string, n int) string {

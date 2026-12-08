@@ -30,9 +30,8 @@ jobs:
           python-version: "3.12"
       - run: pip install ./engine jsonschema
       - name: vet, test, build
-        working-directory: go
         run: |
-          test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+          test -z "$(gofmt -l cmd internal)" || { gofmt -l cmd internal; exit 1; }
           go vet ./...
           go test ./...
           CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o "$RUNNER_TEMP/securenetes" ./cmd/securenetes
@@ -42,8 +41,8 @@ jobs:
           git clone -q --depth 1 https://github.com/kubernetes/examples.git "$RUNNER_TEMP/k8s-examples"
           git clone -q --depth 1 https://github.com/GoogleCloudPlatform/microservices-demo.git "$RUNNER_TEMP/msdemo"
           git clone -q --depth 1 https://github.com/argoproj/argo-cd.git "$RUNNER_TEMP/argo-cd"
-          python3 go/parity.py "$RUNNER_TEMP/securenetes" examples/vulnerable examples/hardened examples/v2 \
-            ../go/testdata "$RUNNER_TEMP/goat" "$RUNNER_TEMP/k8s-examples" "$RUNNER_TEMP/msdemo" "$RUNNER_TEMP/argo-cd"
+          python3 tools/parity.py "$RUNNER_TEMP/securenetes" examples/vulnerable examples/hardened examples/v2 \
+            ../testdata "$RUNNER_TEMP/goat" "$RUNNER_TEMP/k8s-examples" "$RUNNER_TEMP/msdemo" "$RUNNER_TEMP/argo-cd"
       - name: output matches the contract (schemas/scan-result.v1.json)
         run: |
           "$RUNNER_TEMP/securenetes" scan --json --fail-on critical "$RUNNER_TEMP/argo-cd" engine/examples > "$RUNNER_TEMP/out.json" || true
