@@ -728,7 +728,13 @@ func TestHTTPAPIEndToEnd(t *testing.T) {
 	if resp.StatusCode != 200 || !strings.Contains(resp.Header.Get("Content-Security-Policy"), "frame-ancestors 'none'") {
 		t.Fatal("pay page")
 	}
-	for _, p := range []string{"/pay", "/healthz", "/v1/plans"} { // uptime monitors send HEAD
+	home, _ := http.Get(srv.URL + "/")
+	hb, _ := io.ReadAll(home.Body)
+	if home.StatusCode != 200 || !strings.Contains(string(hb), `href="/pay"`) ||
+		!strings.Contains(home.Header.Get("Content-Security-Policy"), "frame-ancestors 'none'") {
+		t.Fatal("product page at / must lead to /pay under the same CSP")
+	}
+	for _, p := range []string{"/", "/pay", "/pay/font.woff2", "/healthz", "/v1/plans"} { // uptime monitors send HEAD
 		if h, err := http.Head(srv.URL + p); err != nil || h.StatusCode != 200 {
 			t.Fatal("HEAD "+p, h, err)
 		}

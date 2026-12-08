@@ -20,6 +20,11 @@ const MaxBody = 64 * 1024
 //go:embed pay.html
 var payPage []byte
 
+// homePage is the product page at "/": what Securenetes does, where each part stands today, and the way to /pay.
+//
+//go:embed home.html
+var homePage []byte
+
 // payFont is the pay page's typeface (Schibsted Grotesk, SIL OFL 1.1, assets/schibsted-grotesk-OFL.txt), served
 // from this binary so the page loads no third-party font.
 //
@@ -166,14 +171,18 @@ func route(svc *Service, admin string, w http.ResponseWriter, r *http.Request) (
 			}
 			l, err := svc.PendingUPI()
 			return map[string]any{"pending": l}, 200, err
-		case "/pay":
+		case "/pay", "/":
 			for k, v := range securityHeaders {
 				w.Header().Set(k, v)
 			}
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.Header().Set("Content-Security-Policy", payCSP)
 			w.WriteHeader(200)
-			_, _ = w.Write(payPage)
+			if path == "/" {
+				_, _ = w.Write(homePage)
+			} else {
+				_, _ = w.Write(payPage)
+			}
 			return nil, 200, nil
 		case "/pay/font.woff2":
 			w.Header().Set("X-Content-Type-Options", "nosniff")
