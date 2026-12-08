@@ -8,9 +8,26 @@ import (
 
 // Step is one change of the heal, in the order the script makes it.
 type Step struct {
-	Rule string // HOST00x it closes
-	Say  string // what it does, for people
-	Sh   string // shell that makes the change (idempotent)
+	Rule  string   // HOST00x it closes
+	Say   string   // what it does, for people
+	Sh    string   // shell that makes the change (idempotent)
+	Files []string // files whose content this step may change (checked by the mirror's integrity gate)
+	Modes []string // files whose mode this step may change
+}
+
+// Changes lists every file the heal may rewrite and every file whose mode it may change. The mirror fails
+// a heal that touches anything else (integrity).
+func Changes(steps []Step) (files, modes map[string]bool) {
+	files, modes = map[string]bool{}, map[string]bool{}
+	for _, st := range steps {
+		for _, f := range st.Files {
+			files[f] = true
+		}
+		for _, f := range st.Modes {
+			modes[f] = true
+		}
+	}
+	return files, modes
 }
 
 func q(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
@@ -36,25 +53,26 @@ func Steps(s *Snapshot) []Step {
 		if !RootPasswordAllowed(s.SSHDOptions) {
 			rule = EmptyPassword
 		}
-		st = append(st, Step{rule, "sshd: " + strings.Join(sshd, ", ") + " (first value wins, so it goes at the top)",
-			"heal_sshd " + q(strings.Join(sshd, "\n"))})
+		st = append(st, Step{Rule: rule, Say: "sshd: " + strings.Join(sshd, ", ") + " (first value wins, so it goes at the top)",
+			Sh: "heal_sshd " + q(strings.Join(sshd, "\n")), Files: []string{"/etc/ssh/sshd_config"}})
 	}
 	for _, u := range emptyUsers {
-		st = append(st, Step{EmptyPassword, "lock " + u + " (it has no password)", "run passwd -l " + q(u)})
+		st = append(st, Step{Rule: EmptyPassword, Say: "lock " + u + " (it has no password)", Sh: "run passwd -l " + q(u),
+			Files: []string{"/etc/shadow", "/etc/shadow-", "/etc/passwd-"}}) // passwd keeps "-" backups
 	}
 	for _, r := range NoPasswordSudo(s) {
-		st = append(st, Step{SudoNoPassword, "sudo asks for a password: " + r.File + ": " + strings.TrimSpace(r.Line),
-			"heal_sudo " + q(r.File) + " " + q(r.Line)})
+		st = append(st, Step{Rule: SudoNoPassword, Say: "sudo asks for a password: " + r.File + ": " + strings.TrimSpace(r.Line),
+			Sh: "heal_sudo " + q(r.File) + " " + q(r.Line), Files: []string{r.File}})
 	}
 	for _, p := range s.SUID {
 		if ShellBinary(p) != "" {
-			st = append(st, Step{ShellSUID, "remove setuid from " + p, "run chmod u-s " + q(p)})
+			st = append(st, Step{Rule: ShellSUID, Say: "remove setuid from " + p, Sh: "run chmod u-s " + q(p), Modes: []string{p}})
 		}
 	}
 	ww := append([]string(nil), s.WorldWritable...)
 	sort.Strings(ww)
 	for _, p := range ww {
-		st = append(st, Step{WritableSystem, "only root writes " + p, "run chmod o-w " + q(p)})
+		st = append(st, Step{Rule: WritableSystem, Say: "only root writes " + p, Sh: "run chmod o-w " + q(p), Modes: []string{p}})
 	}
 	return st
 }

@@ -47,6 +47,7 @@ flowchart LR
 | ATT&CK intel: 133 red-team tools + growing YAML catalog (IoT pack), heal plan per tool / many tools | `intel PATH`, `intel --tool A B C` |
 | Mirror: real API server judges heals and runtime defences; Docker attack → heal → re-attack | `verify`, `prove`, `mirror` |
 | Linux hosts: read-only snapshot (no hashes or keys), 5 rules (root SSH password, empty passwords, sudo NOPASSWD, GTFOBins setuid, world-writable system files); a same-OS mirror (Ubuntu, Debian, Amazon Linux, Rocky/RHEL, Alma, Fedora, Alpine) is attacked, healed by the real heal script, attacked again | `collect host`, `prove HOST.snhost.json`, `on` |
+| AI hunters: parallel LLM attackers (access, privilege, files, services) attack the mirror on their own with nmap, hydra, sqlmap, nikto, headless Chromium and more; Securenetes re-runs every claim and counts it only if the planted canary shows; confirmed attacks are healed, re-attacked, and replayed on every later run with no model | `hunt HOST.snhost.json`, `on` (with `ANTHROPIC_API_KEY`) |
 | Network between segments: addresses, listening sockets, live flows and host firewall in each snapshot; 3 rules (management and database ports across segments, no default deny); mirror with the same subnets and addresses, a router at the hosts' gateway and an attacker per segment; per-host firewall heal (nftables or iptables) keeps the flows the business uses | `collect host [--role foothold\|admin]`, `prove DIR`, `on` |
 | Fight back live: KubeArmor / Tetragon / NetworkPolicy quarantine / OWASP CRS WAF / respawn | `respond PATH [--compromised W]` |
 | Admission gate (ValidatingWebhook) | `gate --cert --key` |
@@ -82,6 +83,7 @@ Exit codes: `0` ok, `1` a heal or the mirror failed, `2` `--fail-on` hit, `3` a 
 | `SECURENETES_BILLING_URL`, `SECURENETES_API_KEY` | `license pull` | where to fetch this tenant's licence |
 | `SN_DOCKER` | `prove`, `on` | docker command, e.g. `sudo docker` |
 | `SN_MIRROR_BUILD_NETWORK`, `SN_MIRROR_CA` (+ standard `HTTPS_PROXY`) | host mirror builds | build network (e.g. `host` for a proxy on localhost) and a proxy CA certificate to trust |
+| `ANTHROPIC_API_KEY`, `SN_AGENT_MODEL` (default `claude-opus-5-5`), `ANTHROPIC_BASE_URL` | `hunt`, `on` | turns the AI hunters on; without a key they stay off and `on` says so |
 | `SN_SIGNING_KEY`, `SN_SIGNING_KID`, `SN_ADMIN_TOKEN`, `SN_DB` | `billing` | licence signing key (from `billing keygen`), admin token (32+), database |
 | `SN_PUBLIC_URL`, `SN_UPI_VPA`, `SN_UPI_NAME`, `SN_ENABLE_TEST_PLAN` | `billing` | return URL for Stripe/PayPal; direct UPI to your UPI ID; hidden ₹1/$1 test plan |
 | `RAZORPAY_*`, `STRIPE_SECRET_KEY` + `STRIPE_WEBHOOK_SECRET`, `PAYPAL_CLIENT_ID` + `PAYPAL_CLIENT_SECRET` + `PAYPAL_WEBHOOK_ID` (+ `PAYPAL_LIVE=1`) | `billing` | each payment provider is on only when its keys are set; see [deploy/billing](deploy/billing/README.md) |
@@ -122,6 +124,7 @@ internal/graph/      attack graph, choke points        internal/intel/ ATT&CK, t
 internal/heal/       heal a copy, switch, lock         internal/mirror/ API-server twin, canaries, CRDs
 internal/prove/      Docker attack/heal mirror (apps, databases, Linux hosts)   internal/respond/ runtime defences
 internal/host/       Linux host + network snapshot (read-only), rules, heal scripts
+internal/agent/      AI hunters: model client, bounded tool loop, parallel hunters, canary check
 internal/gate/       admission webhook                 internal/report/ PR Markdown
 internal/knowledge/  SQLite FTS5 index                 internal/visualize/ HTML attack graph
 internal/license/    Ed25519 licences, plans gating    internal/plans/  prices (paise)

@@ -45,6 +45,7 @@ usage: securenetes [--license TOKEN|FILE] [--lock FILE] COMMAND ...
   verify   PATH... [--twin-context C]   dual-gate check of the heal before it ships
   prove    PATH...                      attack, heal and re-attack real duplicates in Docker (apps, databases, hosts)
   collect  host [--out DIR] [--role R]  read this Linux host (and its network) into a snapshot, read-only
+  hunt     HOST.snhost.json...          parallel LLM hunters attack the mirror on their own (ANTHROPIC_API_KEY)
   respond  PATH... [--compromised W]    fight back live: runtime defences, quarantine, respawn
   certify  PATH...                      Mirror Proof Certificate: proven heals, signed by Securenetes, public link
   certificate verify FILE               check a certificate offline
@@ -154,6 +155,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		code, err = cmdProve(c, rest)
 	case "collect":
 		code, err = cmdCollect(c, rest)
+	case "hunt":
+		code, err = cmdHunt(c, rest)
 	case "respond":
 		code, err = cmdRespond(c, rest)
 	case "gate":

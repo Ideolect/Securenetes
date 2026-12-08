@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
@@ -9,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mzpworkspace/securenetes/internal/agent"
 	"github.com/mzpworkspace/securenetes/internal/heal"
 	"github.com/mzpworkspace/securenetes/internal/host"
 	"github.com/mzpworkspace/securenetes/internal/intel"
@@ -328,7 +330,7 @@ func cmdOn(c *ctx, args []string, lockGiven bool) (int, error) {
 			}
 		}
 		if heals["hosts"] != nil && len(heals["hosts"].Written) > 0 {
-			ok, d := proveHosts(roots, o.str("docker"))
+			ok, d := proveHosts(append([]string{out}, roots...), roots, o.str("docker"), filepath.Join(out, "hosts"))
 			detail = append(detail, d...)
 			if ok != nil {
 				results = append(results, *ok)
@@ -418,11 +420,16 @@ func cmdOn(c *ctx, args []string, lockGiven bool) (int, error) {
 	return finishOn(c, r, o), nil
 }
 
-// proveHosts rebuilds every snapshotted host in Docker and proves its heal script there. ok is nil when
-// there is no Docker to run the mirror on.
-func proveHosts(roots []string, docker string) (*bool, []string) {
+// proveHosts rebuilds every snapshotted host in Docker and proves its heal script there, replaying the
+// attacks the hunters learned before. With ANTHROPIC_API_KEY set, parallel LLM hunters then attack a fresh
+// copy on their own; nobody has to sit with them. ok is nil when there is no Docker to run the mirror on.
+func proveHosts(learnedRoots, roots []string, docker, outDir string) (*bool, []string) {
 	var detail []string
 	files := host.Find(roots)
+	learned, problems := prove.LoadLearned(learnedRoots)
+	for _, p := range problems {
+		detail = append(detail, "learned attacks skipped: "+p)
+	}
 	m, err := prove.New(docker)
 	if err != nil {
 		return nil, []string{"host mirror: docker not installed"}
@@ -430,12 +437,23 @@ func proveHosts(roots []string, docker string) (*bool, []string) {
 	if !m.Available() {
 		return nil, []string{"host mirror: docker daemon not reachable"}
 	}
+	model, hunters := agent.FromEnv()
+	if !hunters {
+		detail = append(detail, "AI hunters: off (set ANTHROPIC_API_KEY and they hunt the mirror on their own every run)")
+	}
 	if err := m.Open(); err != nil {
 		f := false
-		return &f, []string{"host mirror: " + err.Error()}
+		return &f, append(detail, "host mirror: "+err.Error())
 	}
 	defer m.Close()
 	all := true
+	line := func(p *prove.Proof) string {
+		word := "HOLD"
+		if p.Proven {
+			word = "PROVEN"
+		}
+		return fmt.Sprintf("%s %s %s: attack %s -> %s, health %s", word, p.Target, p.Hole, p.AttackBefore, p.AttackAfter, p.HealthAfter)
+	}
 	for _, f := range files {
 		s, err := host.Load(f)
 		if err != nil {
@@ -443,10 +461,10 @@ func proveHosts(roots []string, docker string) (*bool, []string) {
 			detail = append(detail, "host mirror: "+err.Error())
 			continue
 		}
-		if len(host.Scan(s, f)) == 0 {
+		if len(host.Scan(s, f)) == 0 && len(learned[s.Hostname]) == 0 && !hunters {
 			continue
 		}
-		proofs, h, err := prove.ProveHost(m, s, host.Script(s))
+		proofs, h, err := prove.ProveHostWith(m, s, host.Script(s), learned[s.Hostname])
 		m.CloseHost(h)
 		if err != nil {
 			all = false
@@ -455,17 +473,34 @@ func proveHosts(roots []string, docker string) (*bool, []string) {
 		}
 		for _, p := range proofs {
 			all = all && p.Proven
-			word := "HOLD"
-			if p.Proven {
-				word = "PROVEN"
-			}
-			detail = append(detail, fmt.Sprintf("%s %s %s: attack %s -> %s, health %s", word, p.Target, p.Hole,
-				p.AttackBefore, p.AttackAfter, p.HealthAfter))
+			detail = append(detail, line(p))
 		}
 		if h != nil {
 			for _, d := range h.Differences {
 				detail = append(detail, "host mirror "+s.Hostname+" differs: "+d)
 			}
+		}
+		if !hunters {
+			continue
+		}
+		rep, hh, err := prove.HuntHost(context.Background(), m, s, model, agent.DefaultBudget(), 4)
+		m.CloseHost(hh)
+		if err != nil {
+			all = false
+			detail = append(detail, "AI hunters "+s.Hostname+": "+err.Error())
+			continue
+		}
+		for _, l := range prove.Summary(rep) {
+			detail = append(detail, "AI hunters "+s.Hostname+": "+l)
+		}
+		for _, p := range rep.Proofs {
+			all = all && p.Proven
+			detail = append(detail, line(p))
+		}
+		if lf, err := prove.SaveLearned(outDir, s.Hostname, rep.Learned); err != nil {
+			detail = append(detail, "learned attacks not saved: "+err.Error())
+		} else if lf != "" {
+			detail = append(detail, "learned attacks saved (replayed every run, no model): "+lf)
 		}
 	}
 	np, nd, _, err := proveNetwork(m, files, "")

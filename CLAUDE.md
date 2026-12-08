@@ -5,10 +5,9 @@ Do not ask him to repeat these points.
 
 ## What Securenetes is
 
-- A cyber-security intelligence product for the **whole world's infrastructure**, not only Kubernetes:
-  startups up to large infra companies, Kubernetes, CI/CD, code and dependencies (JS, PHP, Python),
-  databases, containers, cloud, Windows / Active Directory, Linux and Windows hosts, email and people,
-  physical, IoT.
+- A cyber-security intelligence product for the **whole world's infrastructure**, not only Kubernetes: startups up
+  to large infra companies, Kubernetes, CI/CD, code and dependencies (JS, PHP, Python), databases, containers, cloud,
+  Windows / Active Directory, Linux and Windows hosts, email and people, physical, IoT.
 - Loop: **attack > defence > heal**. Find the hole, prove it, heal it with a tested fix, lock it so it
   never comes back. On every new code or config change it re-checks and fixes automatically.
 
@@ -51,22 +50,24 @@ Do not ask him to repeat these points.
 ## What really runs today (tested on real systems, in CI on every PR)
 
 - **`securenetes on <path>`: the core in one switch** (one Go binary, full loop incl. the real mirror): analyze ->
-  select packs -> scan -> heal (to a copy) -> defend -> mirror (API-server twin + Docker attack/heal) -> lock ->
-  apply (`--apply`, only after the mirror passed). Plan limits decide how far it goes (Free stops after scan).
-- `securenetes prove`: real containers duplicate the company's databases and web apps on an isolated
-  Docker network; attack -> heal -> re-attack -> health. A heal ships only when all three gates pass.
-- Linux hosts and the network between them: `securenetes collect host` reads a host without changing it (no
-  password hashes, no keys; also addresses, listening sockets, live flows, host firewall). `prove DIR` rebuilds each
-  host on the same OS release (accounts, SSH/sudo files, setuid bits, modes) and the network (same subnets and
-  addresses, a router at the hosts' gateway, an attacker per segment), attacks, runs the real heal scripts inside,
-  attacks again and checks health, incl. the flows the business uses (`internal/host`, `internal/prove/host.go`,
-  `network.go`). CI: Ubuntu 24.04, Debian 12, Amazon Linux 2023, Rocky 9, Alpine 3.20, a 3-segment network.
-  Scripts reach live hosts only with `--apply`. Not read: routers/network firewalls between segments (the mirror
-  says so). Not yet: Windows hosts, cloud, AD.
-- `securenetes verify --twin-context sn-mirror` and `respond --twin-context sn-mirror`: a real
-  Kubernetes API server (`tools/mirror-plane.sh`, etcd + kube-apiserver, Pod Security
-  "restricted", real Tetragon/KubeArmor CRDs) judges every fix and runtime policy before it ships.
-- `securenetes respond`: KubeArmor, Tetragon, NetworkPolicy quarantine/egress, OWASP CRS WAF, respawn plan (auto/audit/approval).
+  select packs -> scan -> heal (to a copy) -> defend -> mirror (API-server twin + Docker attack/heal) -> lock -> apply
+  (`--apply`, only after the mirror passed). Plan limits decide how far it goes (Free stops after scan).
+- `securenetes prove`: real containers duplicate the company's databases and web apps on an isolated Docker network;
+  attack -> heal -> re-attack -> health. A heal ships only when all three gates pass.
+- Linux hosts and the network between them: `securenetes collect host` reads a host without changing it (no password
+  hashes, no keys; also addresses, listening sockets, live flows, host firewall). `prove DIR` rebuilds each host on
+  the same OS release (accounts, SSH/sudo files, setuid bits, modes) and the network (same subnets and addresses, a
+  router at the hosts' gateway, an attacker per segment), attacks, runs the real heal scripts inside, attacks again
+  and checks health, incl. the flows the business uses (`internal/host`, `internal/prove/host.go`, `network.go`). CI:
+  Ubuntu 24.04, Debian 12, Amazon Linux 2023, Rocky 9, Alpine 3.20, a 3-segment network. Scripts reach live hosts only
+  with `--apply`. Not read: routers/network firewalls between segments (the mirror says so). Not yet: Windows hosts,
+  cloud, AD. A heal may change only the files it declares (integrity gate).
+- AI hunters (`hunt`; `on` with ANTHROPIC_API_KEY): parallel LLM attackers, alone, mirror only; a claim counts only if
+  re-run by Securenetes shows the canary; then heal, re-attack, replay every run without a model (`internal/agent`).
+  Tested on a real mirror with a scripted model; live-model run NOT RUN yet (needs a key).
+- `verify`/`respond --twin-context sn-mirror`: a real API server (`tools/mirror-plane.sh`, Pod Security "restricted",
+  Tetragon/KubeArmor CRDs) judges every fix and runtime policy. `respond`: KubeArmor, Tetragon, NetworkPolicy
+  quarantine, OWASP CRS WAF, respawn plan (auto/audit/approval).
 - Anything not yet tested on a real system must say so; never claim it works.
 
 ## Plans

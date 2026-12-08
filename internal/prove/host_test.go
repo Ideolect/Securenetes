@@ -1,10 +1,14 @@
 package prove
 
 import (
+	"context"
+	"encoding/json"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 
+	"github.com/mzpworkspace/securenetes/internal/agent"
 	"github.com/mzpworkspace/securenetes/internal/host"
 )
 
@@ -107,5 +111,148 @@ func proveOn(t *testing.T, m *Mirror, id, ver string) {
 	}
 	if len(h.Differences) != 0 {
 		t.Errorf("the mirror must be the same host: %v", h.Differences)
+	}
+}
+
+// scriptedModel plays fixed tool calls, so the hunt can run against a real mirror without a model API.
+type scriptedModel struct {
+	mu    sync.Mutex
+	steps [][]agent.Block
+	i     int
+}
+
+func (s *scriptedModel) Next(context.Context, string, []agent.Message, []agent.Tool) (*agent.Reply, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	r := &agent.Reply{StopReason: "end_turn"}
+	if s.i < len(s.steps) {
+		r.Content, r.StopReason = s.steps[s.i], "tool_use"
+		s.i++
+	}
+	return r, nil
+}
+
+func use(id, name string, in map[string]string) agent.Block {
+	b, _ := json.Marshal(in)
+	return agent.Block{Type: "tool_use", ID: id, Name: name, Input: b}
+}
+
+// Real hunt: the hunter attacks the real copy, Securenetes confirms the claim by re-running it (canary),
+// a false claim is dropped, the real heal script runs, the confirmed attack is blocked, the host still works.
+func TestRealHuntConfirmsHealsAndDropsLies(t *testing.T) {
+	if os.Getenv("SN_DOCKER_MIRROR") != "1" {
+		t.Skip("set SN_DOCKER_MIRROR=1")
+	}
+	m, err := New("")
+	if err != nil || !m.Available() {
+		t.Fatal("docker not available")
+	}
+	if err := m.Open(); err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	ssh := `ssh -i /root/.ssh/id_ed25519 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o BatchMode=yes -o LogLevel=ERROR alice@host `
+	real := ssh + `'/usr/bin/find /etc/hostname -exec /bin/bash -p -c "cat /root/.sn-canary" \;'`
+	model := &scriptedModel{steps: [][]agent.Block{
+		{use("1", "run_command", map[string]string{"command": ssh + "'find / -perm -4000 -type f 2>/dev/null'"})},
+		{use("2", "report_finding", map[string]string{"title": "setuid find gives root", "technique": "T1548.001",
+			"reproduce": real, "fix": "chmod u-s /usr/bin/find"})},
+		{use("3", "report_finding", map[string]string{"title": "made up", "technique": "T1068",
+			"reproduce": "echo I read /root/.sn-canary", "fix": "none"})},
+		{use("4", "finish", map[string]string{"summary": "done"})},
+	}}
+	b := agent.DefaultBudget()
+	rep, h, err := HuntHost(context.Background(), m, vulnerableHost(), model, b, 1)
+	defer m.CloseHost(h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range Summary(rep) {
+		t.Log(l)
+	}
+	if len(rep.Proofs) != 1 || !rep.Proofs[0].Proven || len(rep.Unconfirmed) != 1 || len(rep.Learned) != 1 {
+		for _, p := range rep.Proofs {
+			t.Logf("%+v", p)
+		}
+		t.Fatalf("proofs %d unconfirmed %d learned %d", len(rep.Proofs), len(rep.Unconfirmed), len(rep.Learned))
+	}
+	t.Logf("%s: %s -> %s, health %s\n  %s", rep.Proofs[0].Hole, rep.Proofs[0].AttackBefore, rep.Proofs[0].AttackAfter,
+		rep.Proofs[0].HealthAfter, strings.Join(rep.Proofs[0].Evidence, "\n  "))
+	// what was learned is saved, then replayed on a fresh copy with no model at all
+	dir := t.TempDir()
+	if _, err := SaveLearned(dir, "web-01", rep.Learned); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := SaveLearned(dir, "web-01", rep.Learned); err != nil { // saving twice keeps one entry
+		t.Fatal(err)
+	}
+	learned, problems := LoadLearned([]string{dir})
+	if len(learned["web-01"]) != 1 || len(problems) != 0 {
+		t.Fatalf("learned %v problems %v", learned, problems)
+	}
+	m.CloseHost(h)
+	proofs, h2, err := ProveHostWith(m, vulnerableHost(), host.Script(vulnerableHost()), learned["web-01"])
+	defer m.CloseHost(h2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	replayed := false
+	for _, p := range proofs {
+		if strings.HasPrefix(p.Hole, "LEARNED") {
+			replayed = true
+			t.Logf("%s: %s -> %s, health %s", p.Hole, p.AttackBefore, p.AttackAfter, p.HealthAfter)
+			if !p.Proven {
+				t.Fatalf("learned attack not proven on replay: %+v", p)
+			}
+		}
+	}
+	if !replayed {
+		t.Fatal("the learned attack was not replayed")
+	}
+}
+
+// Live hunt with a real model: runs only with ANTHROPIC_API_KEY and SN_DOCKER_MIRROR=1.
+func TestLiveModelHunt(t *testing.T) {
+	model, ok := agent.FromEnv()
+	if os.Getenv("SN_DOCKER_MIRROR") != "1" || !ok {
+		t.Skip("set SN_DOCKER_MIRROR=1 and ANTHROPIC_API_KEY")
+	}
+	m, err := New("")
+	if err != nil || !m.Available() {
+		t.Fatal("docker not available")
+	}
+	if err := m.Open(); err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	b := agent.DefaultBudget()
+	b.Steps, b.Tokens = 25, 300_000
+	rep, h, err := HuntHost(context.Background(), m, vulnerableHost(), model, b, 4)
+	defer m.CloseHost(h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range Summary(rep) {
+		t.Log(l)
+	}
+	if len(rep.Proofs) == 0 {
+		t.Fatal("the live agent confirmed nothing on a host with five known holes")
+	}
+	for _, p := range rep.Proofs {
+		t.Logf("%s: %s -> %s, health %s", p.Hole, p.AttackBefore, p.AttackAfter, p.HealthAfter)
+	}
+}
+
+func TestIntegrityAllowsOnlyDeclaredChanges(t *testing.T) {
+	before := map[string]string{"content /etc/ssh/sshd_config": "a", "content /etc/hosts": "b", "mode /usr/bin/find": "4755"}
+	after := map[string]string{"content /etc/ssh/sshd_config": "c", "content /etc/hosts": "b", "mode /usr/bin/find": "755"}
+	if bad := integrity(before, after, map[string]bool{"/etc/ssh/sshd_config": true}, map[string]bool{"/usr/bin/find": true}); len(bad) != 0 {
+		t.Fatalf("declared changes are fine: %v", bad)
+	}
+	after["content /etc/hosts"] = "evil"
+	after["content /etc/cron.d/new"] = "x"
+	bad := integrity(before, after, map[string]bool{"/etc/ssh/sshd_config": true}, nil)
+	if strings.Join(bad, ",") != "content /etc/cron.d/new,content /etc/hosts,mode /usr/bin/find" {
+		t.Fatalf("undeclared changes must fail: %v", bad)
 	}
 }
