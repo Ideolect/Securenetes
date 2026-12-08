@@ -84,6 +84,7 @@ Exit codes: `0` ok, `1` a heal or the mirror failed, `2` `--fail-on` hit, `3` a 
 | `SN_DOCKER` | `prove`, `on` | docker command, e.g. `sudo docker` |
 | `SN_MIRROR_BUILD_NETWORK`, `SN_MIRROR_CA` (+ standard `HTTPS_PROXY`) | host mirror builds | build network (e.g. `host` for a proxy on localhost) and a proxy CA certificate to trust |
 | `ANTHROPIC_API_KEY`, `SN_AGENT_MODEL` (default `claude-opus-5-5`), `ANTHROPIC_BASE_URL` | `hunt`, `on` | turns the AI hunters on; without a key they stay off and `on` says so |
+| `AWS_BEARER_TOKEN_BEDROCK` (Amazon Bedrock API key), `AWS_REGION` (default `ap-south-1`) | `hunt`, `on` | the same hunters through Amazon Bedrock (default `global.anthropic.claude-opus-5-5`); an Anthropic key wins if both are set |
 | `SN_SIGNING_KEY`, `SN_SIGNING_KID`, `SN_ADMIN_TOKEN`, `SN_DB` | `billing` | licence signing key (from `billing keygen`), admin token (32+), database |
 | `SN_PUBLIC_URL`, `SN_UPI_VPA`, `SN_UPI_NAME`, `SN_ENABLE_TEST_PLAN` | `billing` | return URL for Stripe/PayPal; direct UPI to your UPI ID; hidden ₹1/$1 test plan |
 | `RAZORPAY_*`, `STRIPE_SECRET_KEY` + `STRIPE_WEBHOOK_SECRET`, `PAYPAL_CLIENT_ID` + `PAYPAL_CLIENT_SECRET` + `PAYPAL_WEBHOOK_ID` (+ `PAYPAL_LIVE=1`) | `billing` | each payment provider is on only when its keys are set; see [deploy/billing](deploy/billing/README.md) |

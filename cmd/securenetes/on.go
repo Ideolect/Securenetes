@@ -421,7 +421,7 @@ func cmdOn(c *ctx, args []string, lockGiven bool) (int, error) {
 }
 
 // proveHosts rebuilds every snapshotted host in Docker and proves its heal script there, replaying the
-// attacks the hunters learned before. With ANTHROPIC_API_KEY set, parallel LLM hunters then attack a fresh
+// attacks the hunters learned before. With ANTHROPIC_API_KEY or AWS_BEARER_TOKEN_BEDROCK set, parallel LLM hunters then attack a fresh
 // copy on their own; nobody has to sit with them. ok is nil when there is no Docker to run the mirror on.
 func proveHosts(learnedRoots, roots []string, docker, outDir string) (*bool, []string) {
 	var detail []string
@@ -439,7 +439,7 @@ func proveHosts(learnedRoots, roots []string, docker, outDir string) (*bool, []s
 	}
 	model, hunters := agent.FromEnv()
 	if !hunters {
-		detail = append(detail, "AI hunters: off (set ANTHROPIC_API_KEY and they hunt the mirror on their own every run)")
+		detail = append(detail, "AI hunters: off (set ANTHROPIC_API_KEY or an Amazon Bedrock key in AWS_BEARER_TOKEN_BEDROCK and they hunt the mirror on their own every run)")
 	}
 	if err := m.Open(); err != nil {
 		f := false

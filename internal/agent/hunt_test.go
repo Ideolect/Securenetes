@@ -155,3 +155,40 @@ func TestAnthropicClientKeepsTheKeyOutOfErrors(t *testing.T) {
 		t.Fatal("no key: the agent does not run")
 	}
 }
+
+func TestBedrockUsesItsMessagesEndpointWithABearerKey(t *testing.T) {
+	var path, auth, xkey string
+	var body map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		path, auth, xkey = r.URL.Path, r.Header.Get("Authorization"), r.Header.Get("x-api-key")
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		_, _ = w.Write([]byte(`{"content":[{"type":"text","text":"ok"}],"stop_reason":"end_turn","usage":{"input_tokens":1,"output_tokens":1}}`))
+	}))
+	defer srv.Close()
+	t.Setenv("ANTHROPIC_API_KEY", "")
+	t.Setenv("AWS_BEARER_TOKEN_BEDROCK", "bedrock-key-123")
+	t.Setenv("SN_AGENT_MODEL", "")
+	t.Setenv("AWS_REGION", "")
+	t.Setenv("AWS_DEFAULT_REGION", "")
+	t.Setenv("ANTHROPIC_BASE_URL", "")
+	a, ok := FromEnv()
+	if !ok || !a.Bedrock || a.Model != DefaultBedrockModel ||
+		a.BaseURL != "https://bedrock-runtime.ap-south-1.amazonaws.com/anthropic" || strings.Contains(a.Name(), "bedrock-key") {
+		t.Fatalf("bedrock from env: %+v", a)
+	}
+	t.Setenv("AWS_REGION", "us-east-1")
+	if a, _ := FromEnv(); a.BaseURL != "https://bedrock-runtime.us-east-1.amazonaws.com/anthropic" {
+		t.Fatalf("region: %s", a.BaseURL)
+	}
+	a.BaseURL, a.HTTP = srv.URL+"/anthropic", srv.Client()
+	if _, err := a.Next(context.Background(), "s", []Message{{Role: "user", Content: []Block{{Type: "text", Text: "hi"}}}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if path != "/anthropic/v1/messages" || auth != "Bearer bedrock-key-123" || xkey != "" || body["model"] != DefaultBedrockModel {
+		t.Fatalf("path %q auth %q x-api-key %q model %v", path, auth, xkey, body["model"])
+	}
+	t.Setenv("ANTHROPIC_API_KEY", "sk-direct")
+	if a, _ := FromEnv(); a.Bedrock {
+		t.Fatal("an Anthropic key wins when both are set")
+	}
+}

@@ -62,7 +62,7 @@ Do not ask him to repeat these points.
   Ubuntu 24.04, Debian 12, Amazon Linux 2023, Rocky 9, Alpine 3.20, a 3-segment network. Scripts reach live hosts only
   with `--apply`. Not read: routers/network firewalls between segments (the mirror says so). Not yet: Windows hosts,
   cloud, AD. A heal may change only the files it declares (integrity gate).
-- AI hunters (`hunt`; `on` with ANTHROPIC_API_KEY): parallel LLM attackers, alone, mirror only; a claim counts only if
+- AI hunters (`hunt`; `on` with ANTHROPIC_API_KEY or a Bedrock key): parallel LLM attackers, alone, mirror only; a claim counts only if
   re-run by Securenetes shows the canary; then heal, re-attack, replay every run without a model (`internal/agent`).
   Tested on a real mirror with a scripted model; live-model run NOT RUN yet (needs a key).
 - `verify`/`respond --twin-context sn-mirror`: a real API server (`tools/mirror-plane.sh`, Pod Security "restricted",
