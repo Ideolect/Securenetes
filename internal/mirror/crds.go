@@ -27,6 +27,13 @@ func (t *KubectlTwin) InstallEmbeddedCRDs() (bool, string) {
 			parts = append(parts, string(b))
 		}
 	}
-	code, o, e := t.run([]string{"apply"}, []byte(strings.Join(parts, "\n---\n")))
-	return code == 0, tail(o+e, 2000)
+	body := []byte(strings.Join(parts, "\n---\n"))
+	code, o, e := t.run([]string{"apply"}, body)
+	if code != 0 {
+		return false, tail(o+e, 2000)
+	}
+	// a fresh API server serves a new CRD's kind only once it is Established; policies applied before that
+	// are refused with "no matches for kind"
+	code, o2, e2 := t.run([]string{"wait", "--for=condition=established", "--timeout=60s"}, body)
+	return code == 0, tail(o+e+o2+e2, 2000)
 }

@@ -19,9 +19,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"os"
 	"os/exec"
-	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -196,21 +194,6 @@ func (t *KubectlTwin) Prepare(docs []k8s.Doc, podSecurity string) (bool, string)
 	}
 	body, _ := k8s.Marshal(objs)
 	code, o, e := t.run([]string{"apply"}, body)
-	return code == 0, tail(o+e, 2000)
-}
-
-// InstallCRDs installs real CRDs (Tetragon, KubeArmor, ...) so their policies are schema-checked.
-func (t *KubectlTwin) InstallCRDs(dir string) (bool, string) {
-	files, _ := filepath.Glob(filepath.Join(dir, "*.yaml"))
-	sort.Strings(files)
-	var parts []string
-	for _, f := range files {
-		b, err := os.ReadFile(f)
-		if err == nil {
-			parts = append(parts, string(b))
-		}
-	}
-	code, o, e := t.run([]string{"apply"}, []byte(strings.Join(parts, "\n---\n")))
 	return code == 0, tail(o+e, 2000)
 }
 
