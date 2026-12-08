@@ -5,10 +5,9 @@ Do not ask him to repeat these points.
 
 ## What Securenetes is
 
-- A cyber-security intelligence product for the **whole world's infrastructure**, not only Kubernetes:
-  startups up to large infra companies, Kubernetes, CI/CD, code and dependencies (JS, PHP, Python),
-  databases, containers, cloud, Windows / Active Directory, Linux and Windows hosts, email and people,
-  physical, IoT.
+- A cyber-security intelligence product for the **whole world's infrastructure**, not only Kubernetes: startups up
+  to large infra companies, Kubernetes, CI/CD, code and dependencies (JS, PHP, Python), databases, containers, cloud,
+  Windows / Active Directory, Linux and Windows hosts, email and people, physical, IoT.
 - Loop: **attack > defence > heal**. Find the hole, prove it, heal it with a tested fix, lock it so it
   never comes back. On every new code or config change it re-checks and fixes automatically.
 
@@ -50,25 +49,25 @@ Do not ask him to repeat these points.
 
 ## What really runs today (tested on real systems, in CI on every PR)
 
-- **`securenetes on <path>`: the core in one switch** (one Go binary, full loop incl. the real mirror). analyze -> select the packs that fit -> scan ->
-  heal (to a copy) -> defend (runtime defences) -> mirror (real API-server twin + Docker attack/heal) ->
-  lock -> apply (`--apply`, only after the mirror passed). Plan limits decide how far it goes
-  (Free stops after scan with a heal preview). `cmd/securenetes/on.go`.
-
-- `securenetes prove`: real containers duplicate the company's databases and web apps on an isolated
-  Docker network; attack -> heal -> re-attack -> health. A heal ships only when all three gates pass.
-- Linux hosts: `securenetes collect host` reads a host without changing it (no password hashes, no keys);
-  `prove HOST.snhost.json` rebuilds the same OS release with the same accounts, SSH and sudo files,
-  setuid bits and file modes, attacks it from an attacker container on the internal network, runs the
-  real heal script inside it, attacks again and checks health (`internal/host`, `internal/prove/host.go`).
-  Tested in CI on Ubuntu 24.04, Debian 12, Amazon Linux 2023, Rocky 9 and Alpine 3.20. The heal script
-  reaches the live host only when a person runs it with `--apply`. Not yet: Windows hosts, cloud, AD,
-  network topology mirrors.
-- `securenetes verify --twin-context sn-mirror` and `respond --twin-context sn-mirror`: a real
-  Kubernetes API server (`tools/mirror-plane.sh`, etcd + kube-apiserver, Pod Security
-  "restricted", real Tetragon/KubeArmor CRDs) judges every fix and runtime policy before it ships.
-- `securenetes respond`: KubeArmor, Tetragon, NetworkPolicy quarantine/egress, OWASP CRS WAF and a
-  respawn plan, grouped by autonomy (auto / audit / approval).
+- **`securenetes on <path>`: the core in one switch** (one Go binary, full loop incl. the real mirror): analyze ->
+  select packs -> scan -> heal (to a copy) -> defend -> mirror (API-server twin + Docker attack/heal) -> lock -> apply
+  (`--apply`, only after the mirror passed). Plan limits decide how far it goes (Free stops after scan).
+- `securenetes prove`: real containers duplicate the company's databases and web apps on an isolated Docker network;
+  attack -> heal -> re-attack -> health. A heal ships only when all three gates pass.
+- Linux hosts and the network between them: `securenetes collect host` reads a host without changing it (no password
+  hashes, no keys; also addresses, listening sockets, live flows, host firewall). `prove DIR` rebuilds each host on
+  the same OS release (accounts, SSH/sudo files, setuid bits, modes) and the network (same subnets and addresses, a
+  router at the hosts' gateway, an attacker per segment), attacks, runs the real heal scripts inside, attacks again
+  and checks health, incl. the flows the business uses (`internal/host`, `internal/prove/host.go`, `network.go`). CI:
+  Ubuntu 24.04, Debian 12, Amazon Linux 2023, Rocky 9, Alpine 3.20, a 3-segment network. Scripts reach live hosts only
+  with `--apply`. Not read: routers/network firewalls between segments (the mirror says so). Not yet: Windows hosts,
+  cloud, AD. A heal may change only the files it declares (integrity gate).
+- AI hunters (`hunt`; `on` with ANTHROPIC_API_KEY): parallel LLM attackers, alone, mirror only; a claim counts only if
+  re-run by Securenetes shows the canary; then heal, re-attack, replay every run without a model (`internal/agent`).
+  Tested on a real mirror with a scripted model; live-model run NOT RUN yet (needs a key).
+- `verify`/`respond --twin-context sn-mirror`: a real API server (`tools/mirror-plane.sh`, Pod Security "restricted",
+  Tetragon/KubeArmor CRDs) judges every fix and runtime policy. `respond`: KubeArmor, Tetragon, NetworkPolicy
+  quarantine, OWASP CRS WAF, respawn plan (auto/audit/approval).
 - Anything not yet tested on a real system must say so; never claim it works.
 
 ## Plans
@@ -91,16 +90,11 @@ Do not ask him to repeat these points.
 
 ## Working rules
 
-- **Go only. One plugin = one Go binary** (repo root: `cmd/`, `internal/`, `go.mod`; `ARCHITECTURE.md`).
-  The Python engine is retired: every piece was ported at parity (3,719 real-world findings identical, golden
-  files, every billing/API test) and deleted. Do not add Python back. Inside the binary every domain is a pack
-  (`internal/pack`): each pack says from the files whether it fits, and `securenetes on` switches on only the
-  packs that fit, then scans, heals, tests in the mirror and locks. The gate, control-plane API
-  (`securenetes api serve`), billing (`securenetes billing`) and the Action's PR comment are the same binary.
-
-- Product depth comes before the trademark.
-- Auto-fix only when it is safe (e.g. dependency bumps stay within the same major version);
-  destructive actions need approval.
+- **Go only. One plugin = one Go binary** (`cmd/`, `internal/`, `go.mod`; `ARCHITECTURE.md`). The Python engine
+  was ported at parity (3,719 real-world findings identical, golden files) and deleted: do not add Python back.
+  Every domain is a pack (`internal/pack`) that says from the files whether it fits; `on` switches on only those.
+  Gate, control-plane API, billing and the Action's PR comment are the same binary.
+- Product depth comes before the trademark. Auto-fix only when safe (e.g. same-major dependency bumps); destructive actions need approval.
 - Run `gofmt -l cmd internal` (must be empty), `go vet ./...` and `go test ./...` before every push; CI must be
   green. Real mirror: `tools/mirror-plane.sh start` then `SN_MIRROR_CONTEXT=sn-mirror SN_DOCKER_MIRROR=1 go test ./...`.
 - Reply to the founder in Hinglish.

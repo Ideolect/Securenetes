@@ -264,6 +264,8 @@ func (linuxHosts) Scan(roots []string, _ Opts) ([]rules.Finding, error) {
 	for i, s := range snaps {
 		out = append(out, host.Scan(s, files[i])...)
 	}
+	// the snapshots together are the company network: holes between its segments
+	out = append(out, host.ScanNetwork(host.BuildNetwork(snaps, files))...)
 	return out, err
 }
 
@@ -279,11 +281,31 @@ func (linuxHosts) Heal(roots []string, out string, _ Opts) (*Heal, error) {
 		f := host.Scan(s, files[i])
 		h.Manual = append(h.Manual, f...)
 		h.After = append(h.After, f...)
+		if len(f) == 0 {
+			continue // nothing to heal on the host itself
+		}
 		dest := filepath.Join(out, "hosts", "heal-"+safeName(s.Hostname)+".sh")
 		if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
 			return h, err
 		}
 		if err := os.WriteFile(dest, []byte(host.Script(s)), 0o700); err != nil {
+			return h, err
+		}
+		h.Written = append(h.Written, dest)
+	}
+	n := host.BuildNetwork(snaps, files)
+	nf := host.ScanNetwork(n)
+	h.Manual = append(h.Manual, nf...)
+	h.After = append(h.After, nf...)
+	for _, s := range n.Hosts {
+		if len(n.FirewallPlan(s)) == 0 {
+			continue
+		}
+		dest := filepath.Join(out, "hosts", "heal-net-"+safeName(s.Hostname)+".sh")
+		if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+			return h, err
+		}
+		if err := os.WriteFile(dest, []byte(host.FirewallScript(n, s)), 0o700); err != nil {
 			return h, err
 		}
 		h.Written = append(h.Written, dest)

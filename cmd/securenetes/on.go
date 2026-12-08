@@ -441,6 +441,11 @@ func proveHosts(learnedRoots, roots []string, docker, outDir string) (*bool, []s
 	if !hunters {
 		detail = append(detail, "AI hunters: off (set ANTHROPIC_API_KEY and they hunt the mirror on their own every run)")
 	}
+	if err := m.Open(); err != nil {
+		f := false
+		return &f, append(detail, "host mirror: "+err.Error())
+	}
+	defer m.Close()
 	all := true
 	line := func(p *prove.Proof) string {
 		word := "HOLD"
@@ -456,13 +461,11 @@ func proveHosts(learnedRoots, roots []string, docker, outDir string) (*bool, []s
 			detail = append(detail, "host mirror: "+err.Error())
 			continue
 		}
-		if err := m.Open(); err != nil {
-			f := false
-			return &f, append(detail, "host mirror: "+err.Error())
+		if len(host.Scan(s, f)) == 0 && len(learned[s.Hostname]) == 0 && !hunters {
+			continue
 		}
 		proofs, h, err := prove.ProveHostWith(m, s, host.Script(s), learned[s.Hostname])
 		m.CloseHost(h)
-		m.Close()
 		if err != nil {
 			all = false
 			detail = append(detail, "host mirror "+s.Hostname+": "+err.Error())
@@ -480,13 +483,8 @@ func proveHosts(learnedRoots, roots []string, docker, outDir string) (*bool, []s
 		if !hunters {
 			continue
 		}
-		if err := m.Open(); err != nil {
-			f := false
-			return &f, append(detail, "hunt mirror: "+err.Error())
-		}
 		rep, hh, err := prove.HuntHost(context.Background(), m, s, model, agent.DefaultBudget(), 4)
 		m.CloseHost(hh)
-		m.Close()
 		if err != nil {
 			all = false
 			detail = append(detail, "AI hunters "+s.Hostname+": "+err.Error())
@@ -504,6 +502,23 @@ func proveHosts(learnedRoots, roots []string, docker, outDir string) (*bool, []s
 		} else if lf != "" {
 			detail = append(detail, "learned attacks saved (replayed every run, no model): "+lf)
 		}
+	}
+	np, nd, _, err := proveNetwork(m, files, "")
+	if err != nil {
+		all = false
+		detail = append(detail, "network mirror: "+err.Error())
+	}
+	for _, p := range np {
+		all = all && p.Proven
+		word := "HOLD"
+		if p.Proven {
+			word = "PROVEN"
+		}
+		detail = append(detail, fmt.Sprintf("%s %s %s: attack %s -> %s, health %s", word, p.Target, p.Hole,
+			p.AttackBefore, p.AttackAfter, p.HealthAfter))
+	}
+	for _, d := range nd {
+		detail = append(detail, "network mirror differs: "+d)
 	}
 	return &all, detail
 }
@@ -759,6 +774,9 @@ func cmdProve(c *ctx, args []string) (int, error) {
 			m.Close()
 			return 0, err
 		}
+		if len(host.Scan(s, f)) == 0 {
+			continue // nothing to prove on this host itself; it may still take part in the network mirror
+		}
 		script := host.Script(s)
 		ps, h, err := prove.ProveHost(m, s, script)
 		m.CloseHost(h)
@@ -781,6 +799,12 @@ func cmdProve(c *ctx, args []string) (int, error) {
 		}
 		scripts = append(scripts, dest)
 	}
+	np, nd, ns, err := proveNetwork(m, snapFiles, o.str("out"))
+	if err != nil {
+		m.Close()
+		return 0, err
+	}
+	proofs, diffs, scripts = append(proofs, np...), append(diffs, nd...), append(scripts, ns...)
 	m.Close()
 	good := 0
 	for _, p := range proofs {

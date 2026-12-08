@@ -2,6 +2,7 @@ package prove
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -13,10 +14,10 @@ import (
 	"github.com/mzpworkspace/securenetes/internal/host"
 )
 
-// AttackerImage is the attacker's machine in a host mirror: an SSH client and sshpass, nothing else.
+// AttackerImage is the attacker's machine in a mirror: SSH client, sshpass, netcat and nmap.
 const (
 	attackerBase  = "alpine:3.20"
-	AttackerImage = "securenetes/mirror-attacker:1"
+	AttackerImage = "securenetes/mirror-attacker:2"
 	buildTimeout  = 15 * time.Minute
 )
 
@@ -112,6 +113,25 @@ func contextCA(dir, family string) (string, error) {
 		return "", err
 	}
 	return "COPY ca.crt /sn/ca.crt\nRUN " + trustLine(family) + "\n", nil
+}
+
+// netPackage names a network tool's package in each distribution family.
+func netPackage(family, tool string) string {
+	switch tool {
+	case "socat", "nftables":
+		return tool
+	case "iproute":
+		if family == "dnf" || family == "yum" {
+			return "iproute"
+		}
+		return "iproute2"
+	case "iptables":
+		if family == "dnf" {
+			return "iptables-nft"
+		}
+		return "iptables"
+	}
+	return ""
 }
 
 func contains(l []string, s string) bool {
@@ -266,16 +286,27 @@ func footholds(s *host.Snapshot) (low string, sudoers []string, created bool) {
 	return "snprobe", sudoers, true
 }
 
-// StartHost builds the copy of the host and the attacker, both on the mirror's private network.
-func (m *Mirror) StartHost(s *host.Snapshot) (*HostMirror, error) {
+// buildExtra adds what a network mirror needs to a host image: packages, files in /sn and a start command.
+type buildExtra struct {
+	pkgs  []string
+	files map[string]string
+	start string // shell run at container start, before sshd
+}
+
+// buildHost builds the image of one host from its snapshot. pw holds canary passwords to reuse (an account
+// with the same name gets the same canary on every host of a network: password reuse); nil makes fresh ones.
+func (m *Mirror) buildHost(s *host.Snapshot, tag string, pw map[string]string, x buildExtra) (*HostMirror, string, error) {
 	if err := host.Validate(s); err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	image, family, note, err := osImage(s.OS)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	h := &HostMirror{Image: image, pw: map[string]string{}}
+	if pw == nil {
+		pw = map[string]string{}
+	}
+	h := &HostMirror{Image: image, pw: pw}
 	if note != "" {
 		h.Differences = append(h.Differences, note)
 	}
@@ -288,37 +319,68 @@ func (m *Mirror) StartHost(s *host.Snapshot) (*HostMirror, error) {
 			" as the attacker's foothold")
 	}
 	for _, u := range snap.Users {
-		h.pw[u.Name] = "canary-" + randHex(8)
+		if h.pw[u.Name] == "" {
+			h.pw[u.Name] = "canary-" + randHex(8)
+		}
 	}
 	dir, err := os.MkdirTemp("", "sn-host-mirror-")
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	defer os.RemoveAll(dir)
+	for name, body := range x.files {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
+			return nil, "", err
+		}
+	}
 	for _, f := range append(append([]host.File(nil), snap.SSHD...), snap.Sudoers...) {
 		p := filepath.Join(dir, "files", filepath.FromSlash(f.Path))
 		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
-			return nil, err
+			return nil, "", err
 		}
 		if err := os.WriteFile(p, []byte(f.Content), 0o600); err != nil {
-			return nil, err
+			return nil, "", err
 		}
 	}
 	if err := os.WriteFile(filepath.Join(dir, "setup.sh"), []byte(setupScript(&snap, h.pw)), 0o600); err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	trust, err := contextCA(dir, family)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	docker := fmt.Sprintf("FROM %s\nLABEL %s\n%sRUN %s\nCOPY files /sn/files\nCOPY setup.sh /sn/setup.sh\nRUN sh /sn/setup.sh\n"+
-		"CMD [\"/usr/sbin/sshd\", \"-D\", \"-e\"]\n", image, label, trust, installLine(family, packages(family, &snap)))
+	pkgs := packages(family, &snap)
+	for _, p := range x.pkgs {
+		if pk := netPackage(family, p); pk != "" && !contains(pkgs, pk) {
+			pkgs = append(pkgs, pk)
+		}
+	}
+	cmd := `["/usr/sbin/sshd", "-D", "-e"]`
+	if x.start != "" {
+		j, _ := json.Marshal([]string{"/bin/sh", "-c", x.start + "; exec /usr/sbin/sshd -D -e"})
+		cmd = string(j)
+	}
+	extraCopy := ""
+	for name := range x.files {
+		extraCopy += "COPY " + name + " /sn/" + name + "\n"
+	}
+	docker := fmt.Sprintf("FROM %s\nLABEL %s\n%sRUN %s\nCOPY files /sn/files\nCOPY setup.sh /sn/setup.sh\n%sRUN sh /sn/setup.sh\n"+
+		"CMD %s\n", image, label, trust, installLine(family, pkgs), extraCopy, cmd)
 	if err := os.WriteFile(filepath.Join(dir, "Dockerfile"), []byte(docker), 0o600); err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	h.built = "securenetes/mirror-host:" + m.Net
+	h.built = tag
 	if c, out := m.run(buildTimeout, append(append([]string{"build", "-q"}, buildArgs()...), "-t", h.built, dir)...); c != 0 {
-		return nil, fmt.Errorf("could not build the mirror of %s on %s: %s", s.Hostname, image, tailOf(out, 600))
+		return nil, "", fmt.Errorf("could not build the mirror of %s on %s: %s", s.Hostname, image, tailOf(out, 600))
+	}
+	return h, low, nil
+}
+
+// StartHost builds the copy of the host and the attacker, both on the mirror's private network.
+func (m *Mirror) StartHost(s *host.Snapshot) (*HostMirror, error) {
+	h, low, err := m.buildHost(s, "securenetes/mirror-host:"+m.Net, nil, buildExtra{})
+	if err != nil {
+		return nil, err
 	}
 	if err := m.ensureAttackerImage(); err != nil {
 		m.run(0, "rmi", "-f", h.built)
@@ -486,7 +548,7 @@ func (m *Mirror) ensureAttacker() error {
 	if err != nil {
 		return err
 	}
-	df := "FROM " + attackerBase + "\nLABEL " + label + "\n" + trust + "RUN apk add --no-cache -q openssh-client sshpass\n"
+	df := "FROM " + attackerBase + "\nLABEL " + label + "\n" + trust + "RUN apk add --no-cache -q openssh-client sshpass netcat-openbsd nmap iproute2\n"
 	if err := os.WriteFile(filepath.Join(dir, "Dockerfile"), []byte(df), 0o600); err != nil {
 		return err
 	}

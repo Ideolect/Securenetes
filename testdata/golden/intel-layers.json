@@ -2128,5 +2128,54 @@
    "how": "log every command run through sudo",
    "url": "https://github.com/linux-audit/audit-userspace"
   }
+ ],
+ "T1021": [
+  {
+   "stage": "contain",
+   "tool": "Network segmentation (VLAN)",
+   "layer": "network",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "a router or firewall between segments that drops what the business does not use",
+   "url": ""
+  },
+  {
+   "stage": "shield",
+   "tool": "Securenetes network heal",
+   "layer": "network",
+   "mode": "prevent",
+   "autonomy": "approval",
+   "how": "allow management and database ports only from their own segment, the hosts that use them and the admin hosts",
+   "url": "https://github.com/mzpworkspace/securenetes"
+  },
+  {
+   "stage": "detect",
+   "tool": "Wazuh",
+   "layer": "host",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "alert on logins from segments that never log in",
+   "url": "https://wazuh.com"
+  }
+ ],
+ "T1599": [
+  {
+   "stage": "contain",
+   "tool": "Host firewall",
+   "layer": "network",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "a default-deny inbound policy that lists the services meant to be public",
+   "url": ""
+  },
+  {
+   "stage": "shield",
+   "tool": "Securenetes network heal",
+   "layer": "network",
+   "mode": "prevent",
+   "autonomy": "approval",
+   "how": "per-port allow-lists on every host that answers other segments",
+   "url": "https://github.com/mzpworkspace/securenetes"
+  }
  ]
 }
