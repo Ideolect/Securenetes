@@ -2,74 +2,73 @@
 
 **One plugin, many packs.** The plugin is one static Go binary. Inside it every domain is a pack.
 Switched on, it analyzes the folder or system, each pack says whether it fits, and only the packs that
-fit run: scan -> heal (a copy) -> mirror (test attack and heal on a duplicate) -> lock -> apply.
+fit run: scan -> heal (a copy) -> defend -> mirror (test attack and heal on a duplicate) -> lock -> apply.
 
 ```
  securenetes on <path>                         (one Go binary = the plugin)
  ┌──────────────────────────────────────────────────────────────────────────┐
  │ analyze ─▶ every pack: "do I fit?"  (internal/pack: Match)               │
  │ select  ─▶ packs that fit switch on                                      │
- │   kubernetes  cicd  deps  containers  databases | cloud  hosts  AD  iot   │
- │   (ready)     (porting ...........................)  (collector needed)  │
+ │   kubernetes  databases  cicd  deps | containers  cloud  hosts  AD  iot   │
+ │   (ready ..........................)  (collector needed, heal plan ready) │
  │ scan    ─▶ each pack's rules           heal ─▶ healed copy, re-scanned   │
+ │ defend  ─▶ KubeArmor / Tetragon / NetworkPolicy / WAF, by autonomy       │
  │ mirror  ─▶ API-server twin + Docker attack/heal    lock ─▶ never again   │
  │ apply   ─▶ real files only after the mirror passed                       │
  └──────────────────────────────────────────────────────────────────────────┘
-   control plane (licences, billing, GitHub app)   frontend: Next.js (web/)
+   same binary: gate (admission) · api (GitHub App) · billing (licences) · comment (Action)
+   frontend: Next.js (web/)
 ```
 
 ## Rules of the house
 
-1. **Go replaces Python.** New work is written in Go. Each Python piece (`engine/`) moves into a Go pack at
-   byte-identical parity (`tools/parity.py`, CI job `go`), and that piece's Python code is deleted in the same
-   PR. Until then the Python version keeps working.
-2. **A pack is a plug**: `Match` (does it fit, from the files), `Scan`, `Heal`. Adding a domain = adding a
-   pack; the plugin picks it up with no other change.
-3. **Contracts**: `schemas/` holds the shapes every part reads and writes (ScanResult v1 today).
-4. **Licences** are verified offline in the binary (Ed25519, same tokens as the billing server issues).
-5. **Honesty**: a pack that is detected but not yet in the binary says `porting`; a domain that needs a
-   collector says which one. Never shown as covered.
+1. **Go only.** The whole product is one Go module at the repo root. The Python engine was retired after
+   every piece matched it (see "Port record" below).
+2. **A pack is a plug**: `Match` (does it fit, from the files), `Scan`, `Heal` (copy + re-scan + `Apply`).
+   Adding a domain = adding a pack; the plugin picks it up with no other change.
+3. **Contracts**: `schemas/` holds the shapes every part reads and writes (ScanResult v1; a Go test checks it).
+4. **Licences** are verified offline (Ed25519). The billing server signs them; `PublicKeys` in
+   `internal/license` lists the keys a build trusts (never read from the environment).
+5. **Honesty**: a domain that needs a collector says which one and shows its heal plan. Never shown as covered.
+6. **Mirror first**: nothing touches real files until the heal passed the mirror; the mirror refuses any
+   context with "prod".
 
 ## Where things are
 
-| Part | Folder | Status |
-|---|---|---|
-| Plugin (Go binary), packs, rules, licence | `cmd/`, `internal/` (repo root) | kubernetes pack ready; others porting |
-| Python CLI (being retired pack by pack) | `engine/` | full features today, incl. mirror/prove/respond |
-| Control plane API | `api/` | Python today, moves to Go |
-| CI integration | `action/` | moves to the Go binary |
-| Frontend | `web/` | Next.js |
-| Contracts | `schemas/` | JSON Schema |
+| Part | Folder |
+|---|---|
+| Plugin (Go binary), every command | `cmd/securenetes/` |
+| Packs, rules, graph, intel, heal, mirror, prove, respond, gate, report, knowledge, visualize | `internal/` |
+| Licences, plans, billing server, control plane API | `internal/license`, `internal/plans`, `internal/billing`, `internal/api` |
+| CI integration | `action/` (builds the binary, `securenetes report` + `securenetes comment`) |
+| Real mirror control plane | `tools/mirror-plane.sh` (etcd + kube-apiserver); CRDs embedded in the binary |
+| Frontend | `web/` (Next.js) |
+| Contracts | `schemas/` |
 
-## Port status (Python -> Go)
+## Port record (Python -> Go, finished)
 
-| piece | Go | parity |
-|---|---|---|
-| plugin core: packs, analyze/select, `securenetes on` (scan, heal copy, lock) | done | heal closes the same 52 holes as Python |
-| licence (Ed25519 offline, Free fallback, plan gating) | done | Python-issued licences verify in Go; forged/expired refused |
-| YAML loader (List kinds, repeated keys, `<<` merges, YAML 1.1 `yes/on`, UTF-16, Helm charts) | done | yes |
-| kubernetes pack: rules SN001–SN042 + fixes | done | yes: 3,919 real-world findings identical |
-| SN019 / SN037 image scanning (Trivy) | reports nothing until Trivy is wired, same as Python without `--cve` | – |
-| cicd, deps, containers packs | porting | – |
-| mirror (API-server twin, Docker attack/heal), respond, apply | porting | – |
-| graph, choke points, intel/heal/catalog, knowledge, reports | porting | – |
-| control plane API, billing, Action | porting | – |
+Every piece was ported at parity against the Python engine before the Python code was deleted:
 
-Parity corpus (CI job `go`): our examples, `testdata/` edge cases, Kubernetes Goat, kubernetes/examples,
-GoogleCloudPlatform/microservices-demo, Argo CD.
+| piece | proof |
+|---|---|
+| 42 Kubernetes rules + fixes, YAML loader (PyYAML-identical) | 3,719 real-world findings identical (Kubernetes Goat 240, kubernetes/examples 1,009, microservices-demo 183, Argo CD 1,965), plus `testdata/` edge cases |
+| graph, choke points, intel (133 tools, catalog), coverage, cicd, deps, report, respond | golden files in `testdata/golden/` generated by the Python engine |
+| knowledge index answers, HTML page | same fixes / byte-identical page |
+| CLI | 23 commands: same text output, same JSON data, same exit codes |
+| billing, control plane API | every Python test ported (forged signatures, underpay, replay, cross-tenant, refunds, install hijack, state expiry) |
+| mirror, prove, respond, `on --apply` | pass against a real kube-apiserver and real Docker (CI job `mirror`) |
+| Kubernetes Goat benchmark | 7/13 caught fully, 3 partly (same as Python; may only go up) |
 
-Bugs the parity work found and fixed in **both** engines: a templated (non-mapping) container entry crashed
-the Python scan; a `roleRef` with a null name crashed SN021; UTF-16 manifests were silently skipped by Python
-(an attacker could hide a manifest by re-encoding it). The Python scan now also skips one malformed object
-with a warning instead of stopping.
+Bugs the parity work found and fixed: a templated (non-mapping) container entry crashed the Python scan; a
+`roleRef` with a null name crashed SN021; UTF-16 manifests were silently skipped by Python (an attacker could
+hide a manifest by re-encoding it).
 
 ## Build and run
 
 ```sh
 go test ./...
 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o securenetes ./cmd/securenetes
-./securenetes scan engine/examples/vulnerable
-python3 tools/parity.py ./securenetes ../testdata
+./securenetes on examples/vulnerable
 ```
 
 Measured on 8,370 real manifest files, all 42 rules, same 37,470 findings:

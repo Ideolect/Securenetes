@@ -1,0 +1,1239 @@
+{
+ "Mimikatz": {
+  "tool": "Mimikatz",
+  "tactic": "Credential Access",
+  "scope": "windows-ad",
+  "techniques": [
+   {
+    "id": "T1003.001",
+    "name": "OS Credential Dumping: LSASS Memory",
+    "tactic": "Credential Access",
+    "status": "gap",
+    "approach": "Reads password hashes and tickets from LSASS memory on a Windows host.",
+    "enabled_by": [],
+    "heal_auto": [],
+    "heal_manual": [],
+    "detect": "Sysmon / EDR",
+    "gap": "needs the Windows/AD collector (PingCastle / ADRecon / BloodHound export import)",
+    "max_severity": "",
+    "tools": [
+     "Conti Pentester Guide Leak",
+     "Mimikatz",
+     "nanodump",
+     "secretsdump"
+    ],
+    "heal_layers": [
+     {
+      "stage": "shield",
+      "tool": "Credential Guard / LSA protection",
+      "layer": "host",
+      "mode": "prevent",
+      "autonomy": "audit",
+      "how": "turn on RunAsPPL and Credential Guard",
+      "url": "https://learn.microsoft.com/windows/security/identity-protection/credential-guard/"
+     },
+     {
+      "stage": "shield",
+      "tool": "ASR rules",
+      "layer": "host",
+      "mode": "prevent",
+      "autonomy": "audit",
+      "how": "block credential stealing from LSASS",
+      "url": "https://learn.microsoft.com/defender-endpoint/attack-surface-reduction"
+     },
+     {
+      "stage": "detect",
+      "tool": "Sysmon",
+      "layer": "host",
+      "mode": "detect",
+      "autonomy": "auto",
+      "how": "alert on handles to lsass.exe",
+      "url": "https://learn.microsoft.com/sysinternals/downloads/sysmon"
+     },
+     {
+      "stage": "respond",
+      "tool": "Velociraptor",
+      "layer": "host",
+      "mode": "respond",
+      "autonomy": "approval",
+      "how": "collect evidence and isolate the host",
+      "url": "https://docs.velociraptor.app"
+     }
+    ]
+   },
+   {
+    "id": "T1003.006",
+    "name": "OS Credential Dumping: DCSync",
+    "tactic": "Credential Access",
+    "status": "gap",
+    "approach": "Asks a domain controller to replicate every password hash, posing as another DC.",
+    "enabled_by": [],
+    "heal_auto": [],
+    "heal_manual": [],
+    "detect": "DC event 4662 / Wazuh",
+    "gap": "needs the Windows/AD collector (PingCastle / ADRecon / BloodHound export import)",
+    "max_severity": "",
+    "tools": [
+     "Impacket",
+     "Mimikatz",
+     "secretsdump"
+    ],
+    "heal_layers": [
+     {
+      "stage": "shield",
+      "tool": "DCSync rights review",
+      "layer": "identity",
+      "mode": "prevent",
+      "autonomy": "approval",
+      "how": "remove replication rights from non-DC accounts",
+      "url": ""
+     },
+     {
+      "stage": "detect",
+      "tool": "Wazuh",
+      "layer": "host",
+      "mode": "detect",
+      "autonomy": "auto",
+      "how": "alert on directory replication from non-DC addresses",
+      "url": "https://wazuh.com"
+     }
+    ]
+   },
+   {
+    "id": "T1550.002",
+    "name": "Use Alternate Authentication Material: Pass the Hash",
+    "tactic": "Lateral Movement",
+    "status": "gap",
+    "approach": "Logs in with a stolen NTLM hash instead of the password.",
+    "enabled_by": [],
+    "heal_auto": [],
+    "heal_manual": [],
+    "detect": "event 4624 logon type 9/3",
+    "gap": "needs the Windows/AD collector (PingCastle / ADRecon / BloodHound export import)",
+    "max_severity": "",
+    "tools": [
+     "crackmapexec",
+     "evil-winrm",
+     "Impacket",
+     "Mimikatz",
+     "Rubeus"
+    ],
+    "heal_layers": [
+     {
+      "stage": "shield",
+      "tool": "LAPS",
+      "layer": "host",
+      "mode": "prevent",
+      "autonomy": "auto",
+      "how": "no shared local admin password to reuse",
+      "url": "https://learn.microsoft.com/windows-server/identity/laps/laps-overview"
+     },
+     {
+      "stage": "shield",
+      "tool": "Tiered admin + Protected Users",
+      "layer": "identity",
+      "mode": "prevent",
+      "autonomy": "approval",
+      "how": "admin hashes never land on workstations",
+      "url": ""
+     },
+     {
+      "stage": "detect",
+      "tool": "Wazuh",
+      "layer": "host",
+      "mode": "detect",
+      "autonomy": "auto",
+      "how": "alert on NTLM network logons by admins",
+      "url": "https://wazuh.com"
+     }
+    ]
+   }
+  ]
+ },
+ "Responder": {
+  "tool": "Responder",
+  "tactic": "Execution",
+  "scope": "windows-ad",
+  "techniques": [
+   {
+    "id": "T1557.001",
+    "name": "LLMNR/NBT-NS Poisoning and SMB Relay",
+    "tactic": "Credential Access",
+    "status": "gap",
+    "approach": "Answers broadcast name lookups to capture or relay Windows logins.",
+    "enabled_by": [],
+    "heal_auto": [],
+    "heal_manual": [],
+    "detect": "network IDS",
+    "gap": "needs the Windows/AD collector (PingCastle / ADRecon / BloodHound export import)",
+    "max_severity": "",
+    "tools": [
+     "Responder"
+    ],
+    "heal_layers": [
+     {
+      "stage": "shield",
+      "tool": "Disable LLMNR/NBT-NS",
+      "layer": "network",
+      "mode": "prevent",
+      "autonomy": "audit",
+      "how": "GPO to turn off LLMNR and NetBIOS name service",
+      "url": ""
+     },
+     {
+      "stage": "shield",
+      "tool": "SMB signing",
+      "layer": "network",
+      "mode": "prevent",
+      "autonomy": "audit",
+      "how": "require SMB signing everywhere",
+      "url": ""
+     },
+     {
+      "stage": "shield",
+      "tool": "LDAP signing + channel binding",
+      "layer": "network",
+      "mode": "prevent",
+      "autonomy": "audit",
+      "how": "require on domain controllers",
+      "url": ""
+     }
+    ]
+   }
+  ]
+ },
+ "mqtt-pwn": {
+  "tool": "mqtt-pwn",
+  "tactic": "Execution",
+  "scope": "iot",
+  "techniques": [
+   {
+    "id": "T0855",
+    "name": "Unauthorized Command Message (MQTT/CoAP/Modbus)",
+    "tactic": "Impair Process Control",
+    "status": "gap",
+    "approach": "Publishes or writes commands on open MQTT brokers, CoAP endpoints or Modbus/ICS ports.",
+    "enabled_by": [],
+    "heal_auto": [],
+    "heal_manual": [],
+    "detect": "broker/ICS protocol monitoring (Zeek)",
+    "gap": "needs the network/IoT collector (asset inventory, firmware upload, default-credential checks)",
+    "max_severity": "",
+    "tools": [
+     "EXPLIoT",
+     "Industrial Exploitation Framework",
+     "mqtt-pwn",
+     "smod"
+    ],
+    "heal_layers": [
+     {
+      "stage": "shield",
+      "tool": "MQTT auth + TLS + ACL",
+      "layer": "app",
+      "mode": "prevent",
+      "autonomy": "audit",
+      "how": "no anonymous publish; per-topic ACLs",
+      "url": "https://mosquitto.org/documentation/authentication-methods/"
+     },
+     {
+      "stage": "shield",
+      "tool": "ICS protocol firewall",
+      "layer": "network",
+      "mode": "prevent",
+      "autonomy": "audit",
+      "how": "only known peers may send Modbus/BACnet writes",
+      "url": ""
+     },
+     {
+      "stage": "detect",
+      "tool": "Zeek",
+      "layer": "network",
+      "mode": "detect",
+      "autonomy": "auto",
+      "how": "log and alert on unexpected write/publish commands",
+      "url": "https://zeek.org"
+     }
+    ]
+   },
+   {
+    "id": "T0812",
+    "name": "Default Credentials (devices)",
+    "tactic": "Lateral Movement",
+    "status": "gap",
+    "approach": "Uses factory usernames and passwords on devices, web panels, Telnet and SSH.",
+    "enabled_by": [],
+    "heal_auto": [],
+    "heal_manual": [],
+    "detect": "device auth logs",
+    "gap": "needs the network/IoT collector (asset inventory, firmware upload, default-credential checks)",
+    "max_severity": "",
+    "tools": [
+     "Medusa",
+     "mqtt-pwn",
+     "RouterSploit"
+    ],
+    "heal_layers": [
+     {
+      "stage": "shield",
+      "tool": "Change default passwords",
+      "layer": "iot",
+      "mode": "prevent",
+      "autonomy": "approval",
+      "how": "unique credentials per device at provisioning",
+      "url": ""
+     },
+     {
+      "stage": "shield",
+      "tool": "Disable Telnet/UPnP/WPS",
+      "layer": "host",
+      "mode": "prevent",
+      "autonomy": "audit",
+      "how": "no Telnet login at all",
+      "url": ""
+     },
+     {
+      "stage": "detect",
+      "tool": "Wazuh",
+      "layer": "host",
+      "mode": "detect",
+      "autonomy": "auto",
+      "how": "alert on default-account logins",
+      "url": "https://wazuh.com"
+     }
+    ]
+   }
+  ]
+ },
+ "Flipper Zero": {
+  "tool": "Flipper Zero",
+  "tactic": "Initial Access",
+  "scope": "iot",
+  "techniques": [
+   {
+    "id": "T0860",
+    "name": "Wireless Compromise",
+    "tactic": "Initial Access",
+    "status": "gap",
+    "approach": "Breaks into Wi-Fi, BLE, Zigbee or sub-GHz radio links that control devices.",
+    "enabled_by": [],
+    "heal_auto": [],
+    "heal_manual": [],
+    "detect": "wireless IDS (Kismet)",
+    "gap": "needs the network/IoT collector (asset inventory, firmware upload, default-credential checks)",
+    "max_severity": "",
+    "tools": [
+     "Aircrack-ng",
+     "Flipper Zero",
+     "HackRF + GNU Radio",
+     "KillerBee"
+    ],
+    "heal_layers": [
+     {
+      "stage": "shield",
+      "tool": "802.1X / NAC",
+      "layer": "network",
+      "mode": "prevent",
+      "autonomy": "audit",
+      "how": "WPA3-Enterprise, no shared Wi-Fi key for devices",
+      "url": "https://www.packetfence.org"
+     },
+     {
+      "stage": "shield",
+      "tool": "Zigbee key hygiene",
+      "layer": "network",
+      "mode": "prevent",
+      "autonomy": "approval",
+      "how": "install codes and rotated network key",
+      "url": ""
+     },
+     {
+      "stage": "detect",
+      "tool": "Kismet (wireless IDS)",
+      "layer": "network",
+      "mode": "detect",
+      "autonomy": "auto",
+      "how": "deauth floods, rogue APs, Zigbee/BLE attacks",
+      "url": "https://www.kismetwireless.net"
+     }
+    ]
+   },
+   {
+    "id": "T0887",
+    "name": "Wireless Sniffing",
+    "tactic": "Discovery",
+    "status": "gap",
+    "approach": "Listens to BLE, Zigbee and RF traffic to capture keys and replay commands.",
+    "enabled_by": [],
+    "heal_auto": [],
+    "heal_manual": [],
+    "detect": "wireless IDS (Kismet)",
+    "gap": "needs the network/IoT collector (asset inventory, firmware upload, default-credential checks)",
+    "max_severity": "",
+    "tools": [
+     "Bettercap",
+     "EXPLIoT",
+     "Flipper Zero",
+     "GATTacker",
+     "HackRF + GNU Radio",
+     "KillerBee",
+     "Ubertooth"
+    ],
+    "heal_layers": [
+     {
+      "stage": "shield",
+      "tool": "Encrypt device traffic",
+      "layer": "network",
+      "mode": "prevent",
+      "autonomy": "approval",
+      "how": "radio payloads encrypted with rolling codes",
+      "url": ""
+     },
+     {
+      "stage": "shield",
+      "tool": "BLE Secure Connections",
+      "layer": "app",
+      "mode": "prevent",
+      "autonomy": "approval",
+      "how": "no clear-text BLE characteristics",
+      "url": ""
+     },
+     {
+      "stage": "detect",
+      "tool": "Kismet (wireless IDS)",
+      "layer": "network",
+      "mode": "detect",
+      "autonomy": "auto",
+      "how": "sniffers and replay attempts",
+      "url": "https://www.kismetwireless.net"
+     }
+    ]
+   },
+   {
+    "id": "T1200",
+    "name": "Hardware Additions",
+    "tactic": "Initial Access",
+    "status": "gap",
+    "approach": "Plugs in a keystroke-injection or network implant device.",
+    "enabled_by": [],
+    "heal_auto": [],
+    "heal_manual": [],
+    "detect": "device control logs",
+    "gap": "physical controls are outside software scans; covered by policy and device control",
+    "max_severity": "",
+    "tools": [
+     "Bash Bunny",
+     "Flipper Zero",
+     "usbkill"
+    ],
+    "heal_layers": [
+     {
+      "stage": "shield",
+      "tool": "Device control (USBGuard / GPO)",
+      "layer": "host",
+      "mode": "prevent",
+      "autonomy": "audit",
+      "how": "only known USB devices work",
+      "url": "https://usbguard.github.io"
+     },
+     {
+      "stage": "shield",
+      "tool": "802.1X / NAC",
+      "layer": "network",
+      "mode": "prevent",
+      "autonomy": "audit",
+      "how": "rogue hardware cannot join the network",
+      "url": "https://www.packetfence.org"
+     },
+     {
+      "stage": "detect",
+      "tool": "Wazuh",
+      "layer": "host",
+      "mode": "detect",
+      "autonomy": "auto",
+      "how": "alert on new HID/network devices",
+      "url": "https://wazuh.com"
+     }
+    ]
+   }
+  ]
+ },
+ "nuclei": {
+  "tool": "nuclei",
+  "tactic": "Reconnaissance",
+  "scope": "k8s",
+  "techniques": [
+   {
+    "id": "T1595",
+    "name": "Active Scanning",
+    "tactic": "Reconnaissance",
+    "status": "open",
+    "approach": "Scans the internet for LoadBalancer/NodePort services, open API servers and dashboards.",
+    "enabled_by": [
+     {
+      "rule": "SN014",
+      "resource": "Service/shop/cache-public",
+      "detail": "type LoadBalancer exposes the service outside the cluster"
+     },
+     {
+      "rule": "SN014",
+      "resource": "Service/shop/web",
+      "detail": "type LoadBalancer exposes the service outside the cluster"
+     },
+     {
+      "rule": "SN027",
+      "resource": "NetworkPolicy/ops/allow-everything",
+      "detail": "ingress rule accepts traffic from any source"
+     },
+     {
+      "rule": "SN021",
+      "resource": "ClusterRoleBinding/_cluster/deployer-for-everyone",
+      "detail": "grants role 'deployer' to system:unauthenticated (anyone who can reach the API)"
+     }
+    ],
+    "heal_auto": [],
+    "heal_manual": [
+     {
+      "rule": "SN014",
+      "solution": "Use ClusterIP behind an Ingress with TLS and auth, or set loadBalancerSourceRanges."
+     },
+     {
+      "rule": "SN021",
+      "solution": "Bind the role to specific users, groups or service accounts, never system:unauthenticated, system:anonymous or system:authenticated."
+     },
+     {
+      "rule": "SN027",
+      "solution": "Name the allowed peers (podSelector/namespaceSelector) and add 169.254.169.254/32 to the except list of any 0.0.0.0/0 egress."
+     }
+    ],
+    "detect": "ingress logs, WAF",
+    "gap": "",
+    "max_severity": "critical",
+    "tools": [
+     "AORT (All in One Recon Tool)",
+     "Arjun",
+     "certSniff",
+     "crt.sh -> httprobe -> EyeWitness",
+     "Dismap",
+     "dnsrecon",
+     "feroxbuster",
+     "ffuf",
+     "gobuster",
+     "gowitness",
+     "httpx",
+     "jsendpoints",
+     "katana",
+     "Metabigor",
+     "nuclei",
+     "reconftw",
+     "Shodan.io",
+     "skanuvaty",
+     "spiderfoot"
+    ],
+    "heal_layers": [
+     {
+      "stage": "close",
+      "tool": "Securenetes fix",
+      "layer": "cluster",
+      "mode": "prevent",
+      "autonomy": "auto",
+      "how": "remove direct exposure (ClusterIP behind an authenticated Ingress)",
+      "url": ""
+     },
+     {
+      "stage": "shield",
+      "tool": "Coraza WAF",
+      "layer": "edge",
+      "mode": "prevent",
+      "autonomy": "audit",
+      "how": "CRS scanner rules and rate limits against httpx/ffuf/Nuclei waves",
+      "url": "https://coraza.io"
+     },
+     {
+      "stage": "shield",
+      "tool": "SafeLine WAF",
+      "layer": "edge",
+      "mode": "prevent",
+      "autonomy": "audit",
+      "how": "throttle and tarpit automated scanners at the edge",
+      "url": "https://github.com/chaitin/SafeLine"
+     }
+    ]
+   },
+   {
+    "id": "T1190",
+    "name": "Exploit Public-Facing Application",
+    "tactic": "Initial Access",
+    "status": "open",
+    "approach": "Exploits a known CVE in an internet-exposed pod.",
+    "enabled_by": [
+     {
+      "rule": "SN014",
+      "resource": "Service/shop/cache-public",
+      "detail": "type LoadBalancer exposes the service outside the cluster"
+     },
+     {
+      "rule": "SN014",
+      "resource": "Service/shop/web",
+      "detail": "type LoadBalancer exposes the service outside the cluster"
+     },
+     {
+      "rule": "SN006",
+      "resource": "Deployment/shop/web",
+      "detail": "container 'web' image 'nginx:latest' is not pinned"
+     }
+    ],
+    "heal_auto": [],
+    "heal_manual": [
+     {
+      "rule": "SN006",
+      "solution": "Pin the image to a version tag or, better, an @sha256 digest."
+     },
+     {
+      "rule": "SN014",
+      "solution": "Use ClusterIP behind an Ingress with TLS and auth, or set loadBalancerSourceRanges."
+     }
+    ],
+    "detect": "WAF, Falco (Phase 3)",
+    "gap": "",
+    "max_severity": "medium",
+    "tools": [
+     "Arjun",
+     "ffuf",
+     "Ghidra",
+     "Metasploit Framework",
+     "nuclei",
+     "pwntools",
+     "Radare2",
+     "sqlmap"
+    ],
+    "heal_layers": [
+     {
+      "stage": "close",
+      "tool": "Securenetes fix",
+      "layer": "cluster",
+      "mode": "prevent",
+      "autonomy": "auto",
+      "how": "patch the vulnerable image or dependency (PR)",
+      "url": ""
+     },
+     {
+      "stage": "shield",
+      "tool": "Coraza WAF",
+      "layer": "edge",
+      "mode": "prevent",
+      "autonomy": "audit",
+      "how": "virtual patch: block the exploit pattern until the fix ships",
+      "url": "https://coraza.io"
+     },
+     {
+      "stage": "shield",
+      "tool": "Tetragon",
+      "layer": "kernel",
+      "mode": "prevent",
+      "autonomy": "approval",
+      "how": "kill the web process if it spawns a shell after exploitation",
+      "url": "https://tetragon.io"
+     },
+     {
+      "stage": "respond",
+      "tool": "Copacetic",
+      "layer": "image",
+      "mode": "respond",
+      "autonomy": "auto",
+      "how": "patch OS packages in the running image tag, then redeploy",
+      "url": "https://project-copacetic.github.io/copacetic/"
+     }
+    ]
+   },
+   {
+    "id": "T1133",
+    "name": "External Remote Services",
+    "tactic": "Initial Access",
+    "status": "open",
+    "approach": "Uses an exposed API server, kubelet (10250/10255) or dashboard directly.",
+    "enabled_by": [
+     {
+      "rule": "SN014",
+      "resource": "Service/shop/cache-public",
+      "detail": "type LoadBalancer exposes the service outside the cluster"
+     },
+     {
+      "rule": "SN014",
+      "resource": "Service/shop/web",
+      "detail": "type LoadBalancer exposes the service outside the cluster"
+     },
+     {
+      "rule": "SN021",
+      "resource": "ClusterRoleBinding/_cluster/deployer-for-everyone",
+      "detail": "grants role 'deployer' to system:unauthenticated (anyone who can reach the API)"
+     },
+     {
+      "rule": "SN025",
+      "resource": "Pod/kube-system/kube-apiserver",
+      "detail": "kube-apiserver allows anonymous requests (--anonymous-auth is not false)"
+     },
+     {
+      "rule": "SN031",
+      "resource": "KubeletConfiguration/default/?",
+      "detail": "kubelet accepts anonymous requests"
+     },
+     {
+      "rule": "SN038",
+      "resource": "Deployment/ops/registry",
+      "detail": "container 'registry' runs an image registry with no authentication (anyone in the cluster can pull or push images)"
+     },
+     {
+      "rule": "SN039",
+      "resource": "Service/shop/cache-public",
+      "detail": "LoadBalancer exposes Redis (Deployment/shop/cache) outside the cluster"
+     }
+    ],
+    "heal_auto": [],
+    "heal_manual": [
+     {
+      "rule": "SN014",
+      "solution": "Use ClusterIP behind an Ingress with TLS and auth, or set loadBalancerSourceRanges."
+     },
+     {
+      "rule": "SN021",
+      "solution": "Bind the role to specific users, groups or service accounts, never system:unauthenticated, system:anonymous or system:authenticated."
+     },
+     {
+      "rule": "SN025",
+      "solution": "Set --anonymous-auth=false and remove --token-auth-file/--basic-auth-file; use OIDC or client certificates."
+     },
+     {
+      "rule": "SN031",
+      "solution": "In KubeletConfiguration set authentication.anonymous.enabled=false, webhook.enabled=true, authorization.mode=Webhook and readOnlyPort=0."
+     },
+     {
+      "rule": "SN038",
+      "solution": "Enable registry auth (REGISTRY_AUTH htpasswd/token) with TLS, and allow only the CI identity to push."
+     },
+     {
+      "rule": "SN039",
+      "solution": "Make the database Service ClusterIP; reach it from outside only through a bastion, VPN or the app's API."
+     }
+    ],
+    "detect": "API audit log (SN023 keeps it on)",
+    "gap": "",
+    "max_severity": "critical",
+    "tools": [
+     "Hydra",
+     "nuclei",
+     "Shodan.io"
+    ],
+    "heal_layers": [
+     {
+      "stage": "close",
+      "tool": "Securenetes fix",
+      "layer": "cluster",
+      "mode": "prevent",
+      "autonomy": "auto",
+      "how": "close anonymous API/kubelet access and public dashboards",
+      "url": ""
+     },
+     {
+      "stage": "contain",
+      "tool": "NetworkPolicy",
+      "layer": "network",
+      "mode": "prevent",
+      "autonomy": "audit",
+      "how": "only named sources reach admin ports",
+      "url": "https://kubernetes.io/docs/concepts/services-networking/network-policies/"
+     }
+    ]
+   }
+  ]
+ },
+ "gobuster": {
+  "tool": "gobuster",
+  "tactic": "Reconnaissance",
+  "scope": "k8s",
+  "techniques": [
+   {
+    "id": "T1595",
+    "name": "Active Scanning",
+    "tactic": "Reconnaissance",
+    "status": "open",
+    "approach": "Scans the internet for LoadBalancer/NodePort services, open API servers and dashboards.",
+    "enabled_by": [
+     {
+      "rule": "SN014",
+      "resource": "Service/shop/cache-public",
+      "detail": "type LoadBalancer exposes the service outside the cluster"
+     },
+     {
+      "rule": "SN014",
+      "resource": "Service/shop/web",
+      "detail": "type LoadBalancer exposes the service outside the cluster"
+     },
+     {
+      "rule": "SN027",
+      "resource": "NetworkPolicy/ops/allow-everything",
+      "detail": "ingress rule accepts traffic from any source"
+     },
+     {
+      "rule": "SN021",
+      "resource": "ClusterRoleBinding/_cluster/deployer-for-everyone",
+      "detail": "grants role 'deployer' to system:unauthenticated (anyone who can reach the API)"
+     }
+    ],
+    "heal_auto": [],
+    "heal_manual": [
+     {
+      "rule": "SN014",
+      "solution": "Use ClusterIP behind an Ingress with TLS and auth, or set loadBalancerSourceRanges."
+     },
+     {
+      "rule": "SN021",
+      "solution": "Bind the role to specific users, groups or service accounts, never system:unauthenticated, system:anonymous or system:authenticated."
+     },
+     {
+      "rule": "SN027",
+      "solution": "Name the allowed peers (podSelector/namespaceSelector) and add 169.254.169.254/32 to the except list of any 0.0.0.0/0 egress."
+     }
+    ],
+    "detect": "ingress logs, WAF",
+    "gap": "",
+    "max_severity": "critical",
+    "tools": [
+     "AORT (All in One Recon Tool)",
+     "Arjun",
+     "certSniff",
+     "crt.sh -> httprobe -> EyeWitness",
+     "Dismap",
+     "dnsrecon",
+     "feroxbuster",
+     "ffuf",
+     "gobuster",
+     "gowitness",
+     "httpx",
+     "jsendpoints",
+     "katana",
+     "Metabigor",
+     "nuclei",
+     "reconftw",
+     "Shodan.io",
+     "skanuvaty",
+     "spiderfoot"
+    ],
+    "heal_layers": [
+     {
+      "stage": "close",
+      "tool": "Securenetes fix",
+      "layer": "cluster",
+      "mode": "prevent",
+      "autonomy": "auto",
+      "how": "remove direct exposure (ClusterIP behind an authenticated Ingress)",
+      "url": ""
+     },
+     {
+      "stage": "shield",
+      "tool": "Coraza WAF",
+      "layer": "edge",
+      "mode": "prevent",
+      "autonomy": "audit",
+      "how": "CRS scanner rules and rate limits against httpx/ffuf/Nuclei waves",
+      "url": "https://coraza.io"
+     },
+     {
+      "stage": "shield",
+      "tool": "SafeLine WAF",
+      "layer": "edge",
+      "mode": "prevent",
+      "autonomy": "audit",
+      "how": "throttle and tarpit automated scanners at the edge",
+      "url": "https://github.com/chaitin/SafeLine"
+     }
+    ]
+   }
+  ]
+ },
+ "sqlmap": {
+  "tool": "sqlmap",
+  "tactic": "Reconnaissance / Initial Access",
+  "scope": "k8s",
+  "techniques": [
+   {
+    "id": "T1190",
+    "name": "Exploit Public-Facing Application",
+    "tactic": "Initial Access",
+    "status": "open",
+    "approach": "Exploits a known CVE in an internet-exposed pod.",
+    "enabled_by": [
+     {
+      "rule": "SN014",
+      "resource": "Service/shop/cache-public",
+      "detail": "type LoadBalancer exposes the service outside the cluster"
+     },
+     {
+      "rule": "SN014",
+      "resource": "Service/shop/web",
+      "detail": "type LoadBalancer exposes the service outside the cluster"
+     },
+     {
+      "rule": "SN006",
+      "resource": "Deployment/shop/web",
+      "detail": "container 'web' image 'nginx:latest' is not pinned"
+     }
+    ],
+    "heal_auto": [],
+    "heal_manual": [
+     {
+      "rule": "SN006",
+      "solution": "Pin the image to a version tag or, better, an @sha256 digest."
+     },
+     {
+      "rule": "SN014",
+      "solution": "Use ClusterIP behind an Ingress with TLS and auth, or set loadBalancerSourceRanges."
+     }
+    ],
+    "detect": "WAF, Falco (Phase 3)",
+    "gap": "",
+    "max_severity": "medium",
+    "tools": [
+     "Arjun",
+     "ffuf",
+     "Ghidra",
+     "Metasploit Framework",
+     "nuclei",
+     "pwntools",
+     "Radare2",
+     "sqlmap"
+    ],
+    "heal_layers": [
+     {
+      "stage": "close",
+      "tool": "Securenetes fix",
+      "layer": "cluster",
+      "mode": "prevent",
+      "autonomy": "auto",
+      "how": "patch the vulnerable image or dependency (PR)",
+      "url": ""
+     },
+     {
+      "stage": "shield",
+      "tool": "Coraza WAF",
+      "layer": "edge",
+      "mode": "prevent",
+      "autonomy": "audit",
+      "how": "virtual patch: block the exploit pattern until the fix ships",
+      "url": "https://coraza.io"
+     },
+     {
+      "stage": "shield",
+      "tool": "Tetragon",
+      "layer": "kernel",
+      "mode": "prevent",
+      "autonomy": "approval",
+      "how": "kill the web process if it spawns a shell after exploitation",
+      "url": "https://tetragon.io"
+     },
+     {
+      "stage": "respond",
+      "tool": "Copacetic",
+      "layer": "image",
+      "mode": "respond",
+      "autonomy": "auto",
+      "how": "patch OS packages in the running image tag, then redeploy",
+      "url": "https://project-copacetic.github.io/copacetic/"
+     }
+    ]
+   },
+   {
+    "id": "T1213",
+    "name": "Data from Information Repositories (databases)",
+    "tactic": "Collection",
+    "status": "open",
+    "approach": "Connects to a database that is exposed, password-less or reachable from any pod, and dumps it.",
+    "enabled_by": [
+     {
+      "rule": "SN039",
+      "resource": "Service/shop/cache-public",
+      "detail": "LoadBalancer exposes Redis (Deployment/shop/cache) outside the cluster"
+     },
+     {
+      "rule": "SN040",
+      "resource": "Deployment/shop/cache",
+      "detail": "Redis container 'redis': Redis has no requirepass/ACL: any pod (or anyone if exposed) can read and write all keys"
+     },
+     {
+      "rule": "SN040",
+      "resource": "StatefulSet/ops/orders-db",
+      "detail": "PostgreSQL container 'postgres': POSTGRES_HOST_AUTH_METHOD=trust lets anyone log in without a password"
+     },
+     {
+      "rule": "SN041",
+      "resource": "Deployment/shop/cache",
+      "detail": "Redis accepts connections from every pod in the cluster (no NetworkPolicy restricts it)"
+     },
+     {
+      "rule": "SN041",
+      "resource": "StatefulSet/ops/orders-db",
+      "detail": "PostgreSQL accepts connections from every pod in the cluster (no NetworkPolicy restricts it)"
+     }
+    ],
+    "heal_auto": [],
+    "heal_manual": [
+     {
+      "rule": "SN039",
+      "solution": "Make the database Service ClusterIP; reach it from outside only through a bastion, VPN or the app's API."
+     },
+     {
+      "rule": "SN040",
+      "solution": "Set a strong password from a Secret (POSTGRES_PASSWORD, MYSQL_ROOT_PASSWORD, MONGO_INITDB_ROOT_PASSWORD, REDIS_PASSWORD / requirepass, xpack security on) and rotate any client that used no password."
+     },
+     {
+      "rule": "SN041",
+      "solution": "Add a NetworkPolicy that allows the database port only from the app pods that need it."
+     }
+    ],
+    "detect": "database audit / slow-query logs",
+    "gap": "",
+    "max_severity": "critical",
+    "tools": [
+     "sqlmap",
+     "SQLRecon"
+    ],
+    "heal_layers": [
+     {
+      "stage": "close",
+      "tool": "Securenetes fix",
+      "layer": "cluster",
+      "mode": "prevent",
+      "autonomy": "approval",
+      "how": "ClusterIP + password from a Secret for every database",
+      "url": ""
+     },
+     {
+      "stage": "contain",
+      "tool": "NetworkPolicy",
+      "layer": "network",
+      "mode": "prevent",
+      "autonomy": "audit",
+      "how": "only the app pods reach the database port",
+      "url": "https://kubernetes.io/docs/concepts/services-networking/network-policies/"
+     },
+     {
+      "stage": "shield",
+      "tool": "KubeArmor",
+      "layer": "kernel",
+      "mode": "prevent",
+      "autonomy": "audit",
+      "how": "only the database process may read the data directory",
+      "url": "https://kubearmor.io"
+     }
+    ]
+   }
+  ]
+ },
+ "Ghidra": {
+  "tool": "Ghidra",
+  "tactic": "Exploit development",
+  "scope": "exploit-dev",
+  "techniques": [
+   {
+    "id": "T1190",
+    "name": "Exploit Public-Facing Application",
+    "tactic": "Initial Access",
+    "status": "open",
+    "approach": "Exploits a known CVE in an internet-exposed pod.",
+    "enabled_by": [
+     {
+      "rule": "SN014",
+      "resource": "Service/shop/cache-public",
+      "detail": "type LoadBalancer exposes the service outside the cluster"
+     },
+     {
+      "rule": "SN014",
+      "resource": "Service/shop/web",
+      "detail": "type LoadBalancer exposes the service outside the cluster"
+     },
+     {
+      "rule": "SN006",
+      "resource": "Deployment/shop/web",
+      "detail": "container 'web' image 'nginx:latest' is not pinned"
+     }
+    ],
+    "heal_auto": [],
+    "heal_manual": [
+     {
+      "rule": "SN006",
+      "solution": "Pin the image to a version tag or, better, an @sha256 digest."
+     },
+     {
+      "rule": "SN014",
+      "solution": "Use ClusterIP behind an Ingress with TLS and auth, or set loadBalancerSourceRanges."
+     }
+    ],
+    "detect": "WAF, Falco (Phase 3)",
+    "gap": "",
+    "max_severity": "medium",
+    "tools": [
+     "Arjun",
+     "ffuf",
+     "Ghidra",
+     "Metasploit Framework",
+     "nuclei",
+     "pwntools",
+     "Radare2",
+     "sqlmap"
+    ],
+    "heal_layers": [
+     {
+      "stage": "close",
+      "tool": "Securenetes fix",
+      "layer": "cluster",
+      "mode": "prevent",
+      "autonomy": "auto",
+      "how": "patch the vulnerable image or dependency (PR)",
+      "url": ""
+     },
+     {
+      "stage": "shield",
+      "tool": "Coraza WAF",
+      "layer": "edge",
+      "mode": "prevent",
+      "autonomy": "audit",
+      "how": "virtual patch: block the exploit pattern until the fix ships",
+      "url": "https://coraza.io"
+     },
+     {
+      "stage": "shield",
+      "tool": "Tetragon",
+      "layer": "kernel",
+      "mode": "prevent",
+      "autonomy": "approval",
+      "how": "kill the web process if it spawns a shell after exploitation",
+      "url": "https://tetragon.io"
+     },
+     {
+      "stage": "respond",
+      "tool": "Copacetic",
+      "layer": "image",
+      "mode": "respond",
+      "autonomy": "auto",
+      "how": "patch OS packages in the running image tag, then redeploy",
+      "url": "https://project-copacetic.github.io/copacetic/"
+     }
+    ]
+   },
+   {
+    "id": "T1068",
+    "name": "Exploitation for Privilege Escalation",
+    "tactic": "Privilege Escalation",
+    "status": "open",
+    "approach": "Uses a kernel or Kubernetes CVE that an old version or missing seccomp leaves open.",
+    "enabled_by": [
+     {
+      "rule": "SN034",
+      "resource": "Pod/kube-system/kube-apiserver",
+      "detail": "kube-apiserver is Kubernetes 1.31, past end of life: no more security fixes"
+     },
+     {
+      "rule": "SN016",
+      "resource": "CronJob/ops/nightly",
+      "detail": "container 'job' runs with no seccomp profile (all syscalls allowed)"
+     },
+     {
+      "rule": "SN016",
+      "resource": "Deployment/ops/registry",
+      "detail": "container 'registry' runs with no seccomp profile (all syscalls allowed)"
+     },
+     {
+      "rule": "SN016",
+      "resource": "Deployment/shop/cache",
+      "detail": "container 'redis' runs with no seccomp profile (all syscalls allowed)"
+     },
+     {
+      "rule": "SN016",
+      "resource": "Deployment/shop/web",
+      "detail": "container 'web' runs with no seccomp profile (all syscalls allowed)"
+     },
+     {
+      "rule": "SN016",
+      "resource": "Pod/kube-system/etcd",
+      "detail": "container 'etcd' runs with no seccomp profile (all syscalls allowed)"
+     },
+     {
+      "rule": "SN016",
+      "resource": "Pod/kube-system/kube-apiserver",
+      "detail": "container 'kube-apiserver' runs with no seccomp profile (all syscalls allowed)"
+     },
+     {
+      "rule": "SN016",
+      "resource": "StatefulSet/ops/orders-db",
+      "detail": "container 'postgres' runs with no seccomp profile (all syscalls allowed)"
+     }
+    ],
+    "heal_auto": [
+     "SN016"
+    ],
+    "heal_manual": [
+     {
+      "rule": "SN034",
+      "solution": "Upgrade one minor version at a time to a supported release (the newest three minors)."
+     }
+    ],
+    "detect": "API audit log (SN023 keeps it on)",
+    "gap": "",
+    "max_severity": "high",
+    "tools": [
+     "BeRoot",
+     "Crassus",
+     "GDB",
+     "Ghidra",
+     "LinPEAS",
+     "linux-smart-enumeration",
+     "PowerSploit",
+     "pwntools",
+     "Radare2",
+     "ROPgadget",
+     "SharpUp",
+     "Sherlock",
+     "Watson",
+     "WinPEAS"
+    ],
+    "heal_layers": [
+     {
+      "stage": "close",
+      "tool": "Securenetes fix",
+      "layer": "cluster",
+      "mode": "prevent",
+      "autonomy": "auto",
+      "how": "seccomp RuntimeDefault, upgrade end-of-life Kubernetes",
+      "url": ""
+     },
+     {
+      "stage": "detect",
+      "tool": "Tetragon",
+      "layer": "kernel",
+      "mode": "detect",
+      "autonomy": "auto",
+      "how": "flag privilege changes (setuid, capset) inside containers",
+      "url": "https://tetragon.io"
+     },
+     {
+      "stage": "detect",
+      "tool": "Wazuh",
+      "layer": "host",
+      "mode": "detect",
+      "autonomy": "auto",
+      "how": "Windows/Linux privilege-escalation rules",
+      "url": "https://wazuh.com"
+     },
+     {
+      "stage": "respond",
+      "tool": "Copacetic",
+      "layer": "image",
+      "mode": "respond",
+      "autonomy": "auto",
+      "how": "patch vulnerable OS packages in the image",
+      "url": "https://project-copacetic.github.io/copacetic/"
+     }
+    ]
+   }
+  ]
+ }
+}

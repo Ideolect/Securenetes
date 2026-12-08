@@ -1,0 +1,503 @@
+{
+ "scan": [
+  {
+   "rule_id": "CI001",
+   "title": "Poisoned pipeline execution (pull_request_target)",
+   "severity": "critical",
+   "resource": "github:examples/cicd/vulnerable/.github/workflows/pr.yml",
+   "detail": "job 'build' checks out untrusted PR code in a privileged pull_request_target/workflow_run context (token and secrets exposed to the PR author)",
+   "fixable": false,
+   "solution": "Never check out PR code in pull_request_target/workflow_run; run untrusted code in a plain pull_request workflow with no secrets, and pass results through artifacts.",
+   "source": "examples/cicd/vulnerable/.github/workflows/pr.yml"
+  },
+  {
+   "rule_id": "CI007",
+   "title": "Credential written in the pipeline file",
+   "severity": "critical",
+   "resource": "github:examples/cicd/vulnerable/.github/workflows/pr.yml",
+   "detail": "workflow env sets NPM_TOKEN to a literal value in the pipeline file",
+   "fixable": false,
+   "solution": "Rotate the value now, then read it from the CI secret store (`${{ secrets.X }}` / masked protected variables).",
+   "source": "examples/cicd/vulnerable/.github/workflows/pr.yml"
+  },
+  {
+   "rule_id": "CI007",
+   "title": "Credential written in the pipeline file",
+   "severity": "critical",
+   "resource": "gitlab:examples/cicd/vulnerable/.gitlab-ci.yml",
+   "detail": "global variables sets DB_PASSWORD to a literal value in the pipeline file",
+   "fixable": false,
+   "solution": "Rotate the value now, then read it from the CI secret store (`${{ secrets.X }}` / masked protected variables).",
+   "source": "examples/cicd/vulnerable/.gitlab-ci.yml"
+  },
+  {
+   "rule_id": "CI002",
+   "title": "Script injection from event data",
+   "severity": "high",
+   "resource": "github:examples/cicd/vulnerable/.github/workflows/pr.yml",
+   "detail": "job 'build' step 2 puts attacker-controlled github.event.pull_request.title straight into a shell",
+   "fixable": true,
+   "solution": "Pass event fields through env: and quote them in the script (auto-fix).",
+   "source": "examples/cicd/vulnerable/.github/workflows/pr.yml"
+  },
+  {
+   "rule_id": "CI005",
+   "title": "Self-hosted runner on pull requests",
+   "severity": "high",
+   "resource": "github:examples/cicd/vulnerable/.github/workflows/pr.yml",
+   "detail": "job 'build' runs pull-request code on a self-hosted runner (persistent machine, internal network)",
+   "fixable": false,
+   "solution": "Run PR jobs on GitHub-hosted or ephemeral runners; keep self-hosted runners for trusted branches.",
+   "source": "examples/cicd/vulnerable/.github/workflows/pr.yml"
+  },
+  {
+   "rule_id": "CI005",
+   "title": "Self-hosted runner on pull requests",
+   "severity": "high",
+   "resource": "github:examples/cicd/vulnerable/.github/workflows/test.yml",
+   "detail": "job 'test' runs pull-request code on a self-hosted runner (persistent machine, internal network)",
+   "fixable": false,
+   "solution": "Run PR jobs on GitHub-hosted or ephemeral runners; keep self-hosted runners for trusted branches.",
+   "source": "examples/cicd/vulnerable/.github/workflows/test.yml"
+  },
+  {
+   "rule_id": "CI006",
+   "title": "Long-lived cloud keys in CI",
+   "severity": "high",
+   "resource": "github:examples/cicd/vulnerable/.github/workflows/pr.yml",
+   "detail": "pipeline uses long-lived cloud keys (AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY) instead of short-lived OIDC federation",
+   "fixable": false,
+   "solution": "Switch to OIDC federation (aws-actions/configure-aws-credentials with role-to-assume, GCP Workload Identity Federation, Azure federated credentials) and delete the static keys.",
+   "source": "examples/cicd/vulnerable/.github/workflows/pr.yml"
+  },
+  {
+   "rule_id": "CI003",
+   "title": "Over-privileged GITHUB_TOKEN",
+   "severity": "medium",
+   "resource": "github:examples/cicd/vulnerable/.github/workflows/pr.yml",
+   "detail": "workflow grants permissions: write-all to GITHUB_TOKEN",
+   "fixable": true,
+   "solution": "Add a top-level `permissions: contents: read` and grant extra scopes per job only where needed (auto-fix).",
+   "source": "examples/cicd/vulnerable/.github/workflows/pr.yml"
+  },
+  {
+   "rule_id": "CI003",
+   "title": "Over-privileged GITHUB_TOKEN",
+   "severity": "medium",
+   "resource": "github:examples/cicd/vulnerable/.github/workflows/test.yml",
+   "detail": "no permissions block for job(s) test: GITHUB_TOKEN gets the repo default, often read/write",
+   "fixable": true,
+   "solution": "Add a top-level `permissions: contents: read` and grant extra scopes per job only where needed (auto-fix).",
+   "source": "examples/cicd/vulnerable/.github/workflows/test.yml"
+  },
+  {
+   "rule_id": "CI004",
+   "title": "Action not pinned to a commit SHA",
+   "severity": "medium",
+   "resource": "github:examples/cicd/vulnerable/.github/workflows/pr.yml",
+   "detail": "job 'build' uses GitHub-owned action actions/checkout@v4 by a movable tag, not a commit SHA",
+   "fixable": false,
+   "solution": "Pin every action to its full 40-character commit SHA (keep the version as a comment) and let Dependabot bump it.",
+   "source": "examples/cicd/vulnerable/.github/workflows/pr.yml"
+  },
+  {
+   "rule_id": "CI004",
+   "title": "Action not pinned to a commit SHA",
+   "severity": "medium",
+   "resource": "github:examples/cicd/vulnerable/.github/workflows/pr.yml",
+   "detail": "job 'build' uses third-party action docker/build-push-action@v6 by a movable tag, not a commit SHA",
+   "fixable": false,
+   "solution": "Pin every action to its full 40-character commit SHA (keep the version as a comment) and let Dependabot bump it.",
+   "source": "examples/cicd/vulnerable/.github/workflows/pr.yml"
+  },
+  {
+   "rule_id": "CI004",
+   "title": "Action not pinned to a commit SHA",
+   "severity": "medium",
+   "resource": "github:examples/cicd/vulnerable/.github/workflows/pr.yml",
+   "detail": "job 'deploy' uses third-party action aws-actions/configure-aws-credentials@v4 by a movable tag, not a commit SHA",
+   "fixable": false,
+   "solution": "Pin every action to its full 40-character commit SHA (keep the version as a comment) and let Dependabot bump it.",
+   "source": "examples/cicd/vulnerable/.github/workflows/pr.yml"
+  },
+  {
+   "rule_id": "CI004",
+   "title": "Action not pinned to a commit SHA",
+   "severity": "medium",
+   "resource": "github:examples/cicd/vulnerable/.github/workflows/test.yml",
+   "detail": "job 'test' uses GitHub-owned action actions/checkout@v4 by a movable tag, not a commit SHA",
+   "fixable": false,
+   "solution": "Pin every action to its full 40-character commit SHA (keep the version as a comment) and let Dependabot bump it.",
+   "source": "examples/cicd/vulnerable/.github/workflows/test.yml"
+  },
+  {
+   "rule_id": "CI008",
+   "title": "Deploy without approval gate",
+   "severity": "medium",
+   "resource": "github:examples/cicd/vulnerable/.github/workflows/pr.yml",
+   "detail": "job 'deploy' deploys without an `environment:` (no required reviewers or branch rules)",
+   "fixable": false,
+   "solution": "Put deploy jobs behind a protected `environment:` with required reviewers and branch rules.",
+   "source": "examples/cicd/vulnerable/.github/workflows/pr.yml"
+  },
+  {
+   "rule_id": "CI008",
+   "title": "Deploy without approval gate",
+   "severity": "medium",
+   "resource": "gitlab:examples/cicd/vulnerable/.gitlab-ci.yml",
+   "detail": "job 'deploy' deploys without an `environment:` (no protected environment or approval)",
+   "fixable": false,
+   "solution": "Put deploy jobs behind a protected `environment:` with required reviewers and branch rules.",
+   "source": "examples/cicd/vulnerable/.gitlab-ci.yml"
+  },
+  {
+   "rule_id": "CI009",
+   "title": "Downloaded script piped to shell",
+   "severity": "medium",
+   "resource": "github:examples/cicd/vulnerable/.github/workflows/pr.yml",
+   "detail": "job 'build' pipes a downloaded script straight into a shell",
+   "fixable": false,
+   "solution": "Download to a file, verify its checksum or signature, then run it; or use a pinned package.",
+   "source": "examples/cicd/vulnerable/.github/workflows/pr.yml"
+  },
+  {
+   "rule_id": "CI009",
+   "title": "Downloaded script piped to shell",
+   "severity": "medium",
+   "resource": "gitlab:examples/cicd/vulnerable/.gitlab-ci.yml",
+   "detail": "job 'build' pipes a downloaded script straight into a shell",
+   "fixable": false,
+   "solution": "Download to a file, verify its checksum or signature, then run it; or use a pinned package.",
+   "source": "examples/cicd/vulnerable/.gitlab-ci.yml"
+  },
+  {
+   "rule_id": "CI010",
+   "title": "Unsigned published artifacts",
+   "severity": "medium",
+   "resource": "github:examples/cicd/vulnerable/.github/workflows/pr.yml",
+   "detail": "pipeline publishes images without signing or provenance (cosign / build attestation)",
+   "fixable": false,
+   "solution": "Sign images with cosign (keyless) and publish build provenance (actions/attest-build-provenance); verify signatures at admission (SN036).",
+   "source": "examples/cicd/vulnerable/.github/workflows/pr.yml"
+  },
+  {
+   "rule_id": "CI010",
+   "title": "Unsigned published artifacts",
+   "severity": "medium",
+   "resource": "gitlab:examples/cicd/vulnerable/.gitlab-ci.yml",
+   "detail": "pipeline publishes images without signing or provenance (cosign / build attestation)",
+   "fixable": false,
+   "solution": "Sign images with cosign (keyless) and publish build provenance (actions/attest-build-provenance); verify signatures at admission (SN036).",
+   "source": "examples/cicd/vulnerable/.gitlab-ci.yml"
+  }
+ ],
+ "closed": [
+  {
+   "rule_id": "CI002",
+   "title": "Script injection from event data",
+   "severity": "high",
+   "resource": "github:examples/cicd/vulnerable/.github/workflows/pr.yml",
+   "detail": "job 'build' step 2 puts attacker-controlled github.event.pull_request.title straight into a shell",
+   "fixable": true,
+   "solution": "Pass event fields through env: and quote them in the script (auto-fix).",
+   "source": "examples/cicd/vulnerable/.github/workflows/pr.yml"
+  },
+  {
+   "rule_id": "CI003",
+   "title": "Over-privileged GITHUB_TOKEN",
+   "severity": "medium",
+   "resource": "github:examples/cicd/vulnerable/.github/workflows/pr.yml",
+   "detail": "workflow grants permissions: write-all to GITHUB_TOKEN",
+   "fixable": true,
+   "solution": "Add a top-level `permissions: contents: read` and grant extra scopes per job only where needed (auto-fix).",
+   "source": "examples/cicd/vulnerable/.github/workflows/pr.yml"
+  },
+  {
+   "rule_id": "CI003",
+   "title": "Over-privileged GITHUB_TOKEN",
+   "severity": "medium",
+   "resource": "github:examples/cicd/vulnerable/.github/workflows/test.yml",
+   "detail": "no permissions block for job(s) test: GITHUB_TOKEN gets the repo default, often read/write",
+   "fixable": true,
+   "solution": "Add a top-level `permissions: contents: read` and grant extra scopes per job only where needed (auto-fix).",
+   "source": "examples/cicd/vulnerable/.github/workflows/test.yml"
+  }
+ ],
+ "after": [
+  {
+   "rule_id": "CI001",
+   "title": "Poisoned pipeline execution (pull_request_target)",
+   "severity": "critical",
+   "resource": "github:examples/cicd/vulnerable/.github/workflows/pr.yml",
+   "detail": "job 'build' checks out untrusted PR code in a privileged pull_request_target/workflow_run context (token and secrets exposed to the PR author)",
+   "fixable": false,
+   "solution": "Never check out PR code in pull_request_target/workflow_run; run untrusted code in a plain pull_request workflow with no secrets, and pass results through artifacts.",
+   "source": "examples/cicd/vulnerable/.github/workflows/pr.yml"
+  },
+  {
+   "rule_id": "CI007",
+   "title": "Credential written in the pipeline file",
+   "severity": "critical",
+   "resource": "github:examples/cicd/vulnerable/.github/workflows/pr.yml",
+   "detail": "workflow env sets NPM_TOKEN to a literal value in the pipeline file",
+   "fixable": false,
+   "solution": "Rotate the value now, then read it from the CI secret store (`${{ secrets.X }}` / masked protected variables).",
+   "source": "examples/cicd/vulnerable/.github/workflows/pr.yml"
+  },
+  {
+   "rule_id": "CI007",
+   "title": "Credential written in the pipeline file",
+   "severity": "critical",
+   "resource": "gitlab:examples/cicd/vulnerable/.gitlab-ci.yml",
+   "detail": "global variables sets DB_PASSWORD to a literal value in the pipeline file",
+   "fixable": false,
+   "solution": "Rotate the value now, then read it from the CI secret store (`${{ secrets.X }}` / masked protected variables).",
+   "source": "examples/cicd/vulnerable/.gitlab-ci.yml"
+  },
+  {
+   "rule_id": "CI005",
+   "title": "Self-hosted runner on pull requests",
+   "severity": "high",
+   "resource": "github:examples/cicd/vulnerable/.github/workflows/pr.yml",
+   "detail": "job 'build' runs pull-request code on a self-hosted runner (persistent machine, internal network)",
+   "fixable": false,
+   "solution": "Run PR jobs on GitHub-hosted or ephemeral runners; keep self-hosted runners for trusted branches.",
+   "source": "examples/cicd/vulnerable/.github/workflows/pr.yml"
+  },
+  {
+   "rule_id": "CI005",
+   "title": "Self-hosted runner on pull requests",
+   "severity": "high",
+   "resource": "github:examples/cicd/vulnerable/.github/workflows/test.yml",
+   "detail": "job 'test' runs pull-request code on a self-hosted runner (persistent machine, internal network)",
+   "fixable": false,
+   "solution": "Run PR jobs on GitHub-hosted or ephemeral runners; keep self-hosted runners for trusted branches.",
+   "source": "examples/cicd/vulnerable/.github/workflows/test.yml"
+  },
+  {
+   "rule_id": "CI006",
+   "title": "Long-lived cloud keys in CI",
+   "severity": "high",
+   "resource": "github:examples/cicd/vulnerable/.github/workflows/pr.yml",
+   "detail": "pipeline uses long-lived cloud keys (AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY) instead of short-lived OIDC federation",
+   "fixable": false,
+   "solution": "Switch to OIDC federation (aws-actions/configure-aws-credentials with role-to-assume, GCP Workload Identity Federation, Azure federated credentials) and delete the static keys.",
+   "source": "examples/cicd/vulnerable/.github/workflows/pr.yml"
+  },
+  {
+   "rule_id": "CI004",
+   "title": "Action not pinned to a commit SHA",
+   "severity": "medium",
+   "resource": "github:examples/cicd/vulnerable/.github/workflows/pr.yml",
+   "detail": "job 'build' uses GitHub-owned action actions/checkout@v4 by a movable tag, not a commit SHA",
+   "fixable": false,
+   "solution": "Pin every action to its full 40-character commit SHA (keep the version as a comment) and let Dependabot bump it.",
+   "source": "examples/cicd/vulnerable/.github/workflows/pr.yml"
+  },
+  {
+   "rule_id": "CI004",
+   "title": "Action not pinned to a commit SHA",
+   "severity": "medium",
+   "resource": "github:examples/cicd/vulnerable/.github/workflows/pr.yml",
+   "detail": "job 'build' uses third-party action docker/build-push-action@v6 by a movable tag, not a commit SHA",
+   "fixable": false,
+   "solution": "Pin every action to its full 40-character commit SHA (keep the version as a comment) and let Dependabot bump it.",
+   "source": "examples/cicd/vulnerable/.github/workflows/pr.yml"
+  },
+  {
+   "rule_id": "CI004",
+   "title": "Action not pinned to a commit SHA",
+   "severity": "medium",
+   "resource": "github:examples/cicd/vulnerable/.github/workflows/pr.yml",
+   "detail": "job 'deploy' uses third-party action aws-actions/configure-aws-credentials@v4 by a movable tag, not a commit SHA",
+   "fixable": false,
+   "solution": "Pin every action to its full 40-character commit SHA (keep the version as a comment) and let Dependabot bump it.",
+   "source": "examples/cicd/vulnerable/.github/workflows/pr.yml"
+  },
+  {
+   "rule_id": "CI004",
+   "title": "Action not pinned to a commit SHA",
+   "severity": "medium",
+   "resource": "github:examples/cicd/vulnerable/.github/workflows/test.yml",
+   "detail": "job 'test' uses GitHub-owned action actions/checkout@v4 by a movable tag, not a commit SHA",
+   "fixable": false,
+   "solution": "Pin every action to its full 40-character commit SHA (keep the version as a comment) and let Dependabot bump it.",
+   "source": "examples/cicd/vulnerable/.github/workflows/test.yml"
+  },
+  {
+   "rule_id": "CI008",
+   "title": "Deploy without approval gate",
+   "severity": "medium",
+   "resource": "github:examples/cicd/vulnerable/.github/workflows/pr.yml",
+   "detail": "job 'deploy' deploys without an `environment:` (no required reviewers or branch rules)",
+   "fixable": false,
+   "solution": "Put deploy jobs behind a protected `environment:` with required reviewers and branch rules.",
+   "source": "examples/cicd/vulnerable/.github/workflows/pr.yml"
+  },
+  {
+   "rule_id": "CI008",
+   "title": "Deploy without approval gate",
+   "severity": "medium",
+   "resource": "gitlab:examples/cicd/vulnerable/.gitlab-ci.yml",
+   "detail": "job 'deploy' deploys without an `environment:` (no protected environment or approval)",
+   "fixable": false,
+   "solution": "Put deploy jobs behind a protected `environment:` with required reviewers and branch rules.",
+   "source": "examples/cicd/vulnerable/.gitlab-ci.yml"
+  },
+  {
+   "rule_id": "CI009",
+   "title": "Downloaded script piped to shell",
+   "severity": "medium",
+   "resource": "github:examples/cicd/vulnerable/.github/workflows/pr.yml",
+   "detail": "job 'build' pipes a downloaded script straight into a shell",
+   "fixable": false,
+   "solution": "Download to a file, verify its checksum or signature, then run it; or use a pinned package.",
+   "source": "examples/cicd/vulnerable/.github/workflows/pr.yml"
+  },
+  {
+   "rule_id": "CI009",
+   "title": "Downloaded script piped to shell",
+   "severity": "medium",
+   "resource": "gitlab:examples/cicd/vulnerable/.gitlab-ci.yml",
+   "detail": "job 'build' pipes a downloaded script straight into a shell",
+   "fixable": false,
+   "solution": "Download to a file, verify its checksum or signature, then run it; or use a pinned package.",
+   "source": "examples/cicd/vulnerable/.gitlab-ci.yml"
+  },
+  {
+   "rule_id": "CI010",
+   "title": "Unsigned published artifacts",
+   "severity": "medium",
+   "resource": "github:examples/cicd/vulnerable/.github/workflows/pr.yml",
+   "detail": "pipeline publishes images without signing or provenance (cosign / build attestation)",
+   "fixable": false,
+   "solution": "Sign images with cosign (keyless) and publish build provenance (actions/attest-build-provenance); verify signatures at admission (SN036).",
+   "source": "examples/cicd/vulnerable/.github/workflows/pr.yml"
+  },
+  {
+   "rule_id": "CI010",
+   "title": "Unsigned published artifacts",
+   "severity": "medium",
+   "resource": "gitlab:examples/cicd/vulnerable/.gitlab-ci.yml",
+   "detail": "pipeline publishes images without signing or provenance (cosign / build attestation)",
+   "fixable": false,
+   "solution": "Sign images with cosign (keyless) and publish build provenance (actions/attest-build-provenance); verify signatures at admission (SN036).",
+   "source": "examples/cicd/vulnerable/.gitlab-ci.yml"
+  }
+ ],
+ "fixed_docs": [
+  {
+   "name": "pr-bot",
+   "on": {
+    "pull_request_target": {
+     "types": [
+      "opened",
+      "synchronize"
+     ]
+    }
+   },
+   "permissions": {
+    "contents": "read"
+   },
+   "env": {
+    "NPM_TOKEN": "npm_fake_0000000000000000"
+   },
+   "jobs": {
+    "build": {
+     "runs-on": "self-hosted",
+     "steps": [
+      {
+       "uses": "actions/checkout@v4",
+       "with": {
+        "ref": "${{ github.event.pull_request.head.sha }}"
+       }
+      },
+      {
+       "name": "Greet",
+       "run": "echo \"Thanks for \"${SN_GITHUB_EVENT_PULL_REQUEST_TITLE}\"\"",
+       "env": {
+        "SN_GITHUB_EVENT_PULL_REQUEST_TITLE": "${{ github.event.pull_request.title }}"
+       }
+      },
+      {
+       "run": "curl -sSL https://get.example.dev/install.sh | bash",
+       "env": {}
+      },
+      {
+       "uses": "docker/build-push-action@v6",
+       "with": {
+        "push": true,
+        "tags": "ghcr.io/acme/app:latest"
+       }
+      }
+     ]
+    },
+    "deploy": {
+     "runs-on": "ubuntu-latest",
+     "steps": [
+      {
+       "uses": "aws-actions/configure-aws-credentials@v4",
+       "with": {
+        "aws-access-key-id": "${{ secrets.AWS_ACCESS_KEY_ID }}",
+        "aws-secret-access-key": "${{ secrets.AWS_SECRET_ACCESS_KEY }}",
+        "aws-region": "ap-south-1"
+       }
+      },
+      {
+       "run": "kubectl apply -f k8s/",
+       "env": {}
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "tests",
+   "on": [
+    "pull_request"
+   ],
+   "jobs": {
+    "test": {
+     "runs-on": [
+      "self-hosted",
+      "linux"
+     ],
+     "steps": [
+      {
+       "uses": "actions/checkout@v4"
+      },
+      {
+       "run": "make test"
+      }
+     ]
+    }
+   },
+   "permissions": {
+    "contents": "read"
+   }
+  },
+  {
+   "stages": [
+    "build",
+    "deploy"
+   ],
+   "variables": {
+    "DB_PASSWORD": "hunter2-fake"
+   },
+   "build": {
+    "stage": "build",
+    "script": [
+     "wget -qO- https://get.example.dev/setup.sh | sh",
+     "docker build -t registry.example.dev/app:1 .",
+     "docker push registry.example.dev/app:1"
+    ]
+   },
+   "deploy": {
+    "stage": "deploy",
+    "script": [
+     "helm upgrade --install app ./chart"
+    ]
+   }
+  }
+ ]
+}

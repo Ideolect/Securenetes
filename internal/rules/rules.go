@@ -1,5 +1,5 @@
 // Package rules holds Securenetes' deterministic security rules. Same input, same findings: each rule is
-// checked against the Python engine's output by the parity test (go/parity_test.sh).
+// checked by golden files (testdata/golden) and real-world repos (CI job realworld).
 package rules
 
 import (
@@ -18,7 +18,7 @@ var SeverityOrder = map[string]int{"info": 0, "low": 1, "medium": 2, "high": 3, 
 var DangerousCaps = map[string]bool{"SYS_ADMIN": true, "NET_ADMIN": true, "SYS_PTRACE": true, "SYS_MODULE": true,
 	"ALL": true, "NET_RAW": true, "DAC_READ_SEARCH": true}
 
-var secretName = regexp.MustCompile(`(?i)(PASS(WORD)?|SECRET|TOKEN|API_?KEY|PRIVATE_?KEY|ACCESS_?KEY)`)
+var SecretName = regexp.MustCompile(`(?i)(PASS(WORD)?|SECRET|TOKEN|API_?KEY|PRIVATE_?KEY|ACCESS_?KEY)`)
 
 // Finding is one hole.
 type Finding struct {
@@ -178,7 +178,7 @@ func plainSecretEnv(d k8s.Doc, _ []k8s.Doc) []string {
 	for _, c := range k8s.Containers(spec) {
 		for _, e := range k8s.List(c["env"]) {
 			em := k8s.Map(e)
-			if val, has := em["value"]; has && k8s.Truthy(val) && secretName.MatchString(k8s.Str(em["name"])) {
+			if val, has := em["value"]; has && k8s.Truthy(val) && SecretName.MatchString(k8s.Str(em["name"])) {
 				out = append(out, fmt.Sprintf("container '%s' env '%s' holds a literal secret", cname(c), k8s.PyStr(em["name"])))
 			}
 		}
@@ -339,7 +339,7 @@ func noLimits(c map[string]any) bool {
 	return !k8s.Truthy(lim["memory"]) || !k8s.Truthy(lim["cpu"])
 }
 
-// Base is SN001-SN015, ported from engine/securenetes/rules.py.
+// Base is SN001-SN015.
 var Base = []*Rule{
 	{ID: "SN001", Title: "Privileged container", Severity: "critical",
 		Check:    perContainer(func(c map[string]any) bool { return k8s.IsTrue(sc(c)["privileged"]) }, "container '{name}' is privileged"),
@@ -397,6 +397,15 @@ var Base = []*Rule{
 
 // All rules known to the Go engine, in the Python engine's order.
 var All = append(append(append([]*Rule{}, Base...), KRules...), MoreRules...)
+
+// ByID finds a rule by its id.
+var ByID = func() map[string]*Rule {
+	m := map[string]*Rule{}
+	for _, r := range All {
+		m[r.ID] = r
+	}
+	return m
+}()
 
 // Scan runs rules over docs and sorts findings like the Python engine (severity desc, rule, resource; stable).
 func Scan(docs []k8s.Doc, rules []*Rule) []Finding {

@@ -26,7 +26,7 @@ Do not ask him to repeat these points.
 
 1. **One core, many packs, one plugin.** All packs (startup to infra) ship inside one plugin.
    When it is switched on it **auto-switches**: it detects what kind of infra and business this is
-   (`securenetes auto <path>`, `engine/securenetes/detect.py`) and turns on the packs that fit.
+   (`securenetes auto <path>`, `internal/pack`) and turns on the packs that fit.
    Wherever it is placed, it must fit there and perform without manual setup.
 2. **Map the company -> build a mirror (duplicate) -> test attack and heal in the mirror -> apply the
    same fix to the real company -> lock it.** Never test attacks on the real/prod system; the mirror
@@ -35,7 +35,7 @@ Do not ask him to repeat these points.
    techniques, and every technique has heal layers (close -> lock -> contain -> shield -> detect ->
    respond). New tools or techniques must keep this true; tests enforce it.
 4. **Knowledge grows every day, many tools at once.** Not only the 133 A-poc tools: new packs
-   (IoT/OT first, in `engine/securenetes/intel/catalog/*.yaml`, or any folder in
+   (IoT/OT first, in `internal/intel/catalog/*.yaml`, or any folder in
    `$SECURENETES_CATALOG`) add attack tools, techniques and heal tools with no code change. A pack is
    refused if any tool or technique would be left without a heal plan (and a prevent layer).
    Attackers bring many tools together, so `securenetes intel --tool A B C ...` answers with one
@@ -46,16 +46,15 @@ Do not ask him to repeat these points.
 
 ## What really runs today (tested on real systems, in CI on every PR)
 
-- **`securenetes on <path>`: the core in one switch** (Python today with the full mirror; the Go plugin
-  runs analyze/select/scan/heal/lock for the packs already in Go). analyze -> select the packs that fit -> scan ->
+- **`securenetes on <path>`: the core in one switch** (one Go binary, full loop incl. the real mirror). analyze -> select the packs that fit -> scan ->
   heal (to a copy) -> defend (runtime defences) -> mirror (real API-server twin + Docker attack/heal) ->
   lock -> apply (`--apply`, only after the mirror passed). Plan limits decide how far it goes
-  (Free stops after scan with a heal preview). `engine/securenetes/onboard.py`.
+  (Free stops after scan with a heal preview). `cmd/securenetes/on.go`.
 
 - `securenetes prove`: real containers duplicate the company's databases and web apps on an isolated
   Docker network; attack -> heal -> re-attack -> health. A heal ships only when all three gates pass.
 - `securenetes verify --twin-context sn-mirror` and `respond --twin-context sn-mirror`: a real
-  Kubernetes API server (`engine/tools/mirror-plane.sh`, etcd + kube-apiserver, Pod Security
+  Kubernetes API server (`tools/mirror-plane.sh`, etcd + kube-apiserver, Pod Security
   "restricted", real Tetragon/KubeArmor CRDs) judges every fix and runtime policy before it ships.
 - `securenetes respond`: KubeArmor, Tetragon, NetworkPolicy quarantine/egress, OWASP CRS WAF and a
   respawn plan, grouped by autonomy (auto / audit / approval).
@@ -65,20 +64,21 @@ Do not ask him to repeat these points.
 
 - Free: impressive but limited (scan, viz, json, intel; small limits).
 - Startup ₹2,099 / Business ₹10,999 / Infra ₹25,999 per month: paid gets "max enrich"
-  (fix, lock, choke points, gate, mirror). Prices live in `engine/securenetes/plans.py`.
+  (fix, lock, choke points, gate, mirror). Prices live in `internal/plans/plans.go`.
 - 80% of yearly net profit goes to public benefit.
 
 ## Working rules
 
-- **Go replaces Python. One plugin = one Go binary** (repo root: `cmd/`, `internal/`, `go.mod`;
-  `ARCHITECTURE.md`). Inside it, every domain is a pack (`internal/pack`): each pack says from the files whether it fits, and
-  `securenetes on` switches on only the packs that fit, then scans, heals, tests in the mirror and locks.
-  Python (`engine/`) is retired pack by pack: a pack moves to Go at byte-identical parity
-  (`tools/parity.py`, CI job `go`), and that pack's Python code is deleted in the same PR. Until a pack is in
-  Go, its Python version keeps working; never break a working feature on the way.
+- **Go only. One plugin = one Go binary** (repo root: `cmd/`, `internal/`, `go.mod`; `ARCHITECTURE.md`).
+  The Python engine is retired: every piece was ported at parity (3,719 real-world findings identical, golden
+  files, every billing/API test) and deleted. Do not add Python back. Inside the binary every domain is a pack
+  (`internal/pack`): each pack says from the files whether it fits, and `securenetes on` switches on only the
+  packs that fit, then scans, heals, tests in the mirror and locks. The gate, control-plane API
+  (`securenetes api serve`), billing (`securenetes billing`) and the Action's PR comment are the same binary.
 
 - Product depth comes before the trademark.
 - Auto-fix only when it is safe (e.g. dependency bumps stay within the same major version);
   destructive actions need approval.
-- Run `cd engine && python3 -m pytest -q` before every push; CI must be green.
+- Run `gofmt -l cmd internal` (must be empty), `go vet ./...` and `go test ./...` before every push; CI must be
+  green. Real mirror: `tools/mirror-plane.sh start` then `SN_MIRROR_CONTEXT=sn-mirror SN_DOCKER_MIRROR=1 go test ./...`.
 - Reply to the founder in Hinglish.

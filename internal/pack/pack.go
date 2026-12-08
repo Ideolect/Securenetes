@@ -3,25 +3,35 @@
 package pack
 
 import (
+	"io"
 	"io/fs"
 	"path/filepath"
 	"sort"
 
+	"github.com/mzpworkspace/securenetes/internal/k8s"
 	"github.com/mzpworkspace/securenetes/internal/rules"
 )
 
 // Status of a pack in this build.
 const (
-	Ready     = "ready"     // detects, scans and heals in Go
-	Porting   = "porting"   // detected; its Go port is in progress (the Python CLI still runs it)
-	Collector = "collector" // detected; needs a collector to read the real system
+	Ready     = "ready"     // detects, scans and heals
+	Collector = "collector" // detected; needs a collector to read the real system (its heal plan is ready)
 )
+
+// Opts are run options every pack gets.
+type Opts struct {
+	Online bool      // look advisories up online (OSV)
+	Warn   io.Writer // warnings about unreadable files
+}
 
 // Heal is the result of healing a copy.
 type Heal struct {
 	Healed  []rules.Finding // holes the fix closed (re-scanned to prove it)
 	Manual  []rules.Finding // holes a person must fix (solution given)
+	After   []rules.Finding // what a re-scan of the healed copy still finds
 	Written []string        // files of the healed copy
+	// Apply writes the same heal to the real files (called only after the mirror passed).
+	Apply func() ([]string, error)
 }
 
 // Pack is one plug in the plugin.
@@ -31,9 +41,9 @@ type Pack interface {
 	// Match reports whether a file is evidence that this pack fits.
 	Match(path string, head func() string) bool
 	// Scan finds holes in the given roots.
-	Scan(roots []string) ([]rules.Finding, error)
+	Scan(roots []string, o Opts) ([]rules.Finding, error)
 	// Heal writes a healed copy into out and re-scans it.
-	Heal(roots []string, out string) (*Heal, error)
+	Heal(roots []string, out string, o Opts) (*Heal, error)
 }
 
 var registry []Pack
@@ -96,6 +106,13 @@ func Analyze(roots []string) Profile {
 			visit(path)
 			return nil
 		})
+	}
+	if len(ev["kubernetes"]) > 0 { // databases are found inside the manifests, by image or port
+		for _, d := range k8s.Load(roots, io.Discard) {
+			if rules.DBEngine(d) != "" && len(ev["databases"]) < 5 {
+				ev["databases"] = append(ev["databases"], d.Ref())
+			}
+		}
 	}
 	n := len(ev)
 	size := "startup"

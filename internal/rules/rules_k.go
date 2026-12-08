@@ -1,6 +1,6 @@
 package rules
 
-// SN016-SN034: the rest of the OWASP Kubernetes Top 10, ported from engine/securenetes/rules_k.py.
+// SN016-SN034: the rest of the OWASP Kubernetes Top 10, ported from the retired Python engine at parity.
 
 import (
 	"fmt"
@@ -447,7 +447,7 @@ func secretInConfigMap(d k8s.Doc, _ []k8s.Doc) []string {
 	data := k8s.Map(d["data"])
 	var out []string
 	for _, k := range k8s.Keys(data) {
-		if k8s.Truthy(data[k]) && secretName.MatchString(k) {
+		if k8s.Truthy(data[k]) && SecretName.MatchString(k) {
 			out = append(out, fmt.Sprintf("ConfigMap key '%s' looks like a secret; ConfigMaps are readable by many roles", k))
 		}
 	}
@@ -546,7 +546,7 @@ var removedAPIs = map[apiKey]string{
 	{"storage.k8s.io/v1beta1", "StorageClass"}: "1.22", {"storage.k8s.io/v1beta1", "VolumeAttachment"}: "1.22",
 }
 
-// EOL is upstream end of life per Kubernetes minor (kubernetes.io/releases); keep in step with rules_k.py.
+// EOL is upstream end of life per Kubernetes minor (kubernetes.io/releases); update it each Kubernetes release.
 var EOL = map[int]time.Time{
 	32: time.Date(2026, 2, 28, 0, 0, 0, 0, time.UTC), 33: time.Date(2026, 6, 28, 0, 0, 0, 0, time.UTC),
 	34: time.Date(2026, 10, 27, 0, 0, 0, 0, time.UTC), 35: time.Date(2027, 2, 28, 0, 0, 0, 0, time.UTC),
@@ -627,7 +627,7 @@ var KRules = []*Rule{
 		Solution: "Remove hostPort; expose the app through a Service instead."},
 	{ID: "SN018", Title: "Unsafe kernel settings", Severity: "high", Check: kernel,
 		Solution: "Drop procMount: Unmasked and unsafe sysctls; set node-level tuning on the node, not in pods."},
-	{ID: "SN019", Title: "Image with known CVEs", Severity: "high", Check: func(k8s.Doc, []k8s.Doc) []string { return nil },
+	{ID: "SN019", Title: "Image with known CVEs", Severity: "high", Check: cveCheck,
 		Solution: "Rebuild on a patched base image or bump the package to the fixed version, then pin the new digest."},
 	{ID: "SN020", Title: "RBAC escalation verbs", Severity: "high", Check: rbacEscalation,
 		Solution: "Remove escalate/bind/impersonate, pod create/exec, nodes/proxy and token create from roles that don't " +

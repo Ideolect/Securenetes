@@ -1,0 +1,884 @@
+{
+ "close": [
+  {
+   "stage": "close",
+   "tool": "Securenetes fix",
+   "layer": "cluster",
+   "mode": "prevent",
+   "autonomy": "auto",
+   "how": "remove static token files, legacy token Secrets and kubeconfig secrets",
+   "url": "",
+   "technique": "T1078"
+  },
+  {
+   "stage": "close",
+   "tool": "Securenetes fix",
+   "layer": "cluster",
+   "mode": "prevent",
+   "autonomy": "auto",
+   "how": "remove static token files and anonymous auth",
+   "url": "",
+   "technique": "T1110"
+  },
+  {
+   "stage": "close",
+   "tool": "Securenetes fix",
+   "layer": "cluster",
+   "mode": "prevent",
+   "autonomy": "auto",
+   "how": "close anonymous API/kubelet access and public dashboards",
+   "url": "",
+   "technique": "T1133"
+  },
+  {
+   "stage": "close",
+   "tool": "Securenetes fix",
+   "layer": "cluster",
+   "mode": "prevent",
+   "autonomy": "approval",
+   "how": "ClusterIP + password from a Secret for every database",
+   "url": "",
+   "technique": "T1213"
+  },
+  {
+   "stage": "close",
+   "tool": "Securenetes fix",
+   "layer": "cluster",
+   "mode": "prevent",
+   "autonomy": "auto",
+   "how": "automountServiceAccountToken: false",
+   "url": "",
+   "technique": "T1552.007"
+  },
+  {
+   "stage": "close",
+   "tool": "Securenetes fix",
+   "layer": "cluster",
+   "mode": "prevent",
+   "autonomy": "auto",
+   "how": "remove direct exposure (ClusterIP behind an authenticated Ingress)",
+   "url": "",
+   "technique": "T1595"
+  },
+  {
+   "stage": "close",
+   "tool": "Securenetes fix",
+   "layer": "cluster",
+   "mode": "prevent",
+   "autonomy": "approval",
+   "how": "remove pods/exec from roles that do not need it",
+   "url": "",
+   "technique": "T1609"
+  },
+  {
+   "stage": "close",
+   "tool": "Securenetes fix",
+   "layer": "cluster",
+   "mode": "prevent",
+   "autonomy": "auto",
+   "how": "drop privileged, hostPath, host namespaces, add seccomp",
+   "url": "",
+   "technique": "T1611"
+  },
+  {
+   "stage": "close",
+   "tool": "Securenetes fix",
+   "layer": "cluster",
+   "mode": "prevent",
+   "autonomy": "auto",
+   "how": "least-privilege RBAC, no kubelet read-only port",
+   "url": "",
+   "technique": "T1613"
+  },
+  {
+   "stage": "close",
+   "tool": "Securenetes fix",
+   "layer": "cluster",
+   "mode": "prevent",
+   "autonomy": "auto",
+   "how": "drop NET_RAW and hostNetwork",
+   "url": "",
+   "technique": "T1040"
+  },
+  {
+   "stage": "close",
+   "tool": "Securenetes fix",
+   "layer": "cluster",
+   "mode": "prevent",
+   "autonomy": "auto",
+   "how": "seccomp RuntimeDefault, upgrade end-of-life Kubernetes",
+   "url": "",
+   "technique": "T1068"
+  },
+  {
+   "stage": "close",
+   "tool": "Securenetes fix",
+   "layer": "cluster",
+   "mode": "prevent",
+   "autonomy": "auto",
+   "how": "read-only root filesystem",
+   "url": "",
+   "technique": "T1070"
+  },
+  {
+   "stage": "close",
+   "tool": "Securenetes fix",
+   "layer": "cluster",
+   "mode": "prevent",
+   "autonomy": "auto",
+   "how": "CPU/memory limits",
+   "url": "",
+   "technique": "T1496"
+  },
+  {
+   "stage": "close",
+   "tool": "Securenetes fix",
+   "layer": "cluster",
+   "mode": "prevent",
+   "autonomy": "auto",
+   "how": "no token automount; remove token-create rights",
+   "url": "",
+   "technique": "T1528"
+  },
+  {
+   "stage": "close",
+   "tool": "Securenetes fix",
+   "layer": "cluster",
+   "mode": "prevent",
+   "autonomy": "auto",
+   "how": "short-lived bound tokens only",
+   "url": "",
+   "technique": "T1550.001"
+  },
+  {
+   "stage": "close",
+   "tool": "Securenetes fix",
+   "layer": "cluster",
+   "mode": "prevent",
+   "autonomy": "approval",
+   "how": "move values to Secrets / an external secret store",
+   "url": "",
+   "technique": "T1552.001"
+  },
+  {
+   "stage": "close",
+   "tool": "Securenetes fix",
+   "layer": "cluster",
+   "mode": "prevent",
+   "autonomy": "approval",
+   "how": "delete dangling DNS / ExternalName before the resource",
+   "url": "",
+   "technique": "T1584.001"
+  },
+  {
+   "stage": "close",
+   "tool": "Securenetes fix",
+   "layer": "cluster",
+   "mode": "prevent",
+   "autonomy": "auto",
+   "how": "patch the vulnerable image or dependency (PR)",
+   "url": "",
+   "technique": "T1190"
+  },
+  {
+   "stage": "close",
+   "tool": "Securenetes fix",
+   "layer": "cluster",
+   "mode": "prevent",
+   "autonomy": "auto",
+   "how": "pin images by digest",
+   "url": "",
+   "technique": "T1204.003"
+  },
+  {
+   "stage": "close",
+   "tool": "Securenetes fix",
+   "layer": "cluster",
+   "mode": "prevent",
+   "autonomy": "auto",
+   "how": "resource limits on exposed services",
+   "url": "",
+   "technique": "T1499"
+  }
+ ],
+ "lock": [
+  {
+   "stage": "lock",
+   "tool": "Securenetes gate",
+   "layer": "cluster",
+   "mode": "prevent",
+   "autonomy": "auto",
+   "how": "refuse new CronJobs that break locked rules",
+   "url": "",
+   "technique": "T1053.007"
+  },
+  {
+   "stage": "lock",
+   "tool": "Securenetes gate",
+   "layer": "cluster",
+   "mode": "prevent",
+   "autonomy": "auto",
+   "how": "refuse new cluster-admin / escalating bindings",
+   "url": "",
+   "technique": "T1098.006"
+  },
+  {
+   "stage": "lock",
+   "tool": "Securenetes gate",
+   "layer": "cluster",
+   "mode": "prevent",
+   "autonomy": "auto",
+   "how": "no wildcard / cluster-admin grants",
+   "url": "",
+   "technique": "T1485"
+  },
+  {
+   "stage": "lock",
+   "tool": "Securenetes gate",
+   "layer": "cluster",
+   "mode": "prevent",
+   "autonomy": "auto",
+   "how": "refuse privileged or unsigned pods at admission",
+   "url": "",
+   "technique": "T1610"
+  },
+  {
+   "stage": "lock",
+   "tool": "Kyverno",
+   "layer": "cluster",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "Pod Security + signature policies cluster-wide",
+   "url": "https://kyverno.io",
+   "technique": "T1610"
+  },
+  {
+   "stage": "lock",
+   "tool": "Kyverno",
+   "layer": "cluster",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "reject images whose signature does not match",
+   "url": "https://kyverno.io",
+   "technique": "T1525"
+  },
+  {
+   "stage": "lock",
+   "tool": "Securenetes gate",
+   "layer": "cluster",
+   "mode": "prevent",
+   "autonomy": "auto",
+   "how": "refuse changes that remove audit flags or security agents",
+   "url": "",
+   "technique": "T1562.001"
+  },
+  {
+   "stage": "lock",
+   "tool": "Securenetes gate",
+   "layer": "cluster",
+   "mode": "prevent",
+   "autonomy": "auto",
+   "how": "CI fails if a Secret or kubeconfig is committed again",
+   "url": "",
+   "technique": "T1593"
+  },
+  {
+   "stage": "lock",
+   "tool": "Kyverno",
+   "layer": "cluster",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "verifyImages: only signed images from trusted registries",
+   "url": "https://kyverno.io",
+   "technique": "T1204.003"
+  }
+ ],
+ "contain": [
+  {
+   "stage": "contain",
+   "tool": "NetworkPolicy",
+   "layer": "network",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "only named sources reach admin ports",
+   "url": "https://kubernetes.io/docs/concepts/services-networking/network-policies/",
+   "technique": "T1133"
+  },
+  {
+   "stage": "contain",
+   "tool": "NetworkPolicy",
+   "layer": "network",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "only the app pods reach the database port",
+   "url": "https://kubernetes.io/docs/concepts/services-networking/network-policies/",
+   "technique": "T1213"
+  },
+  {
+   "stage": "contain",
+   "tool": "NetworkPolicy",
+   "layer": "network",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "default-deny between namespaces and pods",
+   "url": "https://kubernetes.io/docs/concepts/services-networking/network-policies/",
+   "technique": "T1046"
+  },
+  {
+   "stage": "contain",
+   "tool": "NetworkPolicy",
+   "layer": "network",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "egress only to kube-dns and named services",
+   "url": "https://kubernetes.io/docs/concepts/services-networking/network-policies/",
+   "technique": "T1048"
+  },
+  {
+   "stage": "contain",
+   "tool": "NetworkPolicy",
+   "layer": "network",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "default-deny egress; allow only named destinations",
+   "url": "https://kubernetes.io/docs/concepts/services-networking/network-policies/",
+   "technique": "T1071"
+  },
+  {
+   "stage": "contain",
+   "tool": "NetworkPolicy",
+   "layer": "network",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "only named pods reach each service",
+   "url": "https://kubernetes.io/docs/concepts/services-networking/network-policies/",
+   "technique": "T1210"
+  },
+  {
+   "stage": "contain",
+   "tool": "NetworkPolicy",
+   "layer": "network",
+   "mode": "prevent",
+   "autonomy": "auto",
+   "how": "block metadata egress so node credentials cannot be stolen",
+   "url": "https://kubernetes.io/docs/concepts/services-networking/network-policies/",
+   "technique": "T1530"
+  },
+  {
+   "stage": "contain",
+   "tool": "NetworkPolicy",
+   "layer": "network",
+   "mode": "prevent",
+   "autonomy": "auto",
+   "how": "block egress to 169.254.169.254 from pods",
+   "url": "https://kubernetes.io/docs/concepts/services-networking/network-policies/",
+   "technique": "T1552.005"
+  },
+  {
+   "stage": "contain",
+   "tool": "NetworkPolicy",
+   "layer": "network",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "default-deny egress blocks reverse tunnels",
+   "url": "https://kubernetes.io/docs/concepts/services-networking/network-policies/",
+   "technique": "T1572"
+  }
+ ],
+ "shield": [
+  {
+   "stage": "shield",
+   "tool": "Coraza WAF",
+   "layer": "edge",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "rate-limit login endpoints",
+   "url": "https://coraza.io",
+   "technique": "T1110"
+  },
+  {
+   "stage": "shield",
+   "tool": "MFA",
+   "layer": "identity",
+   "mode": "prevent",
+   "autonomy": "approval",
+   "how": "sprayed passwords alone do not log in",
+   "url": "",
+   "technique": "T1110"
+  },
+  {
+   "stage": "shield",
+   "tool": "KubeArmor",
+   "layer": "kernel",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "only the database process may read the data directory",
+   "url": "https://kubearmor.io",
+   "technique": "T1213"
+  },
+  {
+   "stage": "shield",
+   "tool": "KubeArmor",
+   "layer": "kernel",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "deny reads of the service-account token path",
+   "url": "https://kubearmor.io",
+   "technique": "T1552.007"
+  },
+  {
+   "stage": "shield",
+   "tool": "Coraza WAF",
+   "layer": "edge",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "CRS scanner rules and rate limits against httpx/ffuf/Nuclei waves",
+   "url": "https://coraza.io",
+   "technique": "T1595"
+  },
+  {
+   "stage": "shield",
+   "tool": "SafeLine WAF",
+   "layer": "edge",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "throttle and tarpit automated scanners at the edge",
+   "url": "https://github.com/chaitin/SafeLine",
+   "technique": "T1595"
+  },
+  {
+   "stage": "shield",
+   "tool": "KubeArmor",
+   "layer": "kernel",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "block exec of shells in pods that never need them",
+   "url": "https://kubearmor.io",
+   "technique": "T1609"
+  },
+  {
+   "stage": "shield",
+   "tool": "KubeArmor",
+   "layer": "kernel",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "deny mounts, ptrace and writes to host paths",
+   "url": "https://kubearmor.io",
+   "technique": "T1611"
+  },
+  {
+   "stage": "shield",
+   "tool": "Tetragon",
+   "layer": "kernel",
+   "mode": "prevent",
+   "autonomy": "approval",
+   "how": "kill on container-escape syscalls (setns, mount, module load)",
+   "url": "https://tetragon.io",
+   "technique": "T1611"
+  },
+  {
+   "stage": "shield",
+   "tool": "KubeArmor",
+   "layer": "kernel",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "protect the security agents' files and processes",
+   "url": "https://kubearmor.io",
+   "technique": "T1562.001"
+  },
+  {
+   "stage": "shield",
+   "tool": "ASR rules",
+   "layer": "host",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "tamper protection: AMSI and AV cannot be switched off",
+   "url": "https://learn.microsoft.com/defender-endpoint/attack-surface-reduction",
+   "technique": "T1562.001"
+  },
+  {
+   "stage": "shield",
+   "tool": "Coraza WAF",
+   "layer": "edge",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "virtual patch: block the exploit pattern until the fix ships",
+   "url": "https://coraza.io",
+   "technique": "T1190"
+  },
+  {
+   "stage": "shield",
+   "tool": "Tetragon",
+   "layer": "kernel",
+   "mode": "prevent",
+   "autonomy": "approval",
+   "how": "kill the web process if it spawns a shell after exploitation",
+   "url": "https://tetragon.io",
+   "technique": "T1190"
+  },
+  {
+   "stage": "shield",
+   "tool": "Coraza WAF",
+   "layer": "edge",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "rate limits and slow-request protection",
+   "url": "https://coraza.io",
+   "technique": "T1499"
+  }
+ ],
+ "detect": [
+  {
+   "stage": "detect",
+   "tool": "Audit logging",
+   "layer": "cluster",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "record CronJob creation",
+   "url": "",
+   "technique": "T1053.007"
+  },
+  {
+   "stage": "detect",
+   "tool": "Audit logging",
+   "layer": "cluster",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "record who used which identity",
+   "url": "",
+   "technique": "T1078"
+  },
+  {
+   "stage": "detect",
+   "tool": "Audit logging",
+   "layer": "cluster",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "alert on RBAC changes",
+   "url": "",
+   "technique": "T1098.006"
+  },
+  {
+   "stage": "detect",
+   "tool": "Audit logging",
+   "layer": "cluster",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "alert on mass deletes",
+   "url": "",
+   "technique": "T1485"
+  },
+  {
+   "stage": "detect",
+   "tool": "Falco",
+   "layer": "kernel",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "alert on kubectl exec / interactive shells",
+   "url": "https://falco.org",
+   "technique": "T1609"
+  },
+  {
+   "stage": "detect",
+   "tool": "Audit logging",
+   "layer": "cluster",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "flag unusual list/watch on secrets",
+   "url": "",
+   "technique": "T1613"
+  },
+  {
+   "stage": "detect",
+   "tool": "Falco",
+   "layer": "kernel",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "alert on packet capture tools in containers",
+   "url": "https://falco.org",
+   "technique": "T1040"
+  },
+  {
+   "stage": "detect",
+   "tool": "Tetragon",
+   "layer": "kernel",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "flag privilege changes (setuid, capset) inside containers",
+   "url": "https://tetragon.io",
+   "technique": "T1068"
+  },
+  {
+   "stage": "detect",
+   "tool": "Wazuh",
+   "layer": "host",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "Windows/Linux privilege-escalation rules",
+   "url": "https://wazuh.com",
+   "technique": "T1068"
+  },
+  {
+   "stage": "detect",
+   "tool": "Audit logging",
+   "layer": "cluster",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "remote, append-only log storage",
+   "url": "",
+   "technique": "T1070"
+  },
+  {
+   "stage": "detect",
+   "tool": "Falco",
+   "layer": "kernel",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "alert on miner processes and pool connections",
+   "url": "https://falco.org",
+   "technique": "T1496"
+  },
+  {
+   "stage": "detect",
+   "tool": "Wazuh",
+   "layer": "host",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "alert on bulk reads of credential files on hosts",
+   "url": "https://wazuh.com",
+   "technique": "T1552.001"
+  },
+  {
+   "stage": "detect",
+   "tool": "Audit logging",
+   "layer": "cluster",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "ship logs off the node so they cannot be silenced locally",
+   "url": "",
+   "technique": "T1562.001"
+  },
+  {
+   "stage": "detect",
+   "tool": "Falco",
+   "layer": "kernel",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "alert when security agents or audit config are touched",
+   "url": "https://falco.org",
+   "technique": "T1562.001"
+  },
+  {
+   "stage": "detect",
+   "tool": "Falco",
+   "layer": "kernel",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "alert on scanners (nmap, masscan) inside pods",
+   "url": "https://falco.org",
+   "technique": "T1046"
+  },
+  {
+   "stage": "detect",
+   "tool": "Tetragon",
+   "layer": "kernel",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "flag high-volume DNS or unusual protocols",
+   "url": "https://tetragon.io",
+   "technique": "T1048"
+  },
+  {
+   "stage": "detect",
+   "tool": "Tetragon",
+   "layer": "kernel",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "flag new outbound connections from workloads",
+   "url": "https://tetragon.io",
+   "technique": "T1071"
+  },
+  {
+   "stage": "detect",
+   "tool": "Wazuh",
+   "layer": "host",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "C2 beacon rules on Windows and Linux hosts",
+   "url": "https://wazuh.com",
+   "technique": "T1071"
+  },
+  {
+   "stage": "detect",
+   "tool": "Tetragon",
+   "layer": "kernel",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "flag connections to the metadata IP",
+   "url": "https://tetragon.io",
+   "technique": "T1552.005"
+  },
+  {
+   "stage": "detect",
+   "tool": "Falco",
+   "layer": "kernel",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "alert on tunnelling tools (ligolo, chisel, socat)",
+   "url": "https://falco.org",
+   "technique": "T1572"
+  }
+ ],
+ "respond": [
+  {
+   "stage": "respond",
+   "tool": "Secret rotation",
+   "layer": "app",
+   "mode": "respond",
+   "autonomy": "approval",
+   "how": "rotate leaked tokens/keys; prefer short-lived OIDC",
+   "url": "",
+   "technique": "T1078"
+  },
+  {
+   "stage": "respond",
+   "tool": "Velociraptor",
+   "layer": "host",
+   "mode": "respond",
+   "autonomy": "approval",
+   "how": "collect evidence and contain affected nodes",
+   "url": "https://docs.velociraptor.app",
+   "technique": "T1485"
+  },
+  {
+   "stage": "respond",
+   "tool": "Velociraptor",
+   "layer": "host",
+   "mode": "respond",
+   "autonomy": "approval",
+   "how": "ransomware triage across hosts",
+   "url": "https://docs.velociraptor.app",
+   "technique": "T1485"
+  },
+  {
+   "stage": "respond",
+   "tool": "Pod respawn",
+   "layer": "cluster",
+   "mode": "respond",
+   "autonomy": "approval",
+   "how": "recreate the pod from a clean image after an escape attempt",
+   "url": "",
+   "technique": "T1611"
+  },
+  {
+   "stage": "respond",
+   "tool": "Copacetic",
+   "layer": "image",
+   "mode": "respond",
+   "autonomy": "auto",
+   "how": "patch vulnerable OS packages in the image",
+   "url": "https://project-copacetic.github.io/copacetic/",
+   "technique": "T1068"
+  },
+  {
+   "stage": "respond",
+   "tool": "Pod respawn",
+   "layer": "cluster",
+   "mode": "respond",
+   "autonomy": "approval",
+   "how": "kill the miner pod and recreate from the signed image",
+   "url": "",
+   "technique": "T1496"
+  },
+  {
+   "stage": "respond",
+   "tool": "Pod respawn",
+   "layer": "cluster",
+   "mode": "respond",
+   "autonomy": "approval",
+   "how": "replace pods running a tampered tag from the signed digest",
+   "url": "",
+   "technique": "T1525"
+  },
+  {
+   "stage": "respond",
+   "tool": "Secret rotation",
+   "layer": "app",
+   "mode": "respond",
+   "autonomy": "approval",
+   "how": "revoke stolen service-account tokens",
+   "url": "",
+   "technique": "T1528"
+  },
+  {
+   "stage": "respond",
+   "tool": "Secret rotation",
+   "layer": "app",
+   "mode": "respond",
+   "autonomy": "approval",
+   "how": "revoke the reused token",
+   "url": "",
+   "technique": "T1550.001"
+  },
+  {
+   "stage": "respond",
+   "tool": "Secret rotation",
+   "layer": "app",
+   "mode": "respond",
+   "autonomy": "approval",
+   "how": "rotate values found in env, ConfigMaps, git or images",
+   "url": "",
+   "technique": "T1552.001"
+  },
+  {
+   "stage": "respond",
+   "tool": "Secret rotation",
+   "layer": "app",
+   "mode": "respond",
+   "autonomy": "approval",
+   "how": "rotate anything found in public git history",
+   "url": "",
+   "technique": "T1593"
+  },
+  {
+   "stage": "respond",
+   "tool": "Velociraptor",
+   "layer": "host",
+   "mode": "respond",
+   "autonomy": "approval",
+   "how": "hunt the beacon's persistence on nodes and quarantine",
+   "url": "https://docs.velociraptor.app",
+   "technique": "T1071"
+  },
+  {
+   "stage": "respond",
+   "tool": "Copacetic",
+   "layer": "image",
+   "mode": "respond",
+   "autonomy": "auto",
+   "how": "patch OS packages in the running image tag, then redeploy",
+   "url": "https://project-copacetic.github.io/copacetic/",
+   "technique": "T1190"
+  },
+  {
+   "stage": "respond",
+   "tool": "Copacetic",
+   "layer": "image",
+   "mode": "respond",
+   "autonomy": "auto",
+   "how": "patch the vulnerable internal service image",
+   "url": "https://project-copacetic.github.io/copacetic/",
+   "technique": "T1210"
+  },
+  {
+   "stage": "respond",
+   "tool": "Secret rotation",
+   "layer": "app",
+   "mode": "respond",
+   "autonomy": "approval",
+   "how": "rotate cloud keys; move to workload identity",
+   "url": "",
+   "technique": "T1530"
+  }
+ ]
+}

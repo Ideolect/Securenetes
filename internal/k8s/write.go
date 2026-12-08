@@ -108,3 +108,24 @@ func clone(v any) any {
 	}
 	return v
 }
+
+// CloneValue deep-copies any YAML value (keeping mapping order).
+func CloneValue(v any) any { return clone(v) }
+
+// DecodeAll parses a YAML stream like PyYAML's safe_load_all (repeated keys, merges, YAML 1.1 booleans).
+func DecodeAll(raw []byte) ([]any, error) { return decodeAll(raw) }
+
+// SetKeys records the key order of a mapping built in Go.
+func SetKeys(m map[string]any, keys []string) { setKeys(m, keys) }
+
+// MarshalValue writes one YAML document keeping mapping order.
+func MarshalValue(v any) ([]byte, error) {
+	var buf bytes.Buffer
+	enc := yaml.NewEncoder(&buf)
+	enc.SetIndent(2)
+	if err := enc.Encode(toNode(v)); err != nil {
+		return nil, err
+	}
+	_ = enc.Close()
+	return buf.Bytes(), nil
+}

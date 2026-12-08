@@ -1,21 +1,88 @@
 # Securenetes
 
-Kubernetes and CI/CD holes, found and closed for good. Every finding leads with its **solution**.
+![build](https://github.com/mzpworkspace/securenetes/actions/workflows/securenetes.yml/badge.svg)
+![go](https://img.shields.io/badge/go-1.24-00ADD8)
+![licence](https://img.shields.io/badge/licence-proprietary-lightgrey)
 
-Attack → defence → heal in one loop: map the infra as a graph, find the attack paths, pick the fewest fixes
-that cut them all (choke points), verify each fix, and lock it so the hole never comes back.
+**One plugin that finds every hole in your infra, proves the fix on a duplicate, heals it and locks it.**
+Every finding leads with its **solution**.
 
-## Repository layout
+Attack → defence → heal: map the infra as a graph, find the attack paths, pick the fewest fixes that cut them
+all (choke points), heal a copy, test attack and heal on a mirror (a real Kubernetes API server and real
+Docker containers), apply only what passed, lock it so the hole never comes back, and fight live attacks with
+runtime defences.
 
-| Folder | What it is | Run |
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph plugin["securenetes (one static Go binary)"]
+    A[analyze] --> S[select packs that fit]
+    S --> SC[scan]
+    SC --> H[heal a copy]
+    H --> D[defend: runtime policies]
+    D --> M[mirror: API-server twin + Docker attack/heal]
+    M --> L[lock]
+    L --> AP[apply real files, only if the mirror passed]
+  end
+  subgraph packs
+    K[kubernetes] --- DB[databases] --- CI[cicd] --- DP[deps]
+    C[containers / cloud / hosts / windows-ad / iot: collector needed]
+  end
+  S -.-> packs
+  plugin --> G[admission gate]
+  plugin --> R[PR report + comment]
+  API[control plane: GitHub App] --> plugin
+  B[billing: UPI, Razorpay, Stripe, PayPal -> signed licence] --> plugin
+```
+
+## What it does (all in Go, tested on real systems)
+
+| Capability | Command |
+|---|---|
+| Switch everything on: analyze, select packs, scan, heal, defend, mirror, lock, apply | `securenetes on PATH [--apply]` |
+| Kubernetes: 42 rules (all OWASP K8s Top 10, databases), attack graph, choke points | `scan`, `graph`, `chokepoints`, `viz` |
+| CI/CD: 10 rules (9/10 OWASP CI/CD Top 10) with safe fixes | `cicd PATH [--fix]` |
+| Dependencies: npm, composer, pip, poetry, pipenv via OSV; same-major safe bumps | `deps PATH [--fix]` |
+| ATT&CK intel: 133 red-team tools + growing YAML catalog (IoT pack), heal plan per tool / many tools | `intel PATH`, `intel --tool A B C` |
+| Mirror: real API server judges heals and runtime defences; Docker attack → heal → re-attack | `verify`, `prove`, `mirror` |
+| Fight back live: KubeArmor / Tetragon / NetworkPolicy quarantine / OWASP CRS WAF / respawn | `respond PATH [--compromised W]` |
+| Admission gate (ValidatingWebhook) | `gate --cert --key` |
+| Knowledge index (SQLite FTS5, Hinglish words), answers fixes first | `knowledge build`, `ask "..."` |
+| PR report + one PR comment, GitHub Action | `report`, `comment`, [`action/`](action/) |
+| Control plane (GitHub App webhooks, install binding, tenant isolation) | `api serve` |
+| Billing: UPI direct, Razorpay, Stripe, PayPal (USD); signed Ed25519 licences; [VPS deploy](deploy/billing/README.md) | `billing ...` |
+
+A domain Securenetes cannot read yet is shown as **collector needed** with its heal plan, never as covered.
+
+## Quick start
+
+```bash
+CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o securenetes ./cmd/securenetes
+./securenetes on examples/vulnerable            # Free: analyze, select, scan, heal preview
+./securenetes scan examples/vulnerable --json
+tools/mirror-plane.sh start                     # real API-server mirror (context sn-mirror)
+./securenetes --license TOKEN on . --apply      # paid: heal passes the mirror, then the real files
+docker build -t securenetes .                   # 24 MB distroless image, non-root
+```
+
+Exit codes: `0` ok, `1` a heal or the mirror failed, `2` `--fail-on` hit, `3` a locked hole came back,
+`4` your plan does not include that.
+
+### Environment
+
+| Variable | Used by | What |
 |---|---|---|
-| [`engine/`](engine/) | The core: 41 Kubernetes rules (all OWASP K8s Top 10, incl. databases), 10 CI/CD rules (9/10 OWASP CI/CD Top 10), dependency scan (npm, composer, pip via OSV), attack graph to company data, choke points, ATT&CK intel (133 red-team tools), knowledge index, mirror dual gate, licences, billing server | `pip install ./engine` then `securenetes --help` |
-| [`action/`](action/) | GitHub Action: scans each PR, comments the fix first, fails on high/critical or a locked regression, can open a fix PR | `uses: mzpworkspace/securenetes/action@main` |
-| [`api/`](api/) | Control plane (FastAPI): GitHub App webhooks, install binding, scan jobs, reports, tenants | `uvicorn --factory securenetes_api.main:create_app` |
-| [`web/`](web/) | Dashboard (Next.js): repos, reports, connect GitHub, plans | `npm install && npm run dev` |
-| [`deploy/`](deploy/) | Admission gate for a cluster | `kubectl apply -f deploy/` |
+| `SECURENETES_LICENSE` / `SECURENETES_LICENSE_FILE` | CLI, gate | licence token / file (default `~/.config/securenetes/license`) |
+| `SECURENETES_BILLING_URL`, `SECURENETES_API_KEY` | `license pull` | where to fetch this tenant's licence |
+| `SN_DOCKER` | `prove`, `on` | docker command, e.g. `sudo docker` |
+| `SN_SIGNING_KEY`, `SN_SIGNING_KID`, `SN_ADMIN_TOKEN`, `SN_DB` | `billing` | licence signing key (from `billing keygen`), admin token (32+), database |
+| `SN_PUBLIC_URL`, `SN_UPI_VPA`, `SN_UPI_NAME`, `SN_ENABLE_TEST_PLAN` | `billing` | return URL for Stripe/PayPal; direct UPI to your UPI ID; hidden ₹1/$1 test plan |
+| `RAZORPAY_*`, `STRIPE_SECRET_KEY` + `STRIPE_WEBHOOK_SECRET`, `PAYPAL_CLIENT_ID` + `PAYPAL_CLIENT_SECRET` + `PAYPAL_WEBHOOK_ID` (+ `PAYPAL_LIVE=1`) | `billing` | each payment provider is on only when its keys are set; see [deploy/billing](deploy/billing/README.md) |
+| `GITHUB_WEBHOOK_SECRET`, `SN_STATE_SECRET`, `SN_ADMIN_TOKEN`, `GITHUB_APP_SLUG`, `SN_API_DB` | `api serve` | GitHub App control plane (secrets 32+ chars) |
+| `SECURENETES_CATALOG` | `intel` | extra catalog folders (new tools/techniques with no code change) |
 
-## Use it in a repo today
+## Use it in a repo
 
 ```yaml
 # .github/workflows/securenetes.yml in the customer's repo
@@ -39,13 +106,30 @@ jobs:
 
 The code never leaves the customer's CI: the runner sends only findings to the API.
 
+## Project structure
+
+```
+cmd/securenetes/     the one binary: every command (on, scan, ..., gate, api, billing)
+internal/pack/       the plugin: packs say from the files whether they fit
+internal/rules/      Kubernetes rules + fixes          internal/cicd/  internal/deps/
+internal/graph/      attack graph, choke points        internal/intel/ ATT&CK, tools, heal layers, catalog
+internal/heal/       heal a copy, switch, lock         internal/mirror/ API-server twin, canaries, CRDs
+internal/prove/      Docker attack/heal mirror         internal/respond/ runtime defences
+internal/gate/       admission webhook                 internal/report/ PR Markdown
+internal/knowledge/  SQLite FTS5 index                 internal/visualize/ HTML attack graph
+internal/license/    Ed25519 licences, plans gating    internal/plans/  prices (paise)
+internal/billing/    UPI/Razorpay/Stripe/PayPal           internal/api/   control plane
+action/  GitHub Action    deploy/  admission gate    examples/  test companies    testdata/  edge cases + golden
+schemas/ contracts        tools/mirror-plane.sh      web/  dashboard (Next.js)
+```
+
 ## Tests
 
 ```bash
-cd engine && pytest -q     # rules, graph, choke points, intel, billing, CI/CD, report
-cd action && pytest -q     # PR comment, action.yml safety
-cd api && pytest -q        # webhook signatures, install binding, tenant isolation
-cd web && npm run build    # dashboard builds
+go test ./...                                                      # everything
+SN_MIRROR_CONTEXT=sn-mirror SN_DOCKER_MIRROR=1 go test ./... -run 'Real|Defence|OurFix'   # real mirror
+SN_GOAT=/tmp/kubernetes-goat go test ./internal/rules -run TestGoat -v                   # Goat score
+cd web && npm run build
 ```
 
 ## Licence

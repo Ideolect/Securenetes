@@ -1,4 +1,4 @@
-// Package license verifies Securenetes licences offline, exactly like engine/securenetes/license.py:
+// Package license verifies Securenetes licences offline (the billing server signs them, see signer.go):
 // token SN1.<base64url(payload JSON)>.<base64url(Ed25519 signature over "SN1.<payload part>")>.
 // No valid licence = the Free plan, never a crash.
 package license
@@ -11,9 +11,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 	"time"
+
+	"github.com/mzpworkspace/securenetes/internal/plans"
 )
 
 const (
@@ -22,10 +23,21 @@ const (
 	maxToken  = 8192
 )
 
-// PublicKeys may sign licences: key id -> base64 raw Ed25519 public key. Keep in step with
-// engine/securenetes/keys.py. Deliberately not read from the environment (anyone could add their own key).
+// PublicKeys may sign licences: key id -> base64 raw Ed25519 public key (from `securenetes billing keygen`).
+// Deliberately not read from the environment (anyone could add their own key).
 var PublicKeys = map[string]string{
 	// "sn-2026-12": "PASTE_PUBLIC_KEY_FROM_KEYGEN",
+}
+
+// BuildKID and BuildPublicKey add one more trusted key at build time (the release build, not the environment):
+//
+//	go build -ldflags "-X .../internal/license.BuildKID=sn-2026-12 -X .../internal/license.BuildPublicKey=BASE64"
+var BuildKID, BuildPublicKey string
+
+func init() {
+	if BuildKID != "" && BuildPublicKey != "" {
+		PublicKeys[BuildKID] = BuildPublicKey
+	}
 }
 
 // FreeFeatures are what every user gets.
@@ -33,11 +45,13 @@ var FreeFeatures = []string{"scan", "viz", "json", "intel"}
 
 // Entitlement is what this run may do.
 type Entitlement struct {
-	Plan      string
-	Features  map[string]bool
-	Tenant    string
-	ExpiresAt int64
-	Problem   string // why we fell back to Free, if we did
+	Plan       string
+	Features   map[string]bool
+	Limits     map[string]int
+	Tenant     string
+	TenantName string
+	ExpiresAt  int64
+	Problem    string // why we fell back to Free, if we did
 }
 
 // Allows reports whether a feature is in the plan.
@@ -49,7 +63,11 @@ func Free(problem string) Entitlement {
 	for _, x := range FreeFeatures {
 		f[x] = true
 	}
-	return Entitlement{Plan: "free", Features: f, Problem: problem}
+	l := map[string]int{}
+	for k, v := range FreeLimits {
+		l[k] = v
+	}
+	return Entitlement{Plan: "free", Features: f, Limits: l, Problem: problem}
 }
 
 func b64d(s string) ([]byte, error) {
@@ -118,7 +136,15 @@ func FromPayload(p map[string]any) Entitlement {
 		}
 	}
 	exp, _ := p["exp"].(float64)
-	return Entitlement{Plan: fmt.Sprint(p["plan"]), Features: f, Tenant: fmt.Sprint(p["tenant"]), ExpiresAt: int64(exp)}
+	l := map[string]int{}
+	for k, v := range p["limits"].(map[string]any) {
+		if n, ok := v.(float64); ok {
+			l[k] = int(n)
+		}
+	}
+	name, _ := p["tenant_name"].(string)
+	return Entitlement{Plan: fmt.Sprint(p["plan"]), Features: f, Limits: l, Tenant: fmt.Sprint(p["tenant"]),
+		TenantName: name, ExpiresAt: int64(exp)}
 }
 
 func defaultPath() string {
@@ -164,25 +190,8 @@ func Load(flagValue string) Entitlement {
 
 // CheapestPlanWith names the cheapest plan that includes a feature (for upgrade messages).
 func CheapestPlanWith(feature string) string {
-	plans := []struct {
-		name string
-		f    []string
-	}{
-		{"Free", FreeFeatures},
-		{"Startup", []string{"scan", "viz", "json", "intel", "switch", "fix", "lock", "chokepoints"}},
-		{"Business", []string{"scan", "viz", "json", "intel", "switch", "fix", "lock", "chokepoints", "gate", "mirror"}},
-	}
-	for _, p := range plans {
-		i := sort.SearchStrings(sorted(p.f), feature)
-		if s := sorted(p.f); i < len(s) && s[i] == feature {
-			return p.name
-		}
+	if p := plans.CheapestWith(feature); p != "" {
+		return p
 	}
 	return "Infra"
-}
-
-func sorted(l []string) []string {
-	c := append([]string{}, l...)
-	sort.Strings(c)
-	return c
 }

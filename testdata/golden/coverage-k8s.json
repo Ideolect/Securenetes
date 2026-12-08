@@ -1,0 +1,151 @@
+[
+ {
+  "risk": "K01",
+  "title": "Insecure Workload Configurations",
+  "rules": [
+   "SN001",
+   "SN002",
+   "SN003",
+   "SN004",
+   "SN005",
+   "SN007",
+   "SN008",
+   "SN009",
+   "SN016",
+   "SN017",
+   "SN018",
+   "SN042"
+  ],
+  "auto_fix": [
+   "SN001",
+   "SN002",
+   "SN003",
+   "SN005",
+   "SN007",
+   "SN008",
+   "SN009",
+   "SN016",
+   "SN042"
+  ],
+  "engine": ""
+ },
+ {
+  "risk": "K02",
+  "title": "Supply Chain Vulnerabilities",
+  "rules": [
+   "SN006",
+   "SN019",
+   "SN036",
+   "SN037",
+   "SN038"
+  ],
+  "auto_fix": [],
+  "engine": ""
+ },
+ {
+  "risk": "K03",
+  "title": "Overly Permissive RBAC Configurations",
+  "rules": [
+   "SN011",
+   "SN012",
+   "SN013",
+   "SN020",
+   "SN021"
+  ],
+  "auto_fix": [
+   "SN011"
+  ],
+  "engine": ""
+ },
+ {
+  "risk": "K04",
+  "title": "Lack of Centralized Policy Enforcement",
+  "rules": [
+   "SN022"
+  ],
+  "auto_fix": [
+   "SN022"
+  ],
+  "engine": "admission gate (`securenetes gate`) blocks risky objects cluster-wide"
+ },
+ {
+  "risk": "K05",
+  "title": "Inadequate Logging and Monitoring",
+  "rules": [
+   "SN023",
+   "SN024"
+  ],
+  "auto_fix": [],
+  "engine": "switch + regression lock report every change that adds a hole"
+ },
+ {
+  "risk": "K06",
+  "title": "Broken Authentication Mechanisms",
+  "rules": [
+   "SN021",
+   "SN025",
+   "SN026",
+   "SN030",
+   "SN031",
+   "SN038",
+   "SN040"
+  ],
+  "auto_fix": [],
+  "engine": ""
+ },
+ {
+  "risk": "K07",
+  "title": "Missing Network Segmentation Controls",
+  "rules": [
+   "SN014",
+   "SN015",
+   "SN017",
+   "SN027",
+   "SN035",
+   "SN039",
+   "SN041"
+  ],
+  "auto_fix": [],
+  "engine": ""
+ },
+ {
+  "risk": "K08",
+  "title": "Secrets Management Failures",
+  "rules": [
+   "SN010",
+   "SN011",
+   "SN026",
+   "SN028",
+   "SN029",
+   "SN030",
+   "SN032",
+   "SN037"
+  ],
+  "auto_fix": [
+   "SN011"
+  ],
+  "engine": ""
+ },
+ {
+  "risk": "K09",
+  "title": "Misconfigured Cluster Components",
+  "rules": [
+   "SN030",
+   "SN031",
+   "SN032"
+  ],
+  "auto_fix": [],
+  "engine": ""
+ },
+ {
+  "risk": "K10",
+  "title": "Outdated and Vulnerable Kubernetes Components",
+  "rules": [
+   "SN019",
+   "SN033",
+   "SN034"
+  ],
+  "auto_fix": [],
+  "engine": ""
+ }
+]

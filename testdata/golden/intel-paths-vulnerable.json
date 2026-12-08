@@ -1,0 +1,231 @@
+[
+ {
+  "path": [
+   "internet",
+   "node:escape"
+  ],
+  "hops": [
+   {
+    "from": "internet",
+    "to": "node:escape",
+    "edge": "is granted",
+    "techniques": [
+     "T1133",
+     "T1078"
+    ]
+   }
+  ]
+ },
+ {
+  "path": [
+   "internet",
+   "cluster-admin"
+  ],
+  "hops": [
+   {
+    "from": "internet",
+    "to": "cluster-admin",
+    "edge": "is granted",
+    "techniques": [
+     "T1133",
+     "T1078"
+    ]
+   }
+  ]
+ },
+ {
+  "path": [
+   "internet",
+   "Service/shop/web",
+   "Deployment/shop/web",
+   "Secret/shop/payment-api"
+  ],
+  "hops": [
+   {
+    "from": "internet",
+    "to": "Service/shop/web",
+    "edge": "LoadBalancer",
+    "techniques": [
+     "T1595",
+     "T1190"
+    ]
+   },
+   {
+    "from": "Service/shop/web",
+    "to": "Deployment/shop/web",
+    "edge": "routes to",
+    "techniques": [
+     "T1210"
+    ]
+   },
+   {
+    "from": "Deployment/shop/web",
+    "to": "Secret/shop/payment-api",
+    "edge": "reads",
+    "techniques": [
+     "T1552.001"
+    ]
+   }
+  ]
+ },
+ {
+  "path": [
+   "internet",
+   "Service/shop/web",
+   "Deployment/shop/web",
+   "node:escape"
+  ],
+  "hops": [
+   {
+    "from": "internet",
+    "to": "Service/shop/web",
+    "edge": "LoadBalancer",
+    "techniques": [
+     "T1595",
+     "T1190"
+    ]
+   },
+   {
+    "from": "Service/shop/web",
+    "to": "Deployment/shop/web",
+    "edge": "routes to",
+    "techniques": [
+     "T1210"
+    ]
+   },
+   {
+    "from": "Deployment/shop/web",
+    "to": "node:escape",
+    "edge": "can escape to",
+    "techniques": [
+     "T1611"
+    ]
+   }
+  ]
+ },
+ {
+  "path": [
+   "internet",
+   "Service/shop/cache-public",
+   "Deployment/shop/cache",
+   "Data/shop/cache"
+  ],
+  "hops": [
+   {
+    "from": "internet",
+    "to": "Service/shop/cache-public",
+    "edge": "LoadBalancer",
+    "techniques": [
+     "T1595",
+     "T1190"
+    ]
+   },
+   {
+    "from": "Service/shop/cache-public",
+    "to": "Deployment/shop/cache",
+    "edge": "routes to",
+    "techniques": [
+     "T1210"
+    ]
+   },
+   {
+    "from": "Deployment/shop/cache",
+    "to": "Data/shop/cache",
+    "edge": "stores",
+    "techniques": [
+     "T1213"
+    ]
+   }
+  ]
+ },
+ {
+  "path": [
+   "internet",
+   "Service/shop/web",
+   "Deployment/shop/web",
+   "ServiceAccount/shop/web-sa",
+   "cluster-admin"
+  ],
+  "hops": [
+   {
+    "from": "internet",
+    "to": "Service/shop/web",
+    "edge": "LoadBalancer",
+    "techniques": [
+     "T1595",
+     "T1190"
+    ]
+   },
+   {
+    "from": "Service/shop/web",
+    "to": "Deployment/shop/web",
+    "edge": "routes to",
+    "techniques": [
+     "T1210"
+    ]
+   },
+   {
+    "from": "Deployment/shop/web",
+    "to": "ServiceAccount/shop/web-sa",
+    "edge": "holds token of",
+    "techniques": [
+     "T1552.007",
+     "T1550.001"
+    ]
+   },
+   {
+    "from": "ServiceAccount/shop/web-sa",
+    "to": "cluster-admin",
+    "edge": "is granted",
+    "techniques": [
+     "T1098.006",
+     "T1550.001"
+    ]
+   }
+  ]
+ },
+ {
+  "path": [
+   "internet",
+   "Service/shop/web",
+   "Deployment/shop/web",
+   "Deployment/shop/cache",
+   "Data/shop/cache"
+  ],
+  "hops": [
+   {
+    "from": "internet",
+    "to": "Service/shop/web",
+    "edge": "LoadBalancer",
+    "techniques": [
+     "T1595",
+     "T1190"
+    ]
+   },
+   {
+    "from": "Service/shop/web",
+    "to": "Deployment/shop/web",
+    "edge": "routes to",
+    "techniques": [
+     "T1210"
+    ]
+   },
+   {
+    "from": "Deployment/shop/web",
+    "to": "Deployment/shop/cache",
+    "edge": "can connect to",
+    "techniques": [
+     "T1213"
+    ]
+   },
+   {
+    "from": "Deployment/shop/cache",
+    "to": "Data/shop/cache",
+    "edge": "stores",
+    "techniques": [
+     "T1213"
+    ]
+   }
+  ]
+ }
+]

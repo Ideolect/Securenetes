@@ -1,0 +1,73 @@
+{
+ "PyPI|django|3.2.0": [
+  {
+   "id": "GHSA-1",
+   "aliases": [
+    "CVE-2022-28346"
+   ],
+   "summary": "summary GHSA-1",
+   "severity": "critical",
+   "fixed": [
+    "3.2.13",
+    "4.0.4"
+   ]
+  },
+  {
+   "id": "PYSEC-1",
+   "aliases": [
+    "CVE-2022-28346"
+   ],
+   "summary": "summary PYSEC-1",
+   "severity": "critical",
+   "fixed": [
+    "3.2.13"
+   ]
+  },
+  {
+   "id": "GHSA-2",
+   "aliases": [
+    "CVE-2024-1"
+   ],
+   "summary": "summary GHSA-2",
+   "severity": "high",
+   "fixed": [
+    "3.2.25"
+   ]
+  }
+ ],
+ "PyPI|requests|2.25.0": [
+  {
+   "id": "GHSA-3",
+   "aliases": [
+    "CVE-2024-2"
+   ],
+   "summary": "summary GHSA-3",
+   "severity": "medium",
+   "fixed": [
+    "3.0.0"
+   ]
+  }
+ ],
+ "npm|lodash|4.17.20": [
+  {
+   "id": "GHSA-4",
+   "aliases": [
+    "CVE-2021-23337"
+   ],
+   "summary": "summary GHSA-4",
+   "severity": "high",
+   "fixed": [
+    "4.17.21"
+   ]
+  }
+ ],
+ "Packagist|guzzlehttp/guzzle|7.4.4": [
+  {
+   "id": "GHSA-5",
+   "aliases": [],
+   "summary": "summary GHSA-5",
+   "severity": "high",
+   "fixed": []
+  }
+ ]
+}

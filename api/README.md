@@ -1,11 +1,10 @@
 # Securenetes API (control plane)
 
-FastAPI service behind the dashboard and the GitHub App.
+Part of the one Go binary (`internal/api`): GitHub App webhooks, install binding, scan jobs, reports, tenants.
 
 ```bash
-pip install -r requirements.txt
 export GITHUB_WEBHOOK_SECRET=... SN_STATE_SECRET=... SN_ADMIN_TOKEN=...   # 32+ random characters each
-uvicorn --factory securenetes_api.main:create_app --port 8000
+securenetes api serve --host 127.0.0.1 --port 8000                         # put TLS in front
 ```
 
 | Endpoint | Who | What |
@@ -18,7 +17,7 @@ uvicorn --factory securenetes_api.main:create_app --port 8000
 | `GET /v1/repos/{owner}/{name}/reports` | dashboard | Report history |
 | `POST /v1/admin/tenants` | admin | Create a tenant; the API key is shown once and stored hashed |
 
-Storage is SQLite for development (`SN_API_DB`); the SQL is plain enough to move to Postgres.
+Storage is SQLite (`SN_API_DB`, pure Go, no CGO). Tests: `go test ./internal/api`.
 
-Next: GitHub OAuth sign-in (replace API-key sign-in and also prove the user can see the installation),
-hosted worker that pulls queued jobs, billing (engine/securenetes/billing) merged into this service.
+Next: GitHub OAuth sign-in (replace API-key sign-in and prove the user can see the installation), hosted worker
+that pulls queued jobs, billing (`securenetes billing`) merged into this service.

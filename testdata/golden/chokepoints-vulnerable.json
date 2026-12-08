@@ -1,0 +1,94 @@
+{
+ "paths": 7,
+ "choke_points": [
+  {
+   "edge": [
+    "internet",
+    "Service/shop/web"
+   ],
+   "link": "LoadBalancer",
+   "breaks_paths": 4,
+   "cost": 4,
+   "how": "stop exposing it directly: ClusterIP behind an authenticated Ingress",
+   "fixes": [
+    {
+     "rule": "SN014",
+     "resource": "Service/shop/web",
+     "auto_fix": false
+    }
+   ]
+  },
+  {
+   "edge": [
+    "internet",
+    "cluster-admin"
+   ],
+   "link": "is granted",
+   "breaks_paths": 1,
+   "cost": 1,
+   "how": "delete the binding to anonymous users",
+   "fixes": [
+    {
+     "rule": "SN021",
+     "resource": "ClusterRoleBinding/_cluster/deployer-for-everyone",
+     "auto_fix": false
+    }
+   ]
+  },
+  {
+   "edge": [
+    "internet",
+    "node:escape"
+   ],
+   "link": "is granted",
+   "breaks_paths": 1,
+   "cost": 1,
+   "how": "delete the binding to anonymous users",
+   "fixes": [
+    {
+     "rule": "SN021",
+     "resource": "ClusterRoleBinding/_cluster/deployer-for-everyone",
+     "auto_fix": false
+    }
+   ]
+  },
+  {
+   "edge": [
+    "internet",
+    "Service/shop/cache-public"
+   ],
+   "link": "LoadBalancer",
+   "breaks_paths": 1,
+   "cost": 4,
+   "how": "stop exposing it directly: ClusterIP behind an authenticated Ingress",
+   "fixes": [
+    {
+     "rule": "SN014",
+     "resource": "Service/shop/cache-public",
+     "auto_fix": false
+    }
+   ]
+  }
+ ],
+ "actions": [
+  {
+   "rule": "SN014",
+   "resource": "Service/shop/web",
+   "auto_fix": false,
+   "how": "stop exposing it directly: ClusterIP behind an authenticated Ingress"
+  },
+  {
+   "rule": "SN021",
+   "resource": "ClusterRoleBinding/_cluster/deployer-for-everyone",
+   "auto_fix": false,
+   "how": "delete the binding to anonymous users"
+  },
+  {
+   "rule": "SN014",
+   "resource": "Service/shop/cache-public",
+   "auto_fix": false,
+   "how": "stop exposing it directly: ClusterIP behind an authenticated Ingress"
+  }
+ ],
+ "total_cost": 10
+}

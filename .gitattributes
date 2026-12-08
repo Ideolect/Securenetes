@@ -1,0 +1,3 @@
+# Golden fixtures and test companies are data, not source: keep them out of the language stats.
+testdata/** linguist-generated=true
+examples/** linguist-vendored=true

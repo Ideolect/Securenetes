@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/mzpworkspace/securenetes/internal/k8s"
@@ -48,24 +49,24 @@ func status(r onResult) map[string]string {
 func TestFreeStopsAtHealWithUpgrade(t *testing.T) {
 	t.Setenv("SECURENETES_LICENSE", "")
 	t.Setenv("SECURENETES_LICENSE_FILE", "/nonexistent/sn")
-	r := runOn(t, "--out", t.TempDir(), "../../engine/examples/vulnerable")
-	if st := status(r); st["scan"] != "done" || st["heal"] != "plan" || r.Plan != "free" {
+	r := runOn(t, "--out", t.TempDir(), "../../examples/vulnerable")
+	if st := status(r); st["scan"] != "done" || st["heal"] != "locked" || r.Plan != "free" {
 		t.Fatalf("got %+v", r.Stages)
 	}
 }
 
 func TestPaidHealsACopyLocksAndLeavesOriginals(t *testing.T) {
 	tok := businessLicence(t)
-	src := "../../engine/examples/vulnerable/app.yaml"
+	src := "../../examples/vulnerable/app.yaml"
 	before, _ := os.ReadFile(src)
 	out := t.TempDir()
-	r := runOn(t, "--license", tok, "--out", out, "../../engine/examples/vulnerable")
+	r := runOn(t, "--license", tok, "--out", out, "../../examples/vulnerable")
 	st := status(r)
 	if st["heal"] != "done" || st["lock"] != "done" || st["apply"] != "skipped" || r.Plan != "business" {
 		t.Fatalf("got %+v", r.Stages)
 	}
 	for _, s := range r.Stages {
-		if s.Name == "heal" && !bytes.Contains([]byte(s.Summary), []byte("healed 52 holes")) {
+		if s.Name == "heal" && !bytes.Contains([]byte(s.Summary), []byte("healed 52 Kubernetes")) {
 			t.Errorf("heal must close the same 52 holes as the Python engine: %s", s.Summary)
 		}
 	}
@@ -75,7 +76,7 @@ func TestPaidHealsACopyLocksAndLeavesOriginals(t *testing.T) {
 	}
 	// the healed copy really has fewer holes, and no auto-fixable one is left
 	healed := rules.Scan(k8s.Load([]string{filepath.Join(out, "kubernetes")}, io.Discard), nil)
-	orig := rules.Scan(k8s.Load([]string{"../../engine/examples/vulnerable"}, io.Discard), nil)
+	orig := rules.Scan(k8s.Load([]string{"../../examples/vulnerable"}, io.Discard), nil)
 	if len(healed) >= len(orig) {
 		t.Fatalf("healed copy %d holes, original %d", len(healed), len(orig))
 	}
@@ -111,5 +112,61 @@ func TestPacksAutoSelect(t *testing.T) {
 	}
 	if r.Packs["cloud"]["collector"] == nil {
 		t.Error("cloud must say which collector it needs")
+	}
+}
+
+func copyTree(t *testing.T, src, dst string) {
+	t.Helper()
+	err := filepath.WalkDir(src, func(p string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(src, p)
+		if d.IsDir() {
+			return os.MkdirAll(filepath.Join(dst, rel), 0o755)
+		}
+		b, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(filepath.Join(dst, rel), b, 0o644)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Real mirror (API-server twin + Docker attack/heal) passes, then --apply heals the real files.
+// Runs when SN_MIRROR_CONTEXT and SN_DOCKER_MIRROR=1 are set (CI job `mirror`).
+func TestRealMirrorThenApplyHealsTheRealFiles(t *testing.T) {
+	ctx := os.Getenv("SN_MIRROR_CONTEXT")
+	if ctx == "" || os.Getenv("SN_DOCKER_MIRROR") != "1" {
+		t.Skip("set SN_MIRROR_CONTEXT and SN_DOCKER_MIRROR=1")
+	}
+	tok := businessLicence(t)
+	company := filepath.Join(t.TempDir(), "company")
+	copyTree(t, "../../examples/vulnerable", filepath.Join(company, "k8s"))
+	copyTree(t, "../../examples/cicd/vulnerable", company)
+	copyTree(t, "../../examples/deps/web", filepath.Join(company, "web"))
+	before := len(rules.Scan(k8s.Load([]string{company}, io.Discard), nil))
+	r := runOn(t, "--license", tok, "--out", t.TempDir(), "--twin-context", ctx, "--apply", company)
+	var mirror stage
+	for _, s := range r.Stages {
+		if s.Name == "mirror" {
+			mirror = s
+		}
+	}
+	if r.MirrorPassed == nil || !*r.MirrorPassed {
+		t.Fatalf("mirror must pass: %+v", mirror)
+	}
+	proven := false
+	for _, d := range mirror.Detail {
+		proven = proven || strings.HasPrefix(d, "PROVEN")
+	}
+	if !proven || !r.Applied {
+		t.Fatalf("want a proven heal applied: %+v", r.Stages)
+	}
+	if after := len(rules.Scan(k8s.Load([]string{company}, io.Discard), nil)); after >= before {
+		t.Fatalf("real files must have fewer holes: %d -> %d", before, after)
 	}
 }

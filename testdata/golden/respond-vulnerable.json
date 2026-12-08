@@ -1,0 +1,1059 @@
+{
+ "objects": [
+  {
+   "apiVersion": "security.kubearmor.com/v1",
+   "kind": "KubeArmorPolicy",
+   "metadata": {
+    "name": "sn-t1552-007-registry",
+    "labels": {
+     "securenetes.io/managed": "true",
+     "securenetes.io/technique": "T1552-007"
+    },
+    "annotations": {
+     "securenetes.io/autonomy": "audit",
+     "securenetes.io/why": "who reads the service-account token"
+    },
+    "namespace": "ops"
+   },
+   "spec": {
+    "selector": {
+     "matchLabels": {
+      "app": "registry"
+     }
+    },
+    "file": {
+     "matchDirectories": [
+      {
+       "dir": "/var/run/secrets/kubernetes.io/serviceaccount/",
+       "recursive": true
+      }
+     ]
+    },
+    "action": "Audit"
+   }
+  },
+  {
+   "apiVersion": "security.kubearmor.com/v1",
+   "kind": "KubeArmorPolicy",
+   "metadata": {
+    "name": "sn-t1552-007-cache",
+    "labels": {
+     "securenetes.io/managed": "true",
+     "securenetes.io/technique": "T1552-007"
+    },
+    "annotations": {
+     "securenetes.io/autonomy": "audit",
+     "securenetes.io/why": "who reads the service-account token"
+    },
+    "namespace": "shop"
+   },
+   "spec": {
+    "selector": {
+     "matchLabels": {
+      "app": "cache"
+     }
+    },
+    "file": {
+     "matchDirectories": [
+      {
+       "dir": "/var/run/secrets/kubernetes.io/serviceaccount/",
+       "recursive": true
+      }
+     ]
+    },
+    "action": "Audit"
+   }
+  },
+  {
+   "apiVersion": "security.kubearmor.com/v1",
+   "kind": "KubeArmorPolicy",
+   "metadata": {
+    "name": "sn-t1552-007-web",
+    "labels": {
+     "securenetes.io/managed": "true",
+     "securenetes.io/technique": "T1552-007"
+    },
+    "annotations": {
+     "securenetes.io/autonomy": "audit",
+     "securenetes.io/why": "who reads the service-account token"
+    },
+    "namespace": "shop"
+   },
+   "spec": {
+    "selector": {
+     "matchLabels": {
+      "app": "web"
+     }
+    },
+    "file": {
+     "matchDirectories": [
+      {
+       "dir": "/var/run/secrets/kubernetes.io/serviceaccount/",
+       "recursive": true
+      }
+     ]
+    },
+    "action": "Audit"
+   }
+  },
+  {
+   "apiVersion": "security.kubearmor.com/v1",
+   "kind": "KubeArmorPolicy",
+   "metadata": {
+    "name": "sn-t1552-007-orders-db",
+    "labels": {
+     "securenetes.io/managed": "true",
+     "securenetes.io/technique": "T1552-007"
+    },
+    "annotations": {
+     "securenetes.io/autonomy": "audit",
+     "securenetes.io/why": "who reads the service-account token"
+    },
+    "namespace": "ops"
+   },
+   "spec": {
+    "selector": {
+     "matchLabels": {
+      "app": "orders-db"
+     }
+    },
+    "file": {
+     "matchDirectories": [
+      {
+       "dir": "/var/run/secrets/kubernetes.io/serviceaccount/",
+       "recursive": true
+      }
+     ]
+    },
+    "action": "Audit"
+   }
+  },
+  {
+   "apiVersion": "security.kubearmor.com/v1",
+   "kind": "KubeArmorPolicy",
+   "metadata": {
+    "name": "sn-t1611-web",
+    "labels": {
+     "securenetes.io/managed": "true",
+     "securenetes.io/technique": "T1611"
+    },
+    "annotations": {
+     "securenetes.io/autonomy": "auto",
+     "securenetes.io/why": "container escape: block escape tools and kernel/host paths"
+    },
+    "namespace": "shop"
+   },
+   "spec": {
+    "selector": {
+     "matchLabels": {
+      "app": "web"
+     }
+    },
+    "process": {
+     "matchPaths": [
+      {
+       "path": "/usr/bin/nsenter"
+      },
+      {
+       "path": "/usr/sbin/chroot"
+      },
+      {
+       "path": "/usr/bin/unshare"
+      },
+      {
+       "path": "/bin/mount"
+      },
+      {
+       "path": "/usr/bin/mount"
+      },
+      {
+       "path": "/sbin/insmod"
+      },
+      {
+       "path": "/sbin/modprobe"
+      },
+      {
+       "path": "/usr/sbin/insmod"
+      },
+      {
+       "path": "/usr/sbin/modprobe"
+      }
+     ]
+    },
+    "file": {
+     "matchDirectories": [
+      {
+       "dir": "/proc/sys/",
+       "recursive": true,
+       "readOnly": true
+      },
+      {
+       "dir": "/sys/",
+       "recursive": true,
+       "readOnly": true
+      }
+     ]
+    },
+    "action": "Block"
+   }
+  },
+  {
+   "apiVersion": "cilium.io/v1alpha1",
+   "kind": "TracingPolicyNamespaced",
+   "metadata": {
+    "name": "sn-t1611-kill-web",
+    "labels": {
+     "securenetes.io/managed": "true",
+     "securenetes.io/technique": "T1611"
+    },
+    "annotations": {
+     "securenetes.io/autonomy": "auto",
+     "securenetes.io/why": "kill any process in this workload that joins another namespace or loads a module"
+    },
+    "namespace": "shop"
+   },
+   "spec": {
+    "podSelector": {
+     "matchLabels": {
+      "app": "web"
+     }
+    },
+    "kprobes": [
+     {
+      "call": "sys_setns",
+      "syscall": true,
+      "args": [
+       {
+        "index": 0,
+        "type": "int"
+       }
+      ],
+      "selectors": [
+       {
+        "matchActions": [
+         {
+          "action": "Sigkill"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "call": "sys_init_module",
+      "syscall": true,
+      "selectors": [
+       {
+        "matchActions": [
+         {
+          "action": "Sigkill"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "apiVersion": "security.kubearmor.com/v1",
+   "kind": "KubeArmorPolicy",
+   "metadata": {
+    "name": "sn-t1611-registry",
+    "labels": {
+     "securenetes.io/managed": "true",
+     "securenetes.io/technique": "T1611"
+    },
+    "annotations": {
+     "securenetes.io/autonomy": "auto",
+     "securenetes.io/why": "container escape: block escape tools and kernel/host paths"
+    },
+    "namespace": "ops"
+   },
+   "spec": {
+    "selector": {
+     "matchLabels": {
+      "app": "registry"
+     }
+    },
+    "process": {
+     "matchPaths": [
+      {
+       "path": "/usr/bin/nsenter"
+      },
+      {
+       "path": "/usr/sbin/chroot"
+      },
+      {
+       "path": "/usr/bin/unshare"
+      },
+      {
+       "path": "/bin/mount"
+      },
+      {
+       "path": "/usr/bin/mount"
+      },
+      {
+       "path": "/sbin/insmod"
+      },
+      {
+       "path": "/sbin/modprobe"
+      },
+      {
+       "path": "/usr/sbin/insmod"
+      },
+      {
+       "path": "/usr/sbin/modprobe"
+      }
+     ]
+    },
+    "file": {
+     "matchDirectories": [
+      {
+       "dir": "/proc/sys/",
+       "recursive": true,
+       "readOnly": true
+      },
+      {
+       "dir": "/sys/",
+       "recursive": true,
+       "readOnly": true
+      }
+     ]
+    },
+    "action": "Block"
+   }
+  },
+  {
+   "apiVersion": "cilium.io/v1alpha1",
+   "kind": "TracingPolicyNamespaced",
+   "metadata": {
+    "name": "sn-t1611-kill-registry",
+    "labels": {
+     "securenetes.io/managed": "true",
+     "securenetes.io/technique": "T1611"
+    },
+    "annotations": {
+     "securenetes.io/autonomy": "auto",
+     "securenetes.io/why": "kill any process in this workload that joins another namespace or loads a module"
+    },
+    "namespace": "ops"
+   },
+   "spec": {
+    "podSelector": {
+     "matchLabels": {
+      "app": "registry"
+     }
+    },
+    "kprobes": [
+     {
+      "call": "sys_setns",
+      "syscall": true,
+      "args": [
+       {
+        "index": 0,
+        "type": "int"
+       }
+      ],
+      "selectors": [
+       {
+        "matchActions": [
+         {
+          "action": "Sigkill"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "call": "sys_init_module",
+      "syscall": true,
+      "selectors": [
+       {
+        "matchActions": [
+         {
+          "action": "Sigkill"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "apiVersion": "security.kubearmor.com/v1",
+   "kind": "KubeArmorPolicy",
+   "metadata": {
+    "name": "sn-t1611-cache",
+    "labels": {
+     "securenetes.io/managed": "true",
+     "securenetes.io/technique": "T1611"
+    },
+    "annotations": {
+     "securenetes.io/autonomy": "auto",
+     "securenetes.io/why": "container escape: block escape tools and kernel/host paths"
+    },
+    "namespace": "shop"
+   },
+   "spec": {
+    "selector": {
+     "matchLabels": {
+      "app": "cache"
+     }
+    },
+    "process": {
+     "matchPaths": [
+      {
+       "path": "/usr/bin/nsenter"
+      },
+      {
+       "path": "/usr/sbin/chroot"
+      },
+      {
+       "path": "/usr/bin/unshare"
+      },
+      {
+       "path": "/bin/mount"
+      },
+      {
+       "path": "/usr/bin/mount"
+      },
+      {
+       "path": "/sbin/insmod"
+      },
+      {
+       "path": "/sbin/modprobe"
+      },
+      {
+       "path": "/usr/sbin/insmod"
+      },
+      {
+       "path": "/usr/sbin/modprobe"
+      }
+     ]
+    },
+    "file": {
+     "matchDirectories": [
+      {
+       "dir": "/proc/sys/",
+       "recursive": true,
+       "readOnly": true
+      },
+      {
+       "dir": "/sys/",
+       "recursive": true,
+       "readOnly": true
+      }
+     ]
+    },
+    "action": "Block"
+   }
+  },
+  {
+   "apiVersion": "cilium.io/v1alpha1",
+   "kind": "TracingPolicyNamespaced",
+   "metadata": {
+    "name": "sn-t1611-kill-cache",
+    "labels": {
+     "securenetes.io/managed": "true",
+     "securenetes.io/technique": "T1611"
+    },
+    "annotations": {
+     "securenetes.io/autonomy": "auto",
+     "securenetes.io/why": "kill any process in this workload that joins another namespace or loads a module"
+    },
+    "namespace": "shop"
+   },
+   "spec": {
+    "podSelector": {
+     "matchLabels": {
+      "app": "cache"
+     }
+    },
+    "kprobes": [
+     {
+      "call": "sys_setns",
+      "syscall": true,
+      "args": [
+       {
+        "index": 0,
+        "type": "int"
+       }
+      ],
+      "selectors": [
+       {
+        "matchActions": [
+         {
+          "action": "Sigkill"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "call": "sys_init_module",
+      "syscall": true,
+      "selectors": [
+       {
+        "matchActions": [
+         {
+          "action": "Sigkill"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "apiVersion": "security.kubearmor.com/v1",
+   "kind": "KubeArmorPolicy",
+   "metadata": {
+    "name": "sn-t1611-orders-db",
+    "labels": {
+     "securenetes.io/managed": "true",
+     "securenetes.io/technique": "T1611"
+    },
+    "annotations": {
+     "securenetes.io/autonomy": "auto",
+     "securenetes.io/why": "container escape: block escape tools and kernel/host paths"
+    },
+    "namespace": "ops"
+   },
+   "spec": {
+    "selector": {
+     "matchLabels": {
+      "app": "orders-db"
+     }
+    },
+    "process": {
+     "matchPaths": [
+      {
+       "path": "/usr/bin/nsenter"
+      },
+      {
+       "path": "/usr/sbin/chroot"
+      },
+      {
+       "path": "/usr/bin/unshare"
+      },
+      {
+       "path": "/bin/mount"
+      },
+      {
+       "path": "/usr/bin/mount"
+      },
+      {
+       "path": "/sbin/insmod"
+      },
+      {
+       "path": "/sbin/modprobe"
+      },
+      {
+       "path": "/usr/sbin/insmod"
+      },
+      {
+       "path": "/usr/sbin/modprobe"
+      }
+     ]
+    },
+    "file": {
+     "matchDirectories": [
+      {
+       "dir": "/proc/sys/",
+       "recursive": true,
+       "readOnly": true
+      },
+      {
+       "dir": "/sys/",
+       "recursive": true,
+       "readOnly": true
+      }
+     ]
+    },
+    "action": "Block"
+   }
+  },
+  {
+   "apiVersion": "cilium.io/v1alpha1",
+   "kind": "TracingPolicyNamespaced",
+   "metadata": {
+    "name": "sn-t1611-kill-orders-db",
+    "labels": {
+     "securenetes.io/managed": "true",
+     "securenetes.io/technique": "T1611"
+    },
+    "annotations": {
+     "securenetes.io/autonomy": "auto",
+     "securenetes.io/why": "kill any process in this workload that joins another namespace or loads a module"
+    },
+    "namespace": "ops"
+   },
+   "spec": {
+    "podSelector": {
+     "matchLabels": {
+      "app": "orders-db"
+     }
+    },
+    "kprobes": [
+     {
+      "call": "sys_setns",
+      "syscall": true,
+      "args": [
+       {
+        "index": 0,
+        "type": "int"
+       }
+      ],
+      "selectors": [
+       {
+        "matchActions": [
+         {
+          "action": "Sigkill"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "call": "sys_init_module",
+      "syscall": true,
+      "selectors": [
+       {
+        "matchActions": [
+         {
+          "action": "Sigkill"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "apiVersion": "security.kubearmor.com/v1",
+   "kind": "KubeArmorPolicy",
+   "metadata": {
+    "name": "sn-t1040-web",
+    "labels": {
+     "securenetes.io/managed": "true",
+     "securenetes.io/technique": "T1040"
+    },
+    "annotations": {
+     "securenetes.io/autonomy": "auto",
+     "securenetes.io/why": "no raw sockets: stops sniffing and ARP/DNS spoofing"
+    },
+    "namespace": "shop"
+   },
+   "spec": {
+    "selector": {
+     "matchLabels": {
+      "app": "web"
+     }
+    },
+    "network": {
+     "matchProtocols": [
+      {
+       "protocol": "raw"
+      }
+     ]
+    },
+    "action": "Block"
+   }
+  },
+  {
+   "apiVersion": "networking.k8s.io/v1",
+   "kind": "NetworkPolicy",
+   "metadata": {
+    "name": "sn-egress-cache",
+    "labels": {
+     "securenetes.io/managed": "true",
+     "securenetes.io/technique": "T1071"
+    },
+    "annotations": {
+     "securenetes.io/autonomy": "approval",
+     "securenetes.io/why": "egress only to DNS and its own namespace: cuts C2 and exfiltration"
+    },
+    "namespace": "shop"
+   },
+   "spec": {
+    "podSelector": {
+     "matchLabels": {
+      "app": "cache"
+     }
+    },
+    "policyTypes": [
+     "Egress"
+    ],
+    "egress": [
+     {
+      "to": [
+       {
+        "namespaceSelector": {},
+        "podSelector": {
+         "matchLabels": {
+          "k8s-app": "kube-dns"
+         }
+        }
+       }
+      ],
+      "ports": [
+       {
+        "protocol": "UDP",
+        "port": 53
+       },
+       {
+        "protocol": "TCP",
+        "port": 53
+       }
+      ]
+     },
+     {
+      "to": [
+       {
+        "podSelector": {}
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "apiVersion": "networking.k8s.io/v1",
+   "kind": "NetworkPolicy",
+   "metadata": {
+    "name": "sn-egress-web",
+    "labels": {
+     "securenetes.io/managed": "true",
+     "securenetes.io/technique": "T1071"
+    },
+    "annotations": {
+     "securenetes.io/autonomy": "approval",
+     "securenetes.io/why": "egress only to DNS and its own namespace: cuts C2 and exfiltration"
+    },
+    "namespace": "shop"
+   },
+   "spec": {
+    "podSelector": {
+     "matchLabels": {
+      "app": "web"
+     }
+    },
+    "policyTypes": [
+     "Egress"
+    ],
+    "egress": [
+     {
+      "to": [
+       {
+        "namespaceSelector": {},
+        "podSelector": {
+         "matchLabels": {
+          "k8s-app": "kube-dns"
+         }
+        }
+       }
+      ],
+      "ports": [
+       {
+        "protocol": "UDP",
+        "port": 53
+       },
+       {
+        "protocol": "TCP",
+        "port": 53
+       }
+      ]
+     },
+     {
+      "to": [
+       {
+        "podSelector": {}
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "apiVersion": "apps/v1",
+   "kind": "Deployment",
+   "metadata": {
+    "name": "sn-waf-cache-public",
+    "labels": {
+     "securenetes.io/managed": "true",
+     "securenetes.io/technique": "T1190"
+    },
+    "annotations": {
+     "securenetes.io/autonomy": "approval",
+     "securenetes.io/why": "OWASP CRS in front of an internet-facing service; switch DNS/LB to it to go live"
+    },
+    "namespace": "shop"
+   },
+   "spec": {
+    "replicas": 2,
+    "selector": {
+     "matchLabels": {
+      "securenetes.io/waf": "cache-public"
+     }
+    },
+    "template": {
+     "metadata": {
+      "labels": {
+       "securenetes.io/waf": "cache-public"
+      }
+     },
+     "spec": {
+      "automountServiceAccountToken": false,
+      "securityContext": {
+       "runAsNonRoot": true,
+       "runAsUser": 101,
+       "seccompProfile": {
+        "type": "RuntimeDefault"
+       }
+      },
+      "containers": [
+       {
+        "name": "waf",
+        "image": "owasp/modsecurity-crs:4-nginx-alpine-202411071011",
+        "ports": [
+         {
+          "containerPort": 8080
+         }
+        ],
+        "env": [
+         {
+          "name": "BACKEND",
+          "value": "http://cache-public.shop.svc:6379"
+         },
+         {
+          "name": "BLOCKING_PARANOIA",
+          "value": "1"
+         },
+         {
+          "name": "MODSEC_RULE_ENGINE",
+          "value": "On"
+         }
+        ],
+        "securityContext": {
+         "allowPrivilegeEscalation": false,
+         "runAsNonRoot": true,
+         "capabilities": {
+          "drop": [
+           "ALL"
+          ]
+         },
+         "seccompProfile": {
+          "type": "RuntimeDefault"
+         }
+        },
+        "resources": {
+         "requests": {
+          "cpu": "100m",
+          "memory": "128Mi"
+         },
+         "limits": {
+          "cpu": "1",
+          "memory": "512Mi"
+         }
+        }
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "apiVersion": "v1",
+   "kind": "Service",
+   "metadata": {
+    "name": "sn-waf-cache-public",
+    "labels": {
+     "securenetes.io/managed": "true",
+     "securenetes.io/technique": "T1190"
+    },
+    "annotations": {
+     "securenetes.io/autonomy": "approval",
+     "securenetes.io/why": "WAF entry point"
+    },
+    "namespace": "shop"
+   },
+   "spec": {
+    "selector": {
+     "securenetes.io/waf": "cache-public"
+    },
+    "ports": [
+     {
+      "port": 6379,
+      "targetPort": 8080
+     }
+    ]
+   }
+  },
+  {
+   "apiVersion": "apps/v1",
+   "kind": "Deployment",
+   "metadata": {
+    "name": "sn-waf-web",
+    "labels": {
+     "securenetes.io/managed": "true",
+     "securenetes.io/technique": "T1190"
+    },
+    "annotations": {
+     "securenetes.io/autonomy": "approval",
+     "securenetes.io/why": "OWASP CRS in front of an internet-facing service; switch DNS/LB to it to go live"
+    },
+    "namespace": "shop"
+   },
+   "spec": {
+    "replicas": 2,
+    "selector": {
+     "matchLabels": {
+      "securenetes.io/waf": "web"
+     }
+    },
+    "template": {
+     "metadata": {
+      "labels": {
+       "securenetes.io/waf": "web"
+      }
+     },
+     "spec": {
+      "automountServiceAccountToken": false,
+      "securityContext": {
+       "runAsNonRoot": true,
+       "runAsUser": 101,
+       "seccompProfile": {
+        "type": "RuntimeDefault"
+       }
+      },
+      "containers": [
+       {
+        "name": "waf",
+        "image": "owasp/modsecurity-crs:4-nginx-alpine-202411071011",
+        "ports": [
+         {
+          "containerPort": 8080
+         }
+        ],
+        "env": [
+         {
+          "name": "BACKEND",
+          "value": "http://web.shop.svc:80"
+         },
+         {
+          "name": "BLOCKING_PARANOIA",
+          "value": "1"
+         },
+         {
+          "name": "MODSEC_RULE_ENGINE",
+          "value": "On"
+         }
+        ],
+        "securityContext": {
+         "allowPrivilegeEscalation": false,
+         "runAsNonRoot": true,
+         "capabilities": {
+          "drop": [
+           "ALL"
+          ]
+         },
+         "seccompProfile": {
+          "type": "RuntimeDefault"
+         }
+        },
+        "resources": {
+         "requests": {
+          "cpu": "100m",
+          "memory": "128Mi"
+         },
+         "limits": {
+          "cpu": "1",
+          "memory": "512Mi"
+         }
+        }
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "apiVersion": "v1",
+   "kind": "Service",
+   "metadata": {
+    "name": "sn-waf-web",
+    "labels": {
+     "securenetes.io/managed": "true",
+     "securenetes.io/technique": "T1190"
+    },
+    "annotations": {
+     "securenetes.io/autonomy": "approval",
+     "securenetes.io/why": "WAF entry point"
+    },
+    "namespace": "shop"
+   },
+   "spec": {
+    "selector": {
+     "securenetes.io/waf": "web"
+    },
+    "ports": [
+     {
+      "port": 80,
+      "targetPort": 8080
+     }
+    ]
+   }
+  },
+  {
+   "apiVersion": "networking.k8s.io/v1",
+   "kind": "NetworkPolicy",
+   "metadata": {
+    "name": "sn-quarantine-web",
+    "labels": {
+     "securenetes.io/managed": "true",
+     "securenetes.io/technique": "respond"
+    },
+    "annotations": {
+     "securenetes.io/autonomy": "auto",
+     "securenetes.io/why": "quarantine: no traffic in or out; evidence stays in place"
+    },
+    "namespace": "shop"
+   },
+   "spec": {
+    "podSelector": {
+     "matchLabels": {
+      "app": "web"
+     }
+    },
+    "policyTypes": [
+     "Ingress",
+     "Egress"
+    ]
+   }
+  }
+ ],
+ "respond": [
+  {
+   "technique": "respond",
+   "autonomy": "approval",
+   "workload": "Deployment/shop/web",
+   "steps": [
+    "velociraptor: collect Linux.Triage from shop/web pods (evidence first)",
+    "kubectl -n shop rollout restart deployment/web",
+    "kubectl -n shop rollout status deployment/web --timeout=180s",
+    "remove NetworkPolicy sn-quarantine-web after the new pods pass health checks"
+   ]
+  }
+ ],
+ "techniques": [
+  "T1040",
+  "T1071",
+  "T1190",
+  "T1552-007",
+  "T1611",
+  "respond"
+ ]
+}

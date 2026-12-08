@@ -1,0 +1,374 @@
+{
+ "crypto miner kaise rokein": {
+  "question": "crypto miner kaise rokein",
+  "fixes": [
+   {
+    "rule": "SN007",
+    "solution": "Add resources.limits for cpu and memory (auto-fix starts at 500m / 512Mi).",
+    "auto_fix": true,
+    "open_in_your_infra": true
+   },
+   {
+    "rule": "SN016",
+    "solution": "Set securityContext.seccompProfile.type: RuntimeDefault on the pod (auto-fix).",
+    "auto_fix": true,
+    "open_in_your_infra": true
+   },
+   {
+    "rule": "SN020",
+    "solution": "Remove escalate/bind/impersonate, pod create/exec, nodes/proxy and token create from roles that don't strictly need them; give those powers to named humans through a break-glass role.",
+    "auto_fix": false,
+    "open_in_your_infra": true
+   },
+   {
+    "rule": "SN034",
+    "solution": "Upgrade one minor version at a time to a supported release (the newest three minors).",
+    "auto_fix": false,
+    "open_in_your_infra": true
+   },
+   {
+    "rule": "SN019",
+    "solution": "Rebuild on a patched base image or bump the package to the fixed version, then pin the new digest.",
+    "auto_fix": false,
+    "open_in_your_infra": false
+   }
+  ],
+  "techniques": [
+   "T1496",
+   "T1574.001"
+  ],
+  "tools": [
+   "ImpulsiveDLLHijack",
+   "SharpUp",
+   "Crassus",
+   "WinPEAS"
+  ],
+  "findings": [],
+  "sources": [
+   "technique:T1496",
+   "technique:T1574.001",
+   "tool:ImpulsiveDLLHijack",
+   "tool:SharpUp",
+   "tool:Crassus",
+   "tool:WinPEAS"
+  ]
+ },
+ "password chori": {
+  "question": "password chori",
+  "fixes": [
+   {
+    "rule": "SN011",
+    "solution": "Set automountServiceAccountToken: false unless the app calls the Kubernetes API (auto-fix).",
+    "auto_fix": true,
+    "open_in_your_infra": true
+   },
+   {
+    "rule": "SN010",
+    "solution": "Move the value into a Secret object and read it with env.valueFrom.secretKeyRef.",
+    "auto_fix": false,
+    "open_in_your_infra": true
+   },
+   {
+    "rule": "SN015",
+    "solution": "Add a default-deny NetworkPolicy to the namespace, then allow only needed traffic.",
+    "auto_fix": false,
+    "open_in_your_infra": true
+   },
+   {
+    "rule": "SN020",
+    "solution": "Remove escalate/bind/impersonate, pod create/exec, nodes/proxy and token create from roles that don't strictly need them; give those powers to named humans through a break-glass role.",
+    "auto_fix": false,
+    "open_in_your_infra": true
+   },
+   {
+    "rule": "SN026",
+    "solution": "Delete legacy token Secrets and embedded kubeconfig secrets; use short-lived tokens (TokenRequest, exec plugins, OIDC).",
+    "auto_fix": false,
+    "open_in_your_infra": true
+   },
+   {
+    "rule": "SN027",
+    "solution": "Name the allowed peers (podSelector/namespaceSelector) and add 169.254.169.254/32 to the except list of any 0.0.0.0/0 egress.",
+    "auto_fix": false,
+    "open_in_your_infra": true
+   },
+   {
+    "rule": "SN028",
+    "solution": "Remove it from git, rotate the values, and deliver it with Sealed Secrets, SOPS or External Secrets.",
+    "auto_fix": false,
+    "open_in_your_infra": true
+   },
+   {
+    "rule": "SN029",
+    "solution": "Move the value into a Secret (or an external secret store) and rotate it.",
+    "auto_fix": false,
+    "open_in_your_infra": true
+   },
+   {
+    "rule": "SN037",
+    "solution": "Rotate the leaked value now, remove it from the Dockerfile/build context (.dockerignore, build secrets), rebuild and delete the old image tags.",
+    "auto_fix": false,
+    "open_in_your_infra": false
+   }
+  ],
+  "techniques": [
+   "T1528",
+   "T1558.003",
+   "T1552.001",
+   "T1649",
+   "T1552.005"
+  ],
+  "tools": [
+   "secretsdump"
+  ],
+  "findings": [
+   "SN026 Secret/ops/ci-bot-token"
+  ],
+  "sources": [
+   "technique:T1528",
+   "tool:secretsdump",
+   "technique:T1558.003",
+   "finding:25",
+   "technique:T1552.001",
+   "rule:SN026",
+   "technique:T1649",
+   "technique:T1552.005"
+  ]
+ },
+ "container escape": {
+  "question": "container escape",
+  "fixes": [
+   {
+    "rule": "SN001",
+    "solution": "Set securityContext.privileged: false (auto-fix).",
+    "auto_fix": true,
+    "open_in_your_infra": true
+   },
+   {
+    "rule": "SN002",
+    "solution": "Set securityContext.allowPrivilegeEscalation: false (auto-fix).",
+    "auto_fix": true,
+    "open_in_your_infra": true
+   },
+   {
+    "rule": "SN003",
+    "solution": "Set runAsNonRoot: true and a non-zero runAsUser; build the image with a non-root USER (auto-fix).",
+    "auto_fix": true,
+    "open_in_your_infra": true
+   },
+   {
+    "rule": "SN009",
+    "solution": "Drop ALL capabilities and add back only what the app needs (auto-fix).",
+    "auto_fix": true,
+    "open_in_your_infra": true
+   },
+   {
+    "rule": "SN011",
+    "solution": "Set automountServiceAccountToken: false unless the app calls the Kubernetes API (auto-fix).",
+    "auto_fix": true,
+    "open_in_your_infra": true
+   },
+   {
+    "rule": "SN016",
+    "solution": "Set securityContext.seccompProfile.type: RuntimeDefault on the pod (auto-fix).",
+    "auto_fix": true,
+    "open_in_your_infra": true
+   },
+   {
+    "rule": "SN022",
+    "solution": "Label the namespace pod-security.kubernetes.io/enforce=baseline (auto-fix, with warn/audit=restricted); move to restricted once the warnings are clean.",
+    "auto_fix": true,
+    "open_in_your_infra": true
+   },
+   {
+    "rule": "SN004",
+    "solution": "Replace hostPath with a PersistentVolumeClaim, emptyDir or ConfigMap.",
+    "auto_fix": false,
+    "open_in_your_infra": true
+   },
+   {
+    "rule": "SN012",
+    "solution": "List exact verbs and resources instead of '*'.",
+    "auto_fix": false,
+    "open_in_your_infra": true
+   },
+   {
+    "rule": "SN017",
+    "solution": "Remove hostPort; expose the app through a Service instead.",
+    "auto_fix": false,
+    "open_in_your_infra": true
+   },
+   {
+    "rule": "SN018",
+    "solution": "Drop procMount: Unmasked and unsafe sysctls; set node-level tuning on the node, not in pods.",
+    "auto_fix": false,
+    "open_in_your_infra": true
+   },
+   {
+    "rule": "SN021",
+    "solution": "Bind the role to specific users, groups or service accounts, never system:unauthenticated, system:anonymous or system:authenticated.",
+    "auto_fix": false,
+    "open_in_your_infra": true
+   },
+   {
+    "rule": "SN025",
+    "solution": "Set --anonymous-auth=false and remove --token-auth-file/--basic-auth-file; use OIDC or client certificates.",
+    "auto_fix": false,
+    "open_in_your_infra": true
+   },
+   {
+    "rule": "SN031",
+    "solution": "In KubeletConfiguration set authentication.anonymous.enabled=false, webhook.enabled=true, authorization.mode=Webhook and readOnlyPort=0.",
+    "auto_fix": false,
+    "open_in_your_infra": true
+   },
+   {
+    "rule": "SN034",
+    "solution": "Upgrade one minor version at a time to a supported release (the newest three minors).",
+    "auto_fix": false,
+    "open_in_your_infra": true
+   },
+   {
+    "rule": "SN005",
+    "solution": "Set hostNetwork, hostPID and hostIPC to false (auto-fix).",
+    "auto_fix": true,
+    "open_in_your_infra": false
+   },
+   {
+    "rule": "SN019",
+    "solution": "Rebuild on a patched base image or bump the package to the fixed version, then pin the new digest.",
+    "auto_fix": false,
+    "open_in_your_infra": false
+   }
+  ],
+  "techniques": [
+   "T1611",
+   "T1040"
+  ],
+  "tools": [
+   "LinPEAS",
+   "BeRoot",
+   "linux-smart-enumeration"
+  ],
+  "findings": [
+   "SN017 CronJob/ops/nightly"
+  ],
+  "sources": [
+   "technique:T1611",
+   "tool:LinPEAS",
+   "tool:BeRoot",
+   "tool:linux-smart-enumeration",
+   "finding:74",
+   "technique:T1040",
+   "rule:SN005",
+   "rule:SN004"
+  ]
+ },
+ "mimikatz": {
+  "question": "mimikatz",
+  "fixes": [],
+  "techniques": [],
+  "tools": [
+   "Mimikatz"
+  ],
+  "findings": [],
+  "sources": [
+   "tool:Mimikatz"
+  ]
+ },
+ "privileged pod": {
+  "question": "privileged pod",
+  "fixes": [
+   {
+    "rule": "SN001",
+    "solution": "Set securityContext.privileged: false (auto-fix).",
+    "auto_fix": true,
+    "open_in_your_infra": true
+   },
+   {
+    "rule": "SN002",
+    "solution": "Set securityContext.allowPrivilegeEscalation: false (auto-fix).",
+    "auto_fix": true,
+    "open_in_your_infra": true
+   },
+   {
+    "rule": "SN016",
+    "solution": "Set securityContext.seccompProfile.type: RuntimeDefault on the pod (auto-fix).",
+    "auto_fix": true,
+    "open_in_your_infra": true
+   },
+   {
+    "rule": "SN022",
+    "solution": "Label the namespace pod-security.kubernetes.io/enforce=baseline (auto-fix, with warn/audit=restricted); move to restricted once the warnings are clean.",
+    "auto_fix": true,
+    "open_in_your_infra": true
+   },
+   {
+    "rule": "SN020",
+    "solution": "Remove escalate/bind/impersonate, pod create/exec, nodes/proxy and token create from roles that don't strictly need them; give those powers to named humans through a break-glass role.",
+    "auto_fix": false,
+    "open_in_your_infra": true
+   },
+   {
+    "rule": "SN021",
+    "solution": "Bind the role to specific users, groups or service accounts, never system:unauthenticated, system:anonymous or system:authenticated.",
+    "auto_fix": false,
+    "open_in_your_infra": true
+   },
+   {
+    "rule": "SN034",
+    "solution": "Upgrade one minor version at a time to a supported release (the newest three minors).",
+    "auto_fix": false,
+    "open_in_your_infra": true
+   },
+   {
+    "rule": "SN019",
+    "solution": "Rebuild on a patched base image or bump the package to the fixed version, then pin the new digest.",
+    "auto_fix": false,
+    "open_in_your_infra": false
+   }
+  ],
+  "techniques": [
+   "T1610",
+   "T1068"
+  ],
+  "tools": [
+   "Sherlock"
+  ],
+  "findings": [
+   "SN002 Pod/kube-system/etcd",
+   "SN002 Pod/kube-system/kube-apiserver",
+   "SN001 Deployment/shop/web"
+  ],
+  "sources": [
+   "finding:44",
+   "finding:45",
+   "rule:SN001",
+   "rule:SN002",
+   "technique:T1610",
+   "finding:0",
+   "technique:T1068",
+   "tool:Sherlock"
+  ]
+ },
+ "SN013": {
+  "question": "SN013",
+  "fixes": [
+   {
+    "rule": "SN013",
+    "solution": "Bind a narrow Role instead of cluster-admin.",
+    "auto_fix": false,
+    "open_in_your_infra": true
+   }
+  ],
+  "techniques": [],
+  "tools": [],
+  "findings": [
+   "SN013 ClusterRoleBinding/_cluster/web-admin"
+  ],
+  "sources": [
+   "rule:SN013",
+   "finding:1"
+  ]
+ }
+}
