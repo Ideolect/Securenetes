@@ -1,0 +1,256 @@
+package billing
+
+import (
+	"crypto/subtle"
+	_ "embed"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"net/http"
+	"regexp"
+	"strings"
+	"time"
+)
+
+// MaxBody of a request.
+const MaxBody = 64 * 1024
+
+//go:embed pay.html
+var payPage []byte
+
+var securityHeaders = map[string]string{"X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer",
+	"Cache-Control": "no-store"}
+
+const payCSP = "default-src 'self'; script-src 'self' 'unsafe-inline' https://checkout.razorpay.com; " +
+	"frame-src https://api.razorpay.com https://checkout.razorpay.com; " +
+	"connect-src 'self' https://lumberjack.razorpay.com; img-src 'self' data: https:; " +
+	"style-src 'self' 'unsafe-inline'; frame-ancestors 'none'"
+
+var adminPath = regexp.MustCompile(`^/v1/admin/tenants/(tn_[0-9a-f]{16})/(revoke|limits)$`)
+
+// Handler is the billing HTTP API:
+//
+//	public:  GET /healthz, GET /v1/plans, GET /pay, POST /v1/webhooks/razorpay (signed by Razorpay)
+//	tenant:  GET /v1/me, POST /v1/checkout, POST /v1/checkout/confirm, GET /v1/license  (Bearer snk_...)
+//	admin:   POST /v1/admin/tenants, POST /v1/admin/payments, POST /v1/admin/tenants/<id>/revoke|limits
+//
+// Put it behind a TLS reverse proxy with rate limiting.
+func Handler(svc *Service, adminToken string) (http.Handler, error) {
+	if len(adminToken) < 32 {
+		return nil, errors.New("SN_ADMIN_TOKEN must be at least 32 characters")
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		status := serve(svc, adminToken, w, r)
+		// no request bodies or keys in logs
+		log.Printf("billing: %s %s %d %s", r.Method, r.URL.Path, status, time.Since(start).Round(time.Millisecond))
+	}), nil
+}
+
+func send(w http.ResponseWriter, status int, body any) int {
+	for k, v := range securityHeaders {
+		w.Header().Set(k, v)
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(body)
+	return status
+}
+
+func raw(r *http.Request) ([]byte, error) {
+	if r.ContentLength > MaxBody {
+		return nil, bad(413, "request body too large")
+	}
+	b, err := io.ReadAll(io.LimitReader(r.Body, MaxBody+1))
+	if err != nil {
+		return nil, bad(400, "could not read the body")
+	}
+	if len(b) > MaxBody {
+		return nil, bad(413, "request body too large")
+	}
+	return b, nil
+}
+
+func object(r *http.Request) (map[string]any, error) {
+	b, err := raw(r)
+	if err != nil {
+		return nil, err
+	}
+	if len(b) == 0 {
+		return map[string]any{}, nil
+	}
+	var v any
+	if json.Unmarshal(b, &v) != nil {
+		return nil, bad(400, "body must be JSON")
+	}
+	o, ok := v.(map[string]any)
+	if !ok {
+		return nil, bad(400, "body must be a JSON object")
+	}
+	return o, nil
+}
+
+func str(o map[string]any, k, def string) string {
+	v, ok := o[k]
+	if !ok || v == nil {
+		return def
+	}
+	if s, ok := v.(string); ok {
+		return s
+	}
+	return fmt.Sprint(v)
+}
+
+func bearer(r *http.Request) string {
+	h := r.Header.Get("Authorization")
+	if strings.HasPrefix(h, "Bearer ") {
+		return strings.TrimSpace(h[7:])
+	}
+	return ""
+}
+
+func serve(svc *Service, admin string, w http.ResponseWriter, r *http.Request) int {
+	out, status, err := route(svc, admin, w, r)
+	if err != nil {
+		var be *Error
+		if errors.As(err, &be) {
+			return send(w, be.Status, map[string]string{"error": be.Msg})
+		}
+		log.Printf("billing: internal error on %s: %v", r.URL.Path, err) // never leak internals to the caller
+		return send(w, 500, map[string]string{"error": "internal error"})
+	}
+	if out == nil { // already written (the pay page)
+		return status
+	}
+	return send(w, status, out)
+}
+
+func route(svc *Service, admin string, w http.ResponseWriter, r *http.Request) (any, int, error) {
+	path := r.URL.Path
+	tenant := func() (Tenant, error) { return svc.TenantByKey(bearer(r)) }
+	isAdmin := func() error {
+		if subtle.ConstantTimeCompare([]byte(bearer(r)), []byte(admin)) != 1 {
+			return bad(401, "admin token required")
+		}
+		return nil
+	}
+	switch r.Method {
+	case http.MethodGet:
+		switch path {
+		case "/healthz":
+			return map[string]bool{"ok": true}, 200, nil
+		case "/v1/plans":
+			return map[string]any{"plans": PublicPlans()}, 200, nil
+		case "/pay":
+			for k, v := range securityHeaders {
+				w.Header().Set(k, v)
+			}
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			w.Header().Set("Content-Security-Policy", payCSP)
+			w.WriteHeader(200)
+			_, _ = w.Write(payPage)
+			return nil, 200, nil
+		case "/v1/me":
+			t, err := tenant()
+			return map[string]any{"tenant": t}, 200, err
+		case "/v1/license":
+			t, err := tenant()
+			if err != nil {
+				return nil, 0, err
+			}
+			tok, err := svc.IssueLicense(t.ID)
+			if err != nil {
+				return nil, 0, err
+			}
+			if tok == nil {
+				return nil, 0, bad(402, "no active paid plan: pay at /pay to unlock")
+			}
+			return map[string]string{"license": *tok, "plan": t.Plan}, 200, nil
+		}
+	case http.MethodPost:
+		switch path {
+		case "/v1/webhooks/razorpay":
+			b, err := raw(r)
+			if err != nil {
+				return nil, 0, err
+			}
+			res, err := svc.HandleWebhook(b, r.Header.Get("X-Razorpay-Signature"), r.Header.Get("X-Razorpay-Event-Id"))
+			return map[string]string{"result": res}, 200, err
+		case "/v1/checkout":
+			t, err := tenant()
+			if err != nil {
+				return nil, 0, err
+			}
+			b, err := object(r)
+			if err != nil {
+				return nil, 0, err
+			}
+			c, err := svc.StartCheckout(t.ID, str(b, "plan", ""), str(b, "cycle", "monthly")) // any client amount is ignored
+			return c, 201, err
+		case "/v1/checkout/confirm":
+			t, err := tenant()
+			if err != nil {
+				return nil, 0, err
+			}
+			b, err := object(r)
+			if err != nil {
+				return nil, 0, err
+			}
+			a, err := svc.ConfirmCheckout(t.ID, str(b, "razorpay_order_id", ""), str(b, "razorpay_payment_id", ""),
+				str(b, "razorpay_signature", ""))
+			return a, 200, err
+		case "/v1/admin/tenants":
+			if err := isAdmin(); err != nil {
+				return nil, 0, err
+			}
+			b, err := object(r)
+			if err != nil {
+				return nil, 0, err
+			}
+			t, key, err := svc.CreateTenant(str(b, "name", ""), str(b, "email", ""), str(b, "tenant_type", ""))
+			return map[string]any{"tenant": t, "api_key": key,
+				"note": "give this API key to the customer now; it is not shown again"}, 201, err
+		case "/v1/admin/payments":
+			if err := isAdmin(); err != nil {
+				return nil, 0, err
+			}
+			b, err := object(r)
+			if err != nil {
+				return nil, 0, err
+			}
+			amt, ok := b["amount"].(float64)
+			if !ok || amt != float64(int64(amt)) {
+				return nil, 0, bad(400, "bad request: amount must be a whole number of paise")
+			}
+			a, err := svc.RecordManualPayment(str(b, "tenant_id", ""), str(b, "plan", ""), str(b, "cycle", "monthly"),
+				int64(amt), str(b, "reference", ""), "admin")
+			return a, 200, err
+		}
+		if m := adminPath.FindStringSubmatch(path); m != nil {
+			if err := isAdmin(); err != nil {
+				return nil, 0, err
+			}
+			b, err := object(r)
+			if err != nil {
+				return nil, 0, err
+			}
+			if m[2] == "revoke" {
+				t, err := svc.Revoke(m[1], str(b, "reason", ""), "admin")
+				return t, 200, err
+			}
+			limits := map[string]int{}
+			for k, v := range b {
+				f, ok := v.(float64)
+				if !ok || f != float64(int64(f)) || f < 0 {
+					return nil, 0, bad(400, "limits must be whole numbers, 0 = unlimited")
+				}
+				limits[k] = int(f)
+			}
+			t, err := svc.SetCustomLimits(m[1], limits, "admin")
+			return t, 200, err
+		}
+	}
+	return nil, 0, bad(404, "not found")
+}

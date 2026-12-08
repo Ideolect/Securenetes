@@ -5,7 +5,7 @@
 ## Proof
 
 - [ ] New/changed rule has a firing example and a passing example
-- [ ] `python -m pytest -q` passes
+- [ ] `go vet ./... && go test ./...` passes
 
 ## CLA
 

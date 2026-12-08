@@ -58,7 +58,7 @@ spec:
           ports:
             - containerPort: 8443
           securityContext:
-            runAsUser: 10001
+            runAsUser: 65532   # the image user (distroless nonroot)
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
             capabilities:

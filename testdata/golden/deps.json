@@ -1,0 +1,125 @@
+{
+ "packages": [
+  [
+   "PyPI",
+   "django",
+   "3.2.0",
+   "examples/deps/api/requirements.txt",
+   2
+  ],
+  [
+   "PyPI",
+   "requests",
+   "2.25.0",
+   "examples/deps/api/requirements.txt",
+   3
+  ],
+  [
+   "PyPI",
+   "pyyaml",
+   "6.0.1",
+   "examples/deps/api/requirements.txt",
+   5
+  ],
+  [
+   "Packagist",
+   "guzzlehttp/guzzle",
+   "7.4.4",
+   "examples/deps/php/composer.lock",
+   0
+  ],
+  [
+   "Packagist",
+   "monolog/monolog",
+   "3.5.0",
+   "examples/deps/php/composer.lock",
+   0
+  ],
+  [
+   "Packagist",
+   "phpunit/phpunit",
+   "10.5.0",
+   "examples/deps/php/composer.lock",
+   0
+  ],
+  [
+   "npm",
+   "lodash",
+   "4.17.20",
+   "examples/deps/web/package-lock.json",
+   0
+  ],
+  [
+   "npm",
+   "express",
+   "4.18.2",
+   "examples/deps/web/package-lock.json",
+   0
+  ],
+  [
+   "npm",
+   "qs",
+   "6.11.0",
+   "examples/deps/web/package-lock.json",
+   0
+  ],
+  [
+   "PyPI",
+   "jinja2",
+   "3.1.2",
+   "examples/deps/worker/poetry.lock",
+   0
+  ],
+  [
+   "PyPI",
+   "celery",
+   "5.3.6",
+   "examples/deps/worker/poetry.lock",
+   0
+  ]
+ ],
+ "findings": [
+  {
+   "rule_id": "DEP001",
+   "title": "Vulnerable dependency",
+   "severity": "critical",
+   "resource": "PyPI:django@3.2.0",
+   "detail": "2 known vulnerabilities (CVE-2022-28346, CVE-2024-1): summary GHSA-1",
+   "fixable": true,
+   "solution": "pin django==3.2.25 (auto-fix)",
+   "source": "examples/deps/api/requirements.txt"
+  },
+  {
+   "rule_id": "DEP001",
+   "title": "Vulnerable dependency",
+   "severity": "high",
+   "resource": "Packagist:guzzlehttp/guzzle@7.4.4",
+   "detail": "1 known vulnerability (GHSA-5): summary GHSA-5",
+   "fixable": false,
+   "solution": "No fixed version yet: remove or replace the package, or isolate the code path that uses it.",
+   "source": "examples/deps/php/composer.lock"
+  },
+  {
+   "rule_id": "DEP001",
+   "title": "Vulnerable dependency",
+   "severity": "high",
+   "resource": "npm:lodash@4.17.20",
+   "detail": "1 known vulnerability (CVE-2021-23337): summary GHSA-4",
+   "fixable": false,
+   "solution": "npm install lodash@4.17.21 (or bump the parent that pulls it in), then commit package-lock.json",
+   "source": "examples/deps/web/package-lock.json"
+  },
+  {
+   "rule_id": "DEP001",
+   "title": "Vulnerable dependency",
+   "severity": "medium",
+   "resource": "PyPI:requests@2.25.0",
+   "detail": "1 known vulnerability (CVE-2024-2): summary GHSA-3",
+   "fixable": false,
+   "solution": "pin requests==3.0.0 (MAJOR upgrade: run your tests in the mirror first)",
+   "source": "examples/deps/api/requirements.txt"
+  }
+ ],
+ "fixed_requirements": "# API service\ndjango==3.2.25\nrequests[socks]==2.25.0  # http client\ngunicorn>=21.0\npyyaml==6.0.1 ; python_version >= \"3.8\"\n",
+ "changed": 1
+}

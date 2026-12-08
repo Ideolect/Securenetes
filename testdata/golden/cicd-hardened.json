@@ -1,0 +1,73 @@
+{
+ "scan": [],
+ "closed": [],
+ "after": [],
+ "fixed_docs": [
+  {
+   "name": "ci",
+   "on": {
+    "pull_request": null,
+    "push": {
+     "branches": [
+      "main"
+     ]
+    }
+   },
+   "permissions": {
+    "contents": "read"
+   },
+   "jobs": {
+    "test": {
+     "runs-on": "ubuntu-latest",
+     "steps": [
+      {
+       "uses": "actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683"
+      },
+      {
+       "name": "Greet",
+       "env": {
+        "TITLE": "${{ github.event.pull_request.title }}"
+       },
+       "run": "echo \"Thanks for $TITLE\""
+      },
+      {
+       "run": "make test"
+      }
+     ]
+    },
+    "release": {
+     "if": "github.ref == 'refs/heads/main'",
+     "runs-on": "ubuntu-latest",
+     "environment": "production",
+     "permissions": {
+      "contents": "read",
+      "id-token": "write",
+      "packages": "write",
+      "attestations": "write"
+     },
+     "steps": [
+      {
+       "uses": "actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683"
+      },
+      {
+       "uses": "aws-actions/configure-aws-credentials@e3dd6a429d7300a6a4c196c26e071d42e0343502",
+       "with": {
+        "role-to-assume": "arn:aws:iam::123456789012:role/deploy",
+        "aws-region": "ap-south-1"
+       }
+      },
+      {
+       "run": "docker build -t ghcr.io/acme/app:${{ github.sha }} . && docker push ghcr.io/acme/app:${{ github.sha }}"
+      },
+      {
+       "run": "cosign sign --yes ghcr.io/acme/app:${{ github.sha }}"
+      },
+      {
+       "run": "kubectl apply -f k8s/"
+      }
+     ]
+    }
+   }
+  }
+ ]
+}

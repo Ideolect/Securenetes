@@ -1,0 +1,2014 @@
+{
+ "T1595": [
+  {
+   "stage": "close",
+   "tool": "Securenetes fix",
+   "layer": "cluster",
+   "mode": "prevent",
+   "autonomy": "auto",
+   "how": "remove direct exposure (ClusterIP behind an authenticated Ingress)",
+   "url": ""
+  },
+  {
+   "stage": "shield",
+   "tool": "Coraza WAF",
+   "layer": "edge",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "CRS scanner rules and rate limits against httpx/ffuf/Nuclei waves",
+   "url": "https://coraza.io"
+  },
+  {
+   "stage": "shield",
+   "tool": "SafeLine WAF",
+   "layer": "edge",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "throttle and tarpit automated scanners at the edge",
+   "url": "https://github.com/chaitin/SafeLine"
+  }
+ ],
+ "T1593": [
+  {
+   "stage": "lock",
+   "tool": "Securenetes gate",
+   "layer": "cluster",
+   "mode": "prevent",
+   "autonomy": "auto",
+   "how": "CI fails if a Secret or kubeconfig is committed again",
+   "url": ""
+  },
+  {
+   "stage": "respond",
+   "tool": "Secret rotation",
+   "layer": "app",
+   "mode": "respond",
+   "autonomy": "approval",
+   "how": "rotate anything found in public git history",
+   "url": ""
+  }
+ ],
+ "T1584.001": [
+  {
+   "stage": "close",
+   "tool": "Securenetes fix",
+   "layer": "cluster",
+   "mode": "prevent",
+   "autonomy": "approval",
+   "how": "delete dangling DNS / ExternalName before the resource",
+   "url": ""
+  }
+ ],
+ "T1190": [
+  {
+   "stage": "close",
+   "tool": "Securenetes fix",
+   "layer": "cluster",
+   "mode": "prevent",
+   "autonomy": "auto",
+   "how": "patch the vulnerable image or dependency (PR)",
+   "url": ""
+  },
+  {
+   "stage": "shield",
+   "tool": "Coraza WAF",
+   "layer": "edge",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "virtual patch: block the exploit pattern until the fix ships",
+   "url": "https://coraza.io"
+  },
+  {
+   "stage": "shield",
+   "tool": "Tetragon",
+   "layer": "kernel",
+   "mode": "prevent",
+   "autonomy": "approval",
+   "how": "kill the web process if it spawns a shell after exploitation",
+   "url": "https://tetragon.io"
+  },
+  {
+   "stage": "respond",
+   "tool": "Copacetic",
+   "layer": "image",
+   "mode": "respond",
+   "autonomy": "auto",
+   "how": "patch OS packages in the running image tag, then redeploy",
+   "url": "https://project-copacetic.github.io/copacetic/"
+  }
+ ],
+ "T1133": [
+  {
+   "stage": "close",
+   "tool": "Securenetes fix",
+   "layer": "cluster",
+   "mode": "prevent",
+   "autonomy": "auto",
+   "how": "close anonymous API/kubelet access and public dashboards",
+   "url": ""
+  },
+  {
+   "stage": "contain",
+   "tool": "NetworkPolicy",
+   "layer": "network",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "only named sources reach admin ports",
+   "url": "https://kubernetes.io/docs/concepts/services-networking/network-policies/"
+  }
+ ],
+ "T1078": [
+  {
+   "stage": "close",
+   "tool": "Securenetes fix",
+   "layer": "cluster",
+   "mode": "prevent",
+   "autonomy": "auto",
+   "how": "remove static token files, legacy token Secrets and kubeconfig secrets",
+   "url": ""
+  },
+  {
+   "stage": "detect",
+   "tool": "Audit logging",
+   "layer": "cluster",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "record who used which identity",
+   "url": ""
+  },
+  {
+   "stage": "respond",
+   "tool": "Secret rotation",
+   "layer": "app",
+   "mode": "respond",
+   "autonomy": "approval",
+   "how": "rotate leaked tokens/keys; prefer short-lived OIDC",
+   "url": ""
+  }
+ ],
+ "T1110": [
+  {
+   "stage": "close",
+   "tool": "Securenetes fix",
+   "layer": "cluster",
+   "mode": "prevent",
+   "autonomy": "auto",
+   "how": "remove static token files and anonymous auth",
+   "url": ""
+  },
+  {
+   "stage": "shield",
+   "tool": "Coraza WAF",
+   "layer": "edge",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "rate-limit login endpoints",
+   "url": "https://coraza.io"
+  },
+  {
+   "stage": "shield",
+   "tool": "MFA",
+   "layer": "identity",
+   "mode": "prevent",
+   "autonomy": "approval",
+   "how": "sprayed passwords alone do not log in",
+   "url": ""
+  }
+ ],
+ "T1609": [
+  {
+   "stage": "close",
+   "tool": "Securenetes fix",
+   "layer": "cluster",
+   "mode": "prevent",
+   "autonomy": "approval",
+   "how": "remove pods/exec from roles that do not need it",
+   "url": ""
+  },
+  {
+   "stage": "shield",
+   "tool": "KubeArmor",
+   "layer": "kernel",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "block exec of shells in pods that never need them",
+   "url": "https://kubearmor.io"
+  },
+  {
+   "stage": "detect",
+   "tool": "Falco",
+   "layer": "kernel",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "alert on kubectl exec / interactive shells",
+   "url": "https://falco.org"
+  }
+ ],
+ "T1610": [
+  {
+   "stage": "lock",
+   "tool": "Securenetes gate",
+   "layer": "cluster",
+   "mode": "prevent",
+   "autonomy": "auto",
+   "how": "refuse privileged or unsigned pods at admission",
+   "url": ""
+  },
+  {
+   "stage": "lock",
+   "tool": "Kyverno",
+   "layer": "cluster",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "Pod Security + signature policies cluster-wide",
+   "url": "https://kyverno.io"
+  }
+ ],
+ "T1053.007": [
+  {
+   "stage": "lock",
+   "tool": "Securenetes gate",
+   "layer": "cluster",
+   "mode": "prevent",
+   "autonomy": "auto",
+   "how": "refuse new CronJobs that break locked rules",
+   "url": ""
+  },
+  {
+   "stage": "detect",
+   "tool": "Audit logging",
+   "layer": "cluster",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "record CronJob creation",
+   "url": ""
+  }
+ ],
+ "T1204.003": [
+  {
+   "stage": "close",
+   "tool": "Securenetes fix",
+   "layer": "cluster",
+   "mode": "prevent",
+   "autonomy": "auto",
+   "how": "pin images by digest",
+   "url": ""
+  },
+  {
+   "stage": "lock",
+   "tool": "Kyverno",
+   "layer": "cluster",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "verifyImages: only signed images from trusted registries",
+   "url": "https://kyverno.io"
+  }
+ ],
+ "T1525": [
+  {
+   "stage": "lock",
+   "tool": "Kyverno",
+   "layer": "cluster",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "reject images whose signature does not match",
+   "url": "https://kyverno.io"
+  },
+  {
+   "stage": "respond",
+   "tool": "Pod respawn",
+   "layer": "cluster",
+   "mode": "respond",
+   "autonomy": "approval",
+   "how": "replace pods running a tampered tag from the signed digest",
+   "url": ""
+  }
+ ],
+ "T1611": [
+  {
+   "stage": "close",
+   "tool": "Securenetes fix",
+   "layer": "cluster",
+   "mode": "prevent",
+   "autonomy": "auto",
+   "how": "drop privileged, hostPath, host namespaces, add seccomp",
+   "url": ""
+  },
+  {
+   "stage": "shield",
+   "tool": "KubeArmor",
+   "layer": "kernel",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "deny mounts, ptrace and writes to host paths",
+   "url": "https://kubearmor.io"
+  },
+  {
+   "stage": "shield",
+   "tool": "Tetragon",
+   "layer": "kernel",
+   "mode": "prevent",
+   "autonomy": "approval",
+   "how": "kill on container-escape syscalls (setns, mount, module load)",
+   "url": "https://tetragon.io"
+  },
+  {
+   "stage": "respond",
+   "tool": "Pod respawn",
+   "layer": "cluster",
+   "mode": "respond",
+   "autonomy": "approval",
+   "how": "recreate the pod from a clean image after an escape attempt",
+   "url": ""
+  }
+ ],
+ "T1068": [
+  {
+   "stage": "close",
+   "tool": "Securenetes fix",
+   "layer": "cluster",
+   "mode": "prevent",
+   "autonomy": "auto",
+   "how": "seccomp RuntimeDefault, upgrade end-of-life Kubernetes",
+   "url": ""
+  },
+  {
+   "stage": "detect",
+   "tool": "Tetragon",
+   "layer": "kernel",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "flag privilege changes (setuid, capset) inside containers",
+   "url": "https://tetragon.io"
+  },
+  {
+   "stage": "detect",
+   "tool": "Wazuh",
+   "layer": "host",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "Windows/Linux privilege-escalation rules",
+   "url": "https://wazuh.com"
+  },
+  {
+   "stage": "respond",
+   "tool": "Copacetic",
+   "layer": "image",
+   "mode": "respond",
+   "autonomy": "auto",
+   "how": "patch vulnerable OS packages in the image",
+   "url": "https://project-copacetic.github.io/copacetic/"
+  }
+ ],
+ "T1098.006": [
+  {
+   "stage": "lock",
+   "tool": "Securenetes gate",
+   "layer": "cluster",
+   "mode": "prevent",
+   "autonomy": "auto",
+   "how": "refuse new cluster-admin / escalating bindings",
+   "url": ""
+  },
+  {
+   "stage": "detect",
+   "tool": "Audit logging",
+   "layer": "cluster",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "alert on RBAC changes",
+   "url": ""
+  }
+ ],
+ "T1562.001": [
+  {
+   "stage": "lock",
+   "tool": "Securenetes gate",
+   "layer": "cluster",
+   "mode": "prevent",
+   "autonomy": "auto",
+   "how": "refuse changes that remove audit flags or security agents",
+   "url": ""
+  },
+  {
+   "stage": "shield",
+   "tool": "KubeArmor",
+   "layer": "kernel",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "protect the security agents' files and processes",
+   "url": "https://kubearmor.io"
+  },
+  {
+   "stage": "shield",
+   "tool": "ASR rules",
+   "layer": "host",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "tamper protection: AMSI and AV cannot be switched off",
+   "url": "https://learn.microsoft.com/defender-endpoint/attack-surface-reduction"
+  },
+  {
+   "stage": "detect",
+   "tool": "Audit logging",
+   "layer": "cluster",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "ship logs off the node so they cannot be silenced locally",
+   "url": ""
+  },
+  {
+   "stage": "detect",
+   "tool": "Falco",
+   "layer": "kernel",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "alert when security agents or audit config are touched",
+   "url": "https://falco.org"
+  }
+ ],
+ "T1070": [
+  {
+   "stage": "close",
+   "tool": "Securenetes fix",
+   "layer": "cluster",
+   "mode": "prevent",
+   "autonomy": "auto",
+   "how": "read-only root filesystem",
+   "url": ""
+  },
+  {
+   "stage": "detect",
+   "tool": "Audit logging",
+   "layer": "cluster",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "remote, append-only log storage",
+   "url": ""
+  }
+ ],
+ "T1552.001": [
+  {
+   "stage": "close",
+   "tool": "Securenetes fix",
+   "layer": "cluster",
+   "mode": "prevent",
+   "autonomy": "approval",
+   "how": "move values to Secrets / an external secret store",
+   "url": ""
+  },
+  {
+   "stage": "detect",
+   "tool": "Wazuh",
+   "layer": "host",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "alert on bulk reads of credential files on hosts",
+   "url": "https://wazuh.com"
+  },
+  {
+   "stage": "respond",
+   "tool": "Secret rotation",
+   "layer": "app",
+   "mode": "respond",
+   "autonomy": "approval",
+   "how": "rotate values found in env, ConfigMaps, git or images",
+   "url": ""
+  }
+ ],
+ "T1552.007": [
+  {
+   "stage": "close",
+   "tool": "Securenetes fix",
+   "layer": "cluster",
+   "mode": "prevent",
+   "autonomy": "auto",
+   "how": "automountServiceAccountToken: false",
+   "url": ""
+  },
+  {
+   "stage": "shield",
+   "tool": "KubeArmor",
+   "layer": "kernel",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "deny reads of the service-account token path",
+   "url": "https://kubearmor.io"
+  }
+ ],
+ "T1552.005": [
+  {
+   "stage": "contain",
+   "tool": "NetworkPolicy",
+   "layer": "network",
+   "mode": "prevent",
+   "autonomy": "auto",
+   "how": "block egress to 169.254.169.254 from pods",
+   "url": "https://kubernetes.io/docs/concepts/services-networking/network-policies/"
+  },
+  {
+   "stage": "detect",
+   "tool": "Tetragon",
+   "layer": "kernel",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "flag connections to the metadata IP",
+   "url": "https://tetragon.io"
+  }
+ ],
+ "T1528": [
+  {
+   "stage": "close",
+   "tool": "Securenetes fix",
+   "layer": "cluster",
+   "mode": "prevent",
+   "autonomy": "auto",
+   "how": "no token automount; remove token-create rights",
+   "url": ""
+  },
+  {
+   "stage": "respond",
+   "tool": "Secret rotation",
+   "layer": "app",
+   "mode": "respond",
+   "autonomy": "approval",
+   "how": "revoke stolen service-account tokens",
+   "url": ""
+  }
+ ],
+ "T1040": [
+  {
+   "stage": "close",
+   "tool": "Securenetes fix",
+   "layer": "cluster",
+   "mode": "prevent",
+   "autonomy": "auto",
+   "how": "drop NET_RAW and hostNetwork",
+   "url": ""
+  },
+  {
+   "stage": "detect",
+   "tool": "Falco",
+   "layer": "kernel",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "alert on packet capture tools in containers",
+   "url": "https://falco.org"
+  }
+ ],
+ "T1613": [
+  {
+   "stage": "close",
+   "tool": "Securenetes fix",
+   "layer": "cluster",
+   "mode": "prevent",
+   "autonomy": "auto",
+   "how": "least-privilege RBAC, no kubelet read-only port",
+   "url": ""
+  },
+  {
+   "stage": "detect",
+   "tool": "Audit logging",
+   "layer": "cluster",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "flag unusual list/watch on secrets",
+   "url": ""
+  }
+ ],
+ "T1046": [
+  {
+   "stage": "contain",
+   "tool": "NetworkPolicy",
+   "layer": "network",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "default-deny between namespaces and pods",
+   "url": "https://kubernetes.io/docs/concepts/services-networking/network-policies/"
+  },
+  {
+   "stage": "detect",
+   "tool": "Falco",
+   "layer": "kernel",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "alert on scanners (nmap, masscan) inside pods",
+   "url": "https://falco.org"
+  }
+ ],
+ "T1550.001": [
+  {
+   "stage": "close",
+   "tool": "Securenetes fix",
+   "layer": "cluster",
+   "mode": "prevent",
+   "autonomy": "auto",
+   "how": "short-lived bound tokens only",
+   "url": ""
+  },
+  {
+   "stage": "respond",
+   "tool": "Secret rotation",
+   "layer": "app",
+   "mode": "respond",
+   "autonomy": "approval",
+   "how": "revoke the reused token",
+   "url": ""
+  }
+ ],
+ "T1210": [
+  {
+   "stage": "contain",
+   "tool": "NetworkPolicy",
+   "layer": "network",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "only named pods reach each service",
+   "url": "https://kubernetes.io/docs/concepts/services-networking/network-policies/"
+  },
+  {
+   "stage": "respond",
+   "tool": "Copacetic",
+   "layer": "image",
+   "mode": "respond",
+   "autonomy": "auto",
+   "how": "patch the vulnerable internal service image",
+   "url": "https://project-copacetic.github.io/copacetic/"
+  }
+ ],
+ "T1530": [
+  {
+   "stage": "contain",
+   "tool": "NetworkPolicy",
+   "layer": "network",
+   "mode": "prevent",
+   "autonomy": "auto",
+   "how": "block metadata egress so node credentials cannot be stolen",
+   "url": "https://kubernetes.io/docs/concepts/services-networking/network-policies/"
+  },
+  {
+   "stage": "respond",
+   "tool": "Secret rotation",
+   "layer": "app",
+   "mode": "respond",
+   "autonomy": "approval",
+   "how": "rotate cloud keys; move to workload identity",
+   "url": ""
+  }
+ ],
+ "T1213": [
+  {
+   "stage": "close",
+   "tool": "Securenetes fix",
+   "layer": "cluster",
+   "mode": "prevent",
+   "autonomy": "approval",
+   "how": "ClusterIP + password from a Secret for every database",
+   "url": ""
+  },
+  {
+   "stage": "contain",
+   "tool": "NetworkPolicy",
+   "layer": "network",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "only the app pods reach the database port",
+   "url": "https://kubernetes.io/docs/concepts/services-networking/network-policies/"
+  },
+  {
+   "stage": "shield",
+   "tool": "KubeArmor",
+   "layer": "kernel",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "only the database process may read the data directory",
+   "url": "https://kubearmor.io"
+  }
+ ],
+ "T1071": [
+  {
+   "stage": "contain",
+   "tool": "NetworkPolicy",
+   "layer": "network",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "default-deny egress; allow only named destinations",
+   "url": "https://kubernetes.io/docs/concepts/services-networking/network-policies/"
+  },
+  {
+   "stage": "detect",
+   "tool": "Tetragon",
+   "layer": "kernel",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "flag new outbound connections from workloads",
+   "url": "https://tetragon.io"
+  },
+  {
+   "stage": "detect",
+   "tool": "Wazuh",
+   "layer": "host",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "C2 beacon rules on Windows and Linux hosts",
+   "url": "https://wazuh.com"
+  },
+  {
+   "stage": "respond",
+   "tool": "Velociraptor",
+   "layer": "host",
+   "mode": "respond",
+   "autonomy": "approval",
+   "how": "hunt the beacon's persistence on nodes and quarantine",
+   "url": "https://docs.velociraptor.app"
+  }
+ ],
+ "T1572": [
+  {
+   "stage": "contain",
+   "tool": "NetworkPolicy",
+   "layer": "network",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "default-deny egress blocks reverse tunnels",
+   "url": "https://kubernetes.io/docs/concepts/services-networking/network-policies/"
+  },
+  {
+   "stage": "detect",
+   "tool": "Falco",
+   "layer": "kernel",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "alert on tunnelling tools (ligolo, chisel, socat)",
+   "url": "https://falco.org"
+  }
+ ],
+ "T1048": [
+  {
+   "stage": "contain",
+   "tool": "NetworkPolicy",
+   "layer": "network",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "egress only to kube-dns and named services",
+   "url": "https://kubernetes.io/docs/concepts/services-networking/network-policies/"
+  },
+  {
+   "stage": "detect",
+   "tool": "Tetragon",
+   "layer": "kernel",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "flag high-volume DNS or unusual protocols",
+   "url": "https://tetragon.io"
+  }
+ ],
+ "T1496": [
+  {
+   "stage": "close",
+   "tool": "Securenetes fix",
+   "layer": "cluster",
+   "mode": "prevent",
+   "autonomy": "auto",
+   "how": "CPU/memory limits",
+   "url": ""
+  },
+  {
+   "stage": "detect",
+   "tool": "Falco",
+   "layer": "kernel",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "alert on miner processes and pool connections",
+   "url": "https://falco.org"
+  },
+  {
+   "stage": "respond",
+   "tool": "Pod respawn",
+   "layer": "cluster",
+   "mode": "respond",
+   "autonomy": "approval",
+   "how": "kill the miner pod and recreate from the signed image",
+   "url": ""
+  }
+ ],
+ "T1499": [
+  {
+   "stage": "close",
+   "tool": "Securenetes fix",
+   "layer": "cluster",
+   "mode": "prevent",
+   "autonomy": "auto",
+   "how": "resource limits on exposed services",
+   "url": ""
+  },
+  {
+   "stage": "shield",
+   "tool": "Coraza WAF",
+   "layer": "edge",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "rate limits and slow-request protection",
+   "url": "https://coraza.io"
+  }
+ ],
+ "T1485": [
+  {
+   "stage": "lock",
+   "tool": "Securenetes gate",
+   "layer": "cluster",
+   "mode": "prevent",
+   "autonomy": "auto",
+   "how": "no wildcard / cluster-admin grants",
+   "url": ""
+  },
+  {
+   "stage": "detect",
+   "tool": "Audit logging",
+   "layer": "cluster",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "alert on mass deletes",
+   "url": ""
+  },
+  {
+   "stage": "respond",
+   "tool": "Velociraptor",
+   "layer": "host",
+   "mode": "respond",
+   "autonomy": "approval",
+   "how": "collect evidence and contain affected nodes",
+   "url": "https://docs.velociraptor.app"
+  },
+  {
+   "stage": "respond",
+   "tool": "Velociraptor",
+   "layer": "host",
+   "mode": "respond",
+   "autonomy": "approval",
+   "how": "ransomware triage across hosts",
+   "url": "https://docs.velociraptor.app"
+  }
+ ],
+ "T1003.001": [
+  {
+   "stage": "shield",
+   "tool": "Credential Guard / LSA protection",
+   "layer": "host",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "turn on RunAsPPL and Credential Guard",
+   "url": "https://learn.microsoft.com/windows/security/identity-protection/credential-guard/"
+  },
+  {
+   "stage": "shield",
+   "tool": "ASR rules",
+   "layer": "host",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "block credential stealing from LSASS",
+   "url": "https://learn.microsoft.com/defender-endpoint/attack-surface-reduction"
+  },
+  {
+   "stage": "detect",
+   "tool": "Sysmon",
+   "layer": "host",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "alert on handles to lsass.exe",
+   "url": "https://learn.microsoft.com/sysinternals/downloads/sysmon"
+  },
+  {
+   "stage": "respond",
+   "tool": "Velociraptor",
+   "layer": "host",
+   "mode": "respond",
+   "autonomy": "approval",
+   "how": "collect evidence and isolate the host",
+   "url": "https://docs.velociraptor.app"
+  }
+ ],
+ "T1003.006": [
+  {
+   "stage": "shield",
+   "tool": "DCSync rights review",
+   "layer": "identity",
+   "mode": "prevent",
+   "autonomy": "approval",
+   "how": "remove replication rights from non-DC accounts",
+   "url": ""
+  },
+  {
+   "stage": "detect",
+   "tool": "Wazuh",
+   "layer": "host",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "alert on directory replication from non-DC addresses",
+   "url": "https://wazuh.com"
+  }
+ ],
+ "T1558.003": [
+  {
+   "stage": "shield",
+   "tool": "gMSA + strong service passwords",
+   "layer": "identity",
+   "mode": "prevent",
+   "autonomy": "approval",
+   "how": "move services to gMSA",
+   "url": ""
+  },
+  {
+   "stage": "shield",
+   "tool": "Kerberos AES only",
+   "layer": "identity",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "disable RC4 tickets",
+   "url": ""
+  },
+  {
+   "stage": "detect",
+   "tool": "Wazuh",
+   "layer": "host",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "alert on bursts of service-ticket requests",
+   "url": "https://wazuh.com"
+  }
+ ],
+ "T1557.001": [
+  {
+   "stage": "shield",
+   "tool": "Disable LLMNR/NBT-NS",
+   "layer": "network",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "GPO to turn off LLMNR and NetBIOS name service",
+   "url": ""
+  },
+  {
+   "stage": "shield",
+   "tool": "SMB signing",
+   "layer": "network",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "require SMB signing everywhere",
+   "url": ""
+  },
+  {
+   "stage": "shield",
+   "tool": "LDAP signing + channel binding",
+   "layer": "network",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "require on domain controllers",
+   "url": ""
+  }
+ ],
+ "T1187": [
+  {
+   "stage": "contain",
+   "tool": "Host firewall",
+   "layer": "network",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "block outbound SMB from servers",
+   "url": ""
+  },
+  {
+   "stage": "shield",
+   "tool": "SMB signing",
+   "layer": "network",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "relayed logins fail without signing",
+   "url": ""
+  },
+  {
+   "stage": "shield",
+   "tool": "NTLM restriction",
+   "layer": "network",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "restrict NTLM on DCs and servers",
+   "url": ""
+  }
+ ],
+ "T1550.002": [
+  {
+   "stage": "shield",
+   "tool": "LAPS",
+   "layer": "host",
+   "mode": "prevent",
+   "autonomy": "auto",
+   "how": "no shared local admin password to reuse",
+   "url": "https://learn.microsoft.com/windows-server/identity/laps/laps-overview"
+  },
+  {
+   "stage": "shield",
+   "tool": "Tiered admin + Protected Users",
+   "layer": "identity",
+   "mode": "prevent",
+   "autonomy": "approval",
+   "how": "admin hashes never land on workstations",
+   "url": ""
+  },
+  {
+   "stage": "detect",
+   "tool": "Wazuh",
+   "layer": "host",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "alert on NTLM network logons by admins",
+   "url": "https://wazuh.com"
+  }
+ ],
+ "T1021.002": [
+  {
+   "stage": "contain",
+   "tool": "Host firewall",
+   "layer": "network",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "no SMB between workstations",
+   "url": ""
+  },
+  {
+   "stage": "shield",
+   "tool": "LAPS",
+   "layer": "host",
+   "mode": "prevent",
+   "autonomy": "auto",
+   "how": "unique local admin passwords",
+   "url": "https://learn.microsoft.com/windows-server/identity/laps/laps-overview"
+  },
+  {
+   "stage": "detect",
+   "tool": "Sysmon",
+   "layer": "host",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "alert on remote service creation (PsExec pattern)",
+   "url": "https://learn.microsoft.com/sysinternals/downloads/sysmon"
+  }
+ ],
+ "T1047": [
+  {
+   "stage": "contain",
+   "tool": "Host firewall",
+   "layer": "network",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "block remote WMI except from admin hosts",
+   "url": ""
+  },
+  {
+   "stage": "detect",
+   "tool": "Sysmon",
+   "layer": "host",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "WMI event subscription and process creation events",
+   "url": "https://learn.microsoft.com/sysinternals/downloads/sysmon"
+  }
+ ],
+ "T1021.006": [
+  {
+   "stage": "shield",
+   "tool": "Disable WinRM/RDP where unused",
+   "layer": "host",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "close WinRM on hosts that do not need it",
+   "url": ""
+  },
+  {
+   "stage": "detect",
+   "tool": "Wazuh",
+   "layer": "host",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "alert on WinRM logons outside admin hosts",
+   "url": "https://wazuh.com"
+  }
+ ],
+ "T1021.001": [
+  {
+   "stage": "shield",
+   "tool": "Disable WinRM/RDP where unused",
+   "layer": "host",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "RDP only through a gateway with MFA",
+   "url": ""
+  },
+  {
+   "stage": "shield",
+   "tool": "MFA",
+   "layer": "identity",
+   "mode": "prevent",
+   "autonomy": "approval",
+   "how": "MFA on RDP gateway",
+   "url": ""
+  },
+  {
+   "stage": "detect",
+   "tool": "Wazuh",
+   "layer": "host",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "alert when RDP is enabled or used unusually",
+   "url": "https://wazuh.com"
+  }
+ ],
+ "T1059.001": [
+  {
+   "stage": "shield",
+   "tool": "PowerShell logging + CLM",
+   "layer": "host",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "Constrained Language Mode for non-admins",
+   "url": ""
+  },
+  {
+   "stage": "shield",
+   "tool": "WDAC / AppLocker",
+   "layer": "host",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "allow-list scripts",
+   "url": ""
+  },
+  {
+   "stage": "detect",
+   "tool": "Sysmon",
+   "layer": "host",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "script block and process events to the SIEM",
+   "url": "https://learn.microsoft.com/sysinternals/downloads/sysmon"
+  }
+ ],
+ "T1027": [
+  {
+   "stage": "shield",
+   "tool": "ASR rules",
+   "layer": "host",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "block obfuscated scripts and untrusted executables",
+   "url": "https://learn.microsoft.com/defender-endpoint/attack-surface-reduction"
+  },
+  {
+   "stage": "shield",
+   "tool": "WDAC / AppLocker",
+   "layer": "host",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "only signed, allowed binaries run",
+   "url": ""
+  },
+  {
+   "stage": "detect",
+   "tool": "Wazuh",
+   "layer": "host",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "behaviour rules on packed or unsigned binaries",
+   "url": "https://wazuh.com"
+  }
+ ],
+ "T1055": [
+  {
+   "stage": "shield",
+   "tool": "WDAC / AppLocker",
+   "layer": "host",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "block unsigned code",
+   "url": ""
+  },
+  {
+   "stage": "detect",
+   "tool": "Sysmon",
+   "layer": "host",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "CreateRemoteThread / process access events",
+   "url": "https://learn.microsoft.com/sysinternals/downloads/sysmon"
+  },
+  {
+   "stage": "respond",
+   "tool": "Velociraptor",
+   "layer": "host",
+   "mode": "respond",
+   "autonomy": "approval",
+   "how": "memory triage and host isolation",
+   "url": "https://docs.velociraptor.app"
+  }
+ ],
+ "T1218": [
+  {
+   "stage": "shield",
+   "tool": "WDAC / AppLocker",
+   "layer": "host",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "block mshta, regsvr32 and other proxy binaries for users",
+   "url": ""
+  },
+  {
+   "stage": "shield",
+   "tool": "ASR rules",
+   "layer": "host",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "block Office and script hosts from launching them",
+   "url": "https://learn.microsoft.com/defender-endpoint/attack-surface-reduction"
+  },
+  {
+   "stage": "detect",
+   "tool": "Sysmon",
+   "layer": "host",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "alert on LOLBin network or child-process activity",
+   "url": "https://learn.microsoft.com/sysinternals/downloads/sysmon"
+  }
+ ],
+ "T1574.001": [
+  {
+   "stage": "shield",
+   "tool": "WDAC / AppLocker",
+   "layer": "host",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "DLL rules: only signed libraries load",
+   "url": ""
+  },
+  {
+   "stage": "detect",
+   "tool": "Sysmon",
+   "layer": "host",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "image-load events for unsigned DLLs in program folders",
+   "url": "https://learn.microsoft.com/sysinternals/downloads/sysmon"
+  }
+ ],
+ "T1649": [
+  {
+   "stage": "shield",
+   "tool": "AD CS hardening",
+   "layer": "identity",
+   "mode": "prevent",
+   "autonomy": "approval",
+   "how": "fix ESC-style template misconfigurations",
+   "url": "https://github.com/TrimarcJake/Locksmith"
+  },
+  {
+   "stage": "detect",
+   "tool": "Wazuh",
+   "layer": "host",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "alert on certificate requests with unusual subjects",
+   "url": "https://wazuh.com"
+  }
+ ],
+ "T1552.006": [
+  {
+   "stage": "shield",
+   "tool": "Remove GPP passwords",
+   "layer": "identity",
+   "mode": "prevent",
+   "autonomy": "approval",
+   "how": "delete cpassword values and rotate the accounts",
+   "url": ""
+  }
+ ],
+ "T1087.002": [
+  {
+   "stage": "shield",
+   "tool": "Tiered admin + Protected Users",
+   "layer": "identity",
+   "mode": "prevent",
+   "autonomy": "approval",
+   "how": "fewer admin paths for BloodHound to find",
+   "url": ""
+  },
+  {
+   "stage": "detect",
+   "tool": "Wazuh",
+   "layer": "host",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "alert on mass LDAP enumeration",
+   "url": "https://wazuh.com"
+  }
+ ],
+ "T1135": [
+  {
+   "stage": "contain",
+   "tool": "Host firewall",
+   "layer": "network",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "no workstation-to-workstation shares",
+   "url": ""
+  },
+  {
+   "stage": "detect",
+   "tool": "Wazuh",
+   "layer": "host",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "alert on share crawling from one host",
+   "url": "https://wazuh.com"
+  }
+ ],
+ "T1555.003": [
+  {
+   "stage": "shield",
+   "tool": "Browser password policy",
+   "layer": "host",
+   "mode": "prevent",
+   "autonomy": "approval",
+   "how": "password manager instead of browser storage",
+   "url": ""
+  },
+  {
+   "stage": "detect",
+   "tool": "Wazuh",
+   "layer": "host",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "alert on access to browser credential stores",
+   "url": "https://wazuh.com"
+  }
+ ],
+ "T1606.002": [
+  {
+   "stage": "shield",
+   "tool": "AD FS key protection",
+   "layer": "identity",
+   "mode": "prevent",
+   "autonomy": "approval",
+   "how": "HSM-protected signing keys, rotate after incidents",
+   "url": ""
+  },
+  {
+   "stage": "detect",
+   "tool": "Wazuh",
+   "layer": "host",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "alert on token-signing certificate export",
+   "url": "https://wazuh.com"
+  }
+ ],
+ "T1547.001": [
+  {
+   "stage": "shield",
+   "tool": "WDAC / AppLocker",
+   "layer": "host",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "persistence binaries cannot run",
+   "url": ""
+  },
+  {
+   "stage": "detect",
+   "tool": "Sysmon",
+   "layer": "host",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "registry run-key and scheduled-task events",
+   "url": "https://learn.microsoft.com/sysinternals/downloads/sysmon"
+  },
+  {
+   "stage": "respond",
+   "tool": "Velociraptor",
+   "layer": "host",
+   "mode": "respond",
+   "autonomy": "approval",
+   "how": "hunt and remove persistence across hosts",
+   "url": "https://docs.velociraptor.app"
+  }
+ ],
+ "T1110.002": [
+  {
+   "stage": "shield",
+   "tool": "gMSA + strong service passwords",
+   "layer": "identity",
+   "mode": "prevent",
+   "autonomy": "approval",
+   "how": "passwords too long to crack",
+   "url": ""
+  },
+  {
+   "stage": "shield",
+   "tool": "MFA",
+   "layer": "identity",
+   "mode": "prevent",
+   "autonomy": "approval",
+   "how": "a cracked password alone is not enough",
+   "url": ""
+  }
+ ],
+ "T1114.002": [
+  {
+   "stage": "shield",
+   "tool": "MFA",
+   "layer": "identity",
+   "mode": "prevent",
+   "autonomy": "approval",
+   "how": "stolen passwords cannot open mailboxes",
+   "url": ""
+  },
+  {
+   "stage": "detect",
+   "tool": "Wazuh",
+   "layer": "host",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "alert on mailbox search or export by unusual users",
+   "url": "https://wazuh.com"
+  }
+ ],
+ "T1566": [
+  {
+   "stage": "shield",
+   "tool": "DMARC/SPF/DKIM",
+   "layer": "email",
+   "mode": "prevent",
+   "autonomy": "auto",
+   "how": "your domain cannot be spoofed",
+   "url": ""
+  },
+  {
+   "stage": "shield",
+   "tool": "Mail filtering + macro block",
+   "layer": "email",
+   "mode": "prevent",
+   "autonomy": "auto",
+   "how": "block macros, HTA, ISO and LNK from the internet",
+   "url": ""
+  },
+  {
+   "stage": "shield",
+   "tool": "MFA",
+   "layer": "identity",
+   "mode": "prevent",
+   "autonomy": "approval",
+   "how": "phishing-resistant MFA makes stolen passwords useless",
+   "url": ""
+  },
+  {
+   "stage": "detect",
+   "tool": "Security awareness",
+   "layer": "people",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "users report lures quickly",
+   "url": ""
+  }
+ ],
+ "T1204.002": [
+  {
+   "stage": "shield",
+   "tool": "ASR rules",
+   "layer": "host",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "block Office and script child processes",
+   "url": "https://learn.microsoft.com/defender-endpoint/attack-surface-reduction"
+  },
+  {
+   "stage": "shield",
+   "tool": "WDAC / AppLocker",
+   "layer": "host",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "downloaded files cannot run",
+   "url": ""
+  },
+  {
+   "stage": "detect",
+   "tool": "Security awareness",
+   "layer": "people",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "users report suspicious files",
+   "url": ""
+  }
+ ],
+ "T1589": [
+  {
+   "stage": "shield",
+   "tool": "DMARC/SPF/DKIM",
+   "layer": "email",
+   "mode": "prevent",
+   "autonomy": "auto",
+   "how": "spoofing check fails",
+   "url": ""
+  },
+  {
+   "stage": "shield",
+   "tool": "Mail filtering + macro block",
+   "layer": "email",
+   "mode": "prevent",
+   "autonomy": "auto",
+   "how": "do not reveal valid users (no VRFY/EXPN)",
+   "url": ""
+  }
+ ],
+ "T1200": [
+  {
+   "stage": "shield",
+   "tool": "Device control (USBGuard / GPO)",
+   "layer": "host",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "only known USB devices work",
+   "url": "https://usbguard.github.io"
+  },
+  {
+   "stage": "shield",
+   "tool": "802.1X / NAC",
+   "layer": "network",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "rogue hardware cannot join the network",
+   "url": "https://www.packetfence.org"
+  },
+  {
+   "stage": "detect",
+   "tool": "Wazuh",
+   "layer": "host",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "alert on new HID/network devices",
+   "url": "https://wazuh.com"
+  }
+ ],
+ "T1056.001": [
+  {
+   "stage": "shield",
+   "tool": "Device control (USBGuard / GPO)",
+   "layer": "host",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "block unknown keyboards/devices",
+   "url": "https://usbguard.github.io"
+  },
+  {
+   "stage": "shield",
+   "tool": "MFA",
+   "layer": "identity",
+   "mode": "prevent",
+   "autonomy": "approval",
+   "how": "typed passwords alone are not enough",
+   "url": ""
+  }
+ ],
+ "T1078.004": [
+  {
+   "stage": "shield",
+   "tool": "Cloud IAM least privilege",
+   "layer": "cloud",
+   "mode": "prevent",
+   "autonomy": "approval",
+   "how": "short-lived roles, no static keys, MFA",
+   "url": ""
+  },
+  {
+   "stage": "shield",
+   "tool": "MFA",
+   "layer": "identity",
+   "mode": "prevent",
+   "autonomy": "approval",
+   "how": "on every cloud console login",
+   "url": ""
+  }
+ ],
+ "T1098.004": [
+  {
+   "stage": "shield",
+   "tool": "Wazuh",
+   "layer": "host",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "active response: remove unknown keys after approval",
+   "url": "https://wazuh.com"
+  },
+  {
+   "stage": "detect",
+   "tool": "osquery",
+   "layer": "host",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "inventory authorized_keys across servers",
+   "url": "https://osquery.io"
+  },
+  {
+   "stage": "detect",
+   "tool": "File integrity monitoring",
+   "layer": "host",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "alert on new SSH keys",
+   "url": ""
+  }
+ ],
+ "T1053.003": [
+  {
+   "stage": "shield",
+   "tool": "WDAC / AppLocker",
+   "layer": "host",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "on Linux use fapolicyd: only allowed binaries run",
+   "url": ""
+  },
+  {
+   "stage": "detect",
+   "tool": "File integrity monitoring",
+   "layer": "host",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "alert on cron changes",
+   "url": ""
+  },
+  {
+   "stage": "detect",
+   "tool": "osquery",
+   "layer": "host",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "list cron jobs fleet-wide",
+   "url": "https://osquery.io"
+  }
+ ],
+ "T1078.001": [
+  {
+   "stage": "contain",
+   "tool": "Network segmentation (VLAN)",
+   "layer": "network",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "IoT cannot reach servers or the internet admin",
+   "url": ""
+  },
+  {
+   "stage": "shield",
+   "tool": "Change default passwords",
+   "layer": "iot",
+   "mode": "prevent",
+   "autonomy": "approval",
+   "how": "unique credentials per device",
+   "url": ""
+  },
+  {
+   "stage": "shield",
+   "tool": "MQTT auth + TLS + ACL",
+   "layer": "app",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "broker refuses default/anonymous logins",
+   "url": "https://mosquitto.org/documentation/authentication-methods/"
+  },
+  {
+   "stage": "detect",
+   "tool": "EMBA",
+   "layer": "image",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "find default accounts baked into firmware",
+   "url": "https://github.com/e-m-b-a/emba"
+  }
+ ],
+ "T0883": [
+  {
+   "stage": "contain",
+   "tool": "Network segmentation (VLAN)",
+   "layer": "network",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "no device admin interface reachable from the internet",
+   "url": ""
+  },
+  {
+   "stage": "shield",
+   "tool": "Disable Telnet/UPnP/WPS",
+   "layer": "host",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "turn off UPnP port mapping on the router",
+   "url": ""
+  },
+  {
+   "stage": "detect",
+   "tool": "Suricata",
+   "layer": "network",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "alert on internet scans and exploit attempts against devices",
+   "url": "https://suricata.io"
+  }
+ ],
+ "T0812": [
+  {
+   "stage": "shield",
+   "tool": "Change default passwords",
+   "layer": "iot",
+   "mode": "prevent",
+   "autonomy": "approval",
+   "how": "unique credentials per device at provisioning",
+   "url": ""
+  },
+  {
+   "stage": "shield",
+   "tool": "Disable Telnet/UPnP/WPS",
+   "layer": "host",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "no Telnet login at all",
+   "url": ""
+  },
+  {
+   "stage": "detect",
+   "tool": "Wazuh",
+   "layer": "host",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "alert on default-account logins",
+   "url": "https://wazuh.com"
+  }
+ ],
+ "T0866": [
+  {
+   "stage": "contain",
+   "tool": "Network segmentation (VLAN)",
+   "layer": "network",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "vulnerable devices cannot reach servers",
+   "url": ""
+  },
+  {
+   "stage": "shield",
+   "tool": "EMBA",
+   "layer": "image",
+   "mode": "prevent",
+   "autonomy": "auto",
+   "how": "find CVEs in the firmware before it ships; patch or replace",
+   "url": "https://github.com/e-m-b-a/emba"
+  },
+  {
+   "stage": "detect",
+   "tool": "Suricata",
+   "layer": "network",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "exploit signatures for routers, cameras and gateways",
+   "url": "https://suricata.io"
+  }
+ ],
+ "T0857": [
+  {
+   "stage": "shield",
+   "tool": "Signed firmware + secure boot",
+   "layer": "kernel",
+   "mode": "prevent",
+   "autonomy": "approval",
+   "how": "unsigned firmware does not boot",
+   "url": ""
+  },
+  {
+   "stage": "detect",
+   "tool": "EMBA",
+   "layer": "image",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "hard-coded secrets and backdoors in firmware images",
+   "url": "https://github.com/e-m-b-a/emba"
+  },
+  {
+   "stage": "detect",
+   "tool": "FACT",
+   "layer": "image",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "diff firmware versions to spot tampering",
+   "url": "https://github.com/fkie-cad/FACT_core"
+  }
+ ],
+ "T0839": [
+  {
+   "stage": "shield",
+   "tool": "Signed OTA updates",
+   "layer": "image",
+   "mode": "prevent",
+   "autonomy": "approval",
+   "how": "update signature checked before install",
+   "url": ""
+  },
+  {
+   "stage": "detect",
+   "tool": "FACT",
+   "layer": "image",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "compare shipped and running firmware",
+   "url": "https://github.com/fkie-cad/FACT_core"
+  }
+ ],
+ "T0855": [
+  {
+   "stage": "shield",
+   "tool": "MQTT auth + TLS + ACL",
+   "layer": "app",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "no anonymous publish; per-topic ACLs",
+   "url": "https://mosquitto.org/documentation/authentication-methods/"
+  },
+  {
+   "stage": "shield",
+   "tool": "ICS protocol firewall",
+   "layer": "network",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "only known peers may send Modbus/BACnet writes",
+   "url": ""
+  },
+  {
+   "stage": "detect",
+   "tool": "Zeek",
+   "layer": "network",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "log and alert on unexpected write/publish commands",
+   "url": "https://zeek.org"
+  }
+ ],
+ "T0846": [
+  {
+   "stage": "contain",
+   "tool": "Network segmentation (VLAN)",
+   "layer": "network",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "device segment is not scannable from user networks",
+   "url": ""
+  },
+  {
+   "stage": "shield",
+   "tool": "Disable Telnet/UPnP/WPS",
+   "layer": "host",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "no SSDP/UPnP discovery",
+   "url": ""
+  },
+  {
+   "stage": "detect",
+   "tool": "Zeek",
+   "layer": "network",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "alert on discovery sweeps",
+   "url": "https://zeek.org"
+  }
+ ],
+ "T0842": [
+  {
+   "stage": "shield",
+   "tool": "Encrypt device traffic",
+   "layer": "network",
+   "mode": "prevent",
+   "autonomy": "approval",
+   "how": "TLS/DTLS for MQTT, CoAP and web panels",
+   "url": ""
+  },
+  {
+   "stage": "shield",
+   "tool": "802.1X / NAC",
+   "layer": "network",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "unknown sniffers cannot join the network",
+   "url": "https://www.packetfence.org"
+  }
+ ],
+ "T0830": [
+  {
+   "stage": "shield",
+   "tool": "Encrypt device traffic",
+   "layer": "network",
+   "mode": "prevent",
+   "autonomy": "approval",
+   "how": "pinned TLS between device, app and cloud",
+   "url": ""
+  },
+  {
+   "stage": "shield",
+   "tool": "BLE Secure Connections",
+   "layer": "app",
+   "mode": "prevent",
+   "autonomy": "approval",
+   "how": "authenticated BLE pairing",
+   "url": ""
+  },
+  {
+   "stage": "detect",
+   "tool": "Kismet (wireless IDS)",
+   "layer": "network",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "rogue BLE peripherals and ARP spoofing",
+   "url": "https://www.kismetwireless.net"
+  }
+ ],
+ "T0860": [
+  {
+   "stage": "shield",
+   "tool": "802.1X / NAC",
+   "layer": "network",
+   "mode": "prevent",
+   "autonomy": "audit",
+   "how": "WPA3-Enterprise, no shared Wi-Fi key for devices",
+   "url": "https://www.packetfence.org"
+  },
+  {
+   "stage": "shield",
+   "tool": "Zigbee key hygiene",
+   "layer": "network",
+   "mode": "prevent",
+   "autonomy": "approval",
+   "how": "install codes and rotated network key",
+   "url": ""
+  },
+  {
+   "stage": "detect",
+   "tool": "Kismet (wireless IDS)",
+   "layer": "network",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "deauth floods, rogue APs, Zigbee/BLE attacks",
+   "url": "https://www.kismetwireless.net"
+  }
+ ],
+ "T0887": [
+  {
+   "stage": "shield",
+   "tool": "Encrypt device traffic",
+   "layer": "network",
+   "mode": "prevent",
+   "autonomy": "approval",
+   "how": "radio payloads encrypted with rolling codes",
+   "url": ""
+  },
+  {
+   "stage": "shield",
+   "tool": "BLE Secure Connections",
+   "layer": "app",
+   "mode": "prevent",
+   "autonomy": "approval",
+   "how": "no clear-text BLE characteristics",
+   "url": ""
+  },
+  {
+   "stage": "detect",
+   "tool": "Kismet (wireless IDS)",
+   "layer": "network",
+   "mode": "detect",
+   "autonomy": "auto",
+   "how": "sniffers and replay attempts",
+   "url": "https://www.kismetwireless.net"
+  }
+ ],
+ "SN-IOT-001": [
+  {
+   "stage": "shield",
+   "tool": "Disable debug ports",
+   "layer": "kernel",
+   "mode": "prevent",
+   "autonomy": "approval",
+   "how": "fuse/lock UART, JTAG and SWD on production devices",
+   "url": ""
+  },
+  {
+   "stage": "shield",
+   "tool": "Signed firmware + secure boot",
+   "layer": "kernel",
+   "mode": "prevent",
+   "autonomy": "approval",
+   "how": "a dumped and modified image will not boot",
+   "url": ""
+  }
+ ]
+}

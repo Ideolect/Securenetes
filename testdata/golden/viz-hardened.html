@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Securenetes report</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/vis-network/9.1.9/standalone/umd/vis-network.min.js"></script>
+<style>
+body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;margin:0;color:#1d2430;background:#f7f8fa}
+header{padding:18px 24px;background:#111827;color:#fff}header h1{margin:0;font-size:20px}
+header p{margin:4px 0 0;color:#cbd5e1;font-size:14px}
+main{padding:16px 24px;display:grid;gap:16px}
+.card{background:#fff;border:1px solid #e3e7ee;border-radius:10px;padding:14px}
+#graph{height:520px}
+.stats{display:flex;gap:12px;flex-wrap:wrap}.stat{padding:8px 12px;border-radius:8px;background:#f1f4f8;font-size:14px}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid #eef1f5;vertical-align:top}
+.sev{color:#fff;border-radius:6px;padding:2px 6px;font-size:12px}
+ol li{margin:4px 0;font-size:13px}code{font-size:12px}
+</style></head><body>
+<header><h1>Securenetes attack graph</h1><p>0 findings, 0 attack paths, 5 resources mapped</p></header>
+<main>
+<div class="card stats"><div class="stat"><b>0</b> critical</div><div class="stat"><b>0</b> high</div><div class="stat"><b>0</b> medium</div><div class="stat"><b>0</b> low</div><div class="stat"><b>0</b> attack paths</div></div>
+<div class="card"><h3 style="margin-top:0">Infra map (red edges = attack path)</h3><div id="graph"></div></div>
+<div class="card"><h3 style="margin-top:0">Attack paths</h3><p>No path from the internet to a secret, the node or cluster-admin.</p></div>
+<div class="card"><h3 style="margin-top:0">Findings</h3><table><thead><tr><th>Solution</th><th>Severity</th><th>Rule</th><th>Resource</th><th>Problem</th><th>Auto-fix</th></tr></thead><tbody><tr><td colspan="6">No findings.</td></tr></tbody></table></div>
+</main>
+<script>
+const data = {"nodes": [{"id": "internet", "label": "internet", "title": "Internet: internet", "color": "#d64545", "size": 13}, {"id": "NetworkPolicy/shop/default-deny", "label": "NetworkPolicy/shop/default-deny", "title": "NetworkPolicy: NetworkPolicy/shop/default-deny", "color": "#4b8b5a", "size": 13}, {"id": "Service/shop/api", "label": "Service/shop/api", "title": "Service: Service/shop/api", "color": "#2f6fdb", "size": 13}, {"id": "Deployment/shop/api", "label": "Deployment/shop/api", "title": "Deployment: Deployment/shop/api", "color": "#4b8b5a", "size": 13}, {"id": "ServiceAccount/shop/default", "label": "ServiceAccount/shop/default", "title": "ServiceAccount: ServiceAccount/shop/default", "color": "#7a4fd6", "size": 13}], "edges": [{"from": "Service/shop/api", "to": "Deployment/shop/api", "label": "routes to", "color": {"color": "#9aa5b1"}, "width": 1}]};
+if (window.vis) {
+  const nodes = new vis.DataSet(data.nodes), edges = new vis.DataSet(data.edges);
+  new vis.Network(document.getElementById('graph'), {nodes, edges}, {
+    layout:{improvedLayout:true}, physics:{stabilization:true, barnesHut:{springLength:140}},
+    nodes:{shape:'dot', size:14, font:{size:12}}, edges:{arrows:'to', font:{size:10, align:'middle'}, smooth:{type:'dynamic'}}
+  });
+} else {
+  document.getElementById('graph').textContent = 'Graph library could not load (offline). The tables below still list every path and finding.';
+}
+</script></body></html>

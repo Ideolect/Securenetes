@@ -1,0 +1,84 @@
+[
+ {
+  "risk": "CICD-SEC-1",
+  "title": "Insufficient Flow Control Mechanisms",
+  "rules": [
+   "CI008"
+  ],
+  "gap": ""
+ },
+ {
+  "risk": "CICD-SEC-2",
+  "title": "Inadequate Identity and Access Management",
+  "rules": [
+   "CI003",
+   "CI006"
+  ],
+  "gap": ""
+ },
+ {
+  "risk": "CICD-SEC-3",
+  "title": "Dependency Chain Abuse",
+  "rules": [
+   "CI004",
+   "CI009"
+  ],
+  "gap": ""
+ },
+ {
+  "risk": "CICD-SEC-4",
+  "title": "Poisoned Pipeline Execution (PPE)",
+  "rules": [
+   "CI001",
+   "CI002"
+  ],
+  "gap": ""
+ },
+ {
+  "risk": "CICD-SEC-5",
+  "title": "Insufficient PBAC (Pipeline-Based Access Controls)",
+  "rules": [
+   "CI003"
+  ],
+  "gap": ""
+ },
+ {
+  "risk": "CICD-SEC-6",
+  "title": "Insufficient Credential Hygiene",
+  "rules": [
+   "CI006",
+   "CI007"
+  ],
+  "gap": ""
+ },
+ {
+  "risk": "CICD-SEC-7",
+  "title": "Insecure System Configuration",
+  "rules": [
+   "CI005"
+  ],
+  "gap": ""
+ },
+ {
+  "risk": "CICD-SEC-8",
+  "title": "Ungoverned Usage of 3rd Party Services",
+  "rules": [
+   "CI004"
+  ],
+  "gap": ""
+ },
+ {
+  "risk": "CICD-SEC-9",
+  "title": "Improper Artifact Integrity Validation",
+  "rules": [
+   "CI010"
+  ],
+  "gap": ""
+ },
+ {
+  "risk": "CICD-SEC-10",
+  "title": "Insufficient Logging and Visibility",
+  "rules": [],
+  "gap": "audit log streaming is a platform setting; checked by the GitHub/GitLab app adapter"
+ }
+]

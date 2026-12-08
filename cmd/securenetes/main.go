@@ -1,85 +1,172 @@
-// Command securenetes is the single-binary Securenetes engine (Go). It is being ported from the Python
-// engine rule by rule; every ported rule must give byte-identical findings (go/parity_test.sh).
+// Command securenetes is the Securenetes plugin: one Go binary, many packs. Switched on (`securenetes on PATH`)
+// it analyzes the folder, selects the packs that fit, scans, heals a copy, tests the heal in the mirror, locks
+// the closed holes and applies the heal. Every command leads with SOLUTION.
+//
+// Paid features are unlocked by a signed licence; without one you are on the Free plan.
+// Exit codes: 0 ok, 1 a heal / the mirror failed, 2 --fail-on hit or bad usage, 3 a locked rule came back,
+// 4 your plan does not include that.
 package main
 
 import (
 	"encoding/json"
-	"flag"
 	"fmt"
 	"io"
 	"os"
+	"strings"
 
-	"github.com/mzpworkspace/securenetes/internal/k8s"
-	_ "github.com/mzpworkspace/securenetes/internal/pack"
+	"github.com/mzpworkspace/securenetes/internal/heal"
+	"github.com/mzpworkspace/securenetes/internal/license"
 	"github.com/mzpworkspace/securenetes/internal/rules"
 )
 
 var version = "dev"
 
+const usage = `SOLUTION: run ` + "`securenetes on <folder>`" + ` to switch everything on.
+
+usage: securenetes [--license TOKEN|FILE] [--lock FILE] COMMAND ...
+
+  on       PATH... [--apply]            analyze, select packs, scan, heal, defend, mirror, lock, apply
+  auto     PATH...                      which packs fit this infra, and what each finds
+  scan     PATH... [--json --fail-on L --cve]   Kubernetes holes + attack paths (solution first)
+  cicd     PATH... [--fix]              CI/CD pipeline holes (GitHub Actions, GitLab CI)
+  deps     PATH... [--fix --offline]    vulnerable npm / composer / pip packages (OSV)
+  fix      PATH... [-o OUT --in-place]  healed manifests + regression lock
+  switch   OLD NEW                      what a change added, removed or brought back
+  lock     BEFORE AFTER                 lock rules that a fix removed completely
+  viz      PATH... [-o FILE]            HTML attack graph
+  graph    PATH...                      infra graph + attack paths (JSON)
+  chokepoints PATH...                   fewest fixes that cut every attack path
+  intel    PATH... [--tool A B C | --tools | --heal]   ATT&CK view and the heal plan
+  coverage [--cicd]                     OWASP Kubernetes / CI/CD Top 10 scoreboard
+  knowledge build [--scan P --import F] build the knowledge index
+  ask      "QUESTION"                   answer from the index, fixes first
+  report   --k8s P --cicd P --deps P    Markdown PR report, solution first
+  mirror   PATH... [-o OUT]             canaried copy of the manifests for the twin
+  verify   PATH... [--twin-context C]   dual-gate check of the heal before it ships
+  prove    PATH...                      attack, heal and re-attack real duplicates in Docker
+  respond  PATH... [--compromised W]    fight back live: runtime defences, quarantine, respawn
+  gate     [--port --cert --key]        admission webhook server
+  license  status|activate|pull         plan this machine is on
+  comment  REPORT.md                    create / update the one Securenetes PR comment (GitHub Action)
+  api      serve                        control plane: GitHub App webhooks, install binding, reports
+  billing  keygen|serve|tenant-create|record-payment|revoke|license   vendor side (your server)
+  version`
+
 func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
 
-func run(args []string, stdout, stderr io.Writer) int {
-	if len(args) == 0 {
-		fmt.Fprintln(stderr, "SOLUTION: run `securenetes scan <folder>`.\nusage: securenetes scan [--json] PATH...")
-		return 2
+// globals pulls --license / --lock out of the arguments (they may come before or after the command).
+func globals(args []string) (rest []string, lic, lock string, lockGiven bool, err error) {
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		name, val, has := a, "", false
+		if j := strings.IndexByte(a, '='); j > 0 && strings.HasPrefix(a, "--") {
+			name, val, has = a[:j], a[j+1:], true
+		}
+		if name != "--license" && name != "--lock" {
+			rest = append(rest, a)
+			continue
+		}
+		if !has {
+			if i+1 >= len(args) {
+				return nil, "", "", false, usageErr(name + " needs a value")
+			}
+			i++
+			val = args[i]
+		}
+		if name == "--license" {
+			lic = val
+		} else {
+			lock, lockGiven = val, true
+		}
 	}
-	switch args[0] {
-	case "version":
+	return rest, lic, lock, lockGiven, nil
+}
+
+func run(args []string, stdout, stderr io.Writer) int {
+	args, lic, lock, lockGiven, err := globals(args)
+	if err != nil {
+		return exitFor(err, stderr)
+	}
+	if len(args) == 0 || args[0] == "help" || args[0] == "-h" || args[0] == "--help" {
+		fmt.Fprintln(stderr, usage)
+		if len(args) == 0 {
+			return exitFailOn
+		}
+		return exitOK
+	}
+	if lock == "" {
+		lock = heal.LockFile
+	}
+	c := &ctx{ent: license.Load(lic), lock: lock, stdout: stdout, stderr: stderr}
+	cmd, rest := args[0], args[1:]
+	var code int
+	switch cmd {
+	case "version", "--version":
 		fmt.Fprintln(stdout, "securenetes", version)
-		return 0
-	case "on":
-		return on(args[1:], stdout, stderr)
-	case "scan":
-		return scan(args[1:], stdout, stderr)
+		return exitOK
 	case "rules":
 		ids := make([]string, 0, len(rules.All))
 		for _, r := range rules.All {
 			ids = append(ids, r.ID)
 		}
 		_ = json.NewEncoder(stdout).Encode(ids)
-		return 0
+		return exitOK
+	case "on":
+		code, err = cmdOn(c, rest, lockGiven)
+	case "auto":
+		code, err = cmdAuto(c, rest)
+	case "scan":
+		code, err = cmdScan(c, rest)
+	case "fix":
+		code, err = cmdFix(c, rest)
+	case "switch":
+		code, err = cmdSwitch(c, rest)
+	case "lock":
+		code, err = cmdLock(c, rest)
+	case "viz":
+		code, err = cmdViz(c, rest)
+	case "graph":
+		code, err = cmdGraph(c, rest)
+	case "chokepoints":
+		code, err = cmdChokepoints(c, rest)
+	case "intel":
+		code, err = cmdIntel(c, rest)
+	case "coverage":
+		code, err = cmdCoverage(c, rest)
+	case "cicd":
+		code, err = cmdCICD(c, rest)
+	case "deps":
+		code, err = cmdDeps(c, rest)
+	case "report":
+		code, err = cmdReport(c, rest)
+	case "knowledge":
+		code, err = cmdKnowledge(c, rest)
+	case "ask":
+		code, err = cmdAsk(c, rest)
+	case "mirror":
+		code, err = cmdMirror(c, rest)
+	case "verify":
+		code, err = cmdVerify(c, rest)
+	case "prove":
+		code, err = cmdProve(c, rest)
+	case "respond":
+		code, err = cmdRespond(c, rest)
+	case "gate":
+		code, err = cmdGate(c, rest)
+	case "license":
+		code, err = cmdLicense(c, rest, lic)
+	case "billing":
+		code, err = cmdBilling(c, rest)
+	case "api":
+		code, err = cmdAPI(c, rest)
+	case "comment":
+		code, err = cmdComment(c, rest)
+	default:
+		fmt.Fprintf(stderr, "SOLUTION: run `securenetes help` for the commands.\n    problem:  unknown command %q\n", cmd)
+		return exitFailOn
 	}
-	fmt.Fprintf(stderr, "SOLUTION: use one of: on, scan, rules, version.\n    problem:  unknown command %q\n", args[0])
-	return 2
-}
-
-func scan(args []string, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet("scan", flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	asJSON := fs.Bool("json", false, "machine-readable output")
-	failOn := fs.String("fail-on", "high", "exit 1 if a finding is at or above this severity")
-	if err := fs.Parse(args); err != nil {
-		return 2
+	if err != nil {
+		return exitFor(err, stderr)
 	}
-	if fs.NArg() == 0 {
-		fmt.Fprintln(stderr, "SOLUTION: give manifest files or folders, e.g. `securenetes scan k8s/`.")
-		return 2
-	}
-	docs := k8s.Load(fs.Args(), stderr)
-	found := rules.Scan(docs, nil)
-	if found == nil {
-		found = []rules.Finding{}
-	}
-	if *asJSON {
-		enc := json.NewEncoder(stdout)
-		enc.SetIndent("", "  ")
-		enc.SetEscapeHTML(false)
-		_ = enc.Encode(map[string]any{"findings": found, "objects": len(docs)})
-	} else {
-		if len(found) == 0 {
-			fmt.Fprintf(stdout, "SOLUTION: nothing to fix. %d objects, no holes.\n", len(docs))
-		} else {
-			fmt.Fprintf(stdout, "SOLUTION: fix the %d holes below, worst first.\n", len(found))
-		}
-		for _, f := range found {
-			fmt.Fprintf(stdout, "  [%-8s] %s %s: %s\n      fix: %s\n", f.Severity, f.RuleID, f.Resource, f.Detail, f.Solution)
-		}
-	}
-	limit := rules.SeverityOrder[*failOn]
-	for _, f := range found {
-		if rules.SeverityOrder[f.Severity] >= limit {
-			return 1
-		}
-	}
-	return 0
+	return code
 }

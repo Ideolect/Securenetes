@@ -1,7 +1,7 @@
 package rules
 
 // SN035-SN042: tool-mapping gaps, databases and the capability rule found by the real mirror.
-// Ported from rules_gap.py, rules_db.py and rules_psa.py.
+// Ported from the retired Python engine at parity (gap, database and Pod Security rules).
 
 import (
 	"fmt"
@@ -475,7 +475,7 @@ var MoreRules = []*Rule{
 	{ID: "SN036", Title: "No image signature verification", Severity: "medium", Check: unsignedImages, Scope: "cluster",
 		Solution: "Pin images by @sha256 digest and enforce signatures (cosign + Kyverno verifyImages or sigstore " +
 			"policy-controller)."},
-	{ID: "SN037", Title: "Secret baked into image", Severity: "critical", Check: func(k8s.Doc, []k8s.Doc) []string { return nil },
+	{ID: "SN037", Title: "Secret baked into image", Severity: "critical", Check: layerCheck,
 		Solution: "Rotate the leaked value now, remove it from the Dockerfile/build context (.dockerignore, build secrets), " +
 			"rebuild and delete the old image tags."},
 	{ID: "SN038", Title: "Unauthenticated image registry", Severity: "high", Check: openRegistry,

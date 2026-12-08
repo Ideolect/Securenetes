@@ -11,14 +11,16 @@ this repository and send changes.
 ## What a good contribution looks like
 
 - **Solution first.** Every new rule needs a `solution` that tells the user exactly what to change.
-- **Proof in tests.** A new rule needs one example that fires and one that passes. Add them under `tests/` or `examples/`.
-- **Fixes are verified.** If a rule has an auto-fix, `fix_docs` must show it as fixed (re-scan finds nothing).
+- **Proof in tests.** A new rule needs one example that fires and one that passes (`examples/`, `testdata/`,
+  and a Go test next to the code).
+- **Fixes are verified.** If a rule has an auto-fix, `heal.Fix` must show it as fixed (re-scan finds nothing).
 - **Deterministic.** Same input, same findings. No network calls inside rules.
 - **Run before you push:**
 
   ```bash
-  pip install -e .[test]
-  python -m pytest -q
+  gofmt -l cmd internal    # must print nothing
+  go vet ./...
+  go test ./...
   ```
 
 ## Reporting a security issue in Securenetes itself

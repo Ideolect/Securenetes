@@ -1,0 +1,3644 @@
+{
+ "source": "https://github.com/A-poc/RedTeam-Tools",
+ "source_entries": 134,
+ "stages": [
+  "close",
+  "lock",
+  "contain",
+  "shield",
+  "detect",
+  "respond"
+ ],
+ "techniques": [
+  {
+   "id": "T1595",
+   "name": "Active Scanning",
+   "tactic": "Reconnaissance",
+   "blocked_by": [
+    "SN014",
+    "SN027",
+    "SN021"
+   ],
+   "approach": "Scans the internet for LoadBalancer/NodePort services, open API servers and dashboards.",
+   "detect": "ingress logs, WAF",
+   "gap": "",
+   "hops": [
+    "LoadBalancer",
+    "NodePort",
+    "Ingress"
+   ],
+   "domain": "kubernetes"
+  },
+  {
+   "id": "T1593",
+   "name": "Search Open Websites/Domains (leaked config)",
+   "tactic": "Reconnaissance",
+   "blocked_by": [
+    "SN028",
+    "SN029",
+    "SN026",
+    "SN010",
+    "SN037"
+   ],
+   "approach": "Searches public git history for kubeconfigs, Secrets and API keys.",
+   "detect": "API audit log (SN023 keeps it on)",
+   "gap": "",
+   "hops": [],
+   "domain": "kubernetes"
+  },
+  {
+   "id": "T1584.001",
+   "name": "Compromise Infrastructure: Domains (subdomain takeover)",
+   "tactic": "Resource Development",
+   "blocked_by": [
+    "SN035"
+   ],
+   "approach": "Claims a dangling DNS name that an Ingress host or ExternalName still points to.",
+   "detect": "DNS monitoring",
+   "gap": "",
+   "hops": [],
+   "domain": "kubernetes"
+  },
+  {
+   "id": "T1190",
+   "name": "Exploit Public-Facing Application",
+   "tactic": "Initial Access",
+   "blocked_by": [
+    "SN014",
+    "SN019",
+    "SN006"
+   ],
+   "approach": "Exploits a known CVE in an internet-exposed pod.",
+   "detect": "WAF, Falco (Phase 3)",
+   "gap": "",
+   "hops": [
+    "LoadBalancer",
+    "NodePort",
+    "Ingress"
+   ],
+   "domain": "kubernetes"
+  },
+  {
+   "id": "T1133",
+   "name": "External Remote Services",
+   "tactic": "Initial Access",
+   "blocked_by": [
+    "SN014",
+    "SN021",
+    "SN025",
+    "SN031",
+    "SN038",
+    "SN039"
+   ],
+   "approach": "Uses an exposed API server, kubelet (10250/10255) or dashboard directly.",
+   "detect": "API audit log (SN023 keeps it on)",
+   "gap": "",
+   "hops": [],
+   "domain": "kubernetes"
+  },
+  {
+   "id": "T1078",
+   "name": "Valid Accounts",
+   "tactic": "Initial Access",
+   "blocked_by": [
+    "SN025",
+    "SN026",
+    "SN028",
+    "SN010"
+   ],
+   "approach": "Logs in with a leaked token, static token file entry or kubeconfig.",
+   "detect": "API audit log (SN023 keeps it on)",
+   "gap": "",
+   "hops": [],
+   "domain": "kubernetes"
+  },
+  {
+   "id": "T1110",
+   "name": "Brute Force / Password Spraying",
+   "tactic": "Credential Access",
+   "blocked_by": [
+    "SN025",
+    "SN021"
+   ],
+   "approach": "Sprays tokens or passwords against static-file or anonymous API auth.",
+   "detect": "API audit log (SN023 keeps it on)",
+   "gap": "",
+   "hops": [],
+   "domain": "kubernetes"
+  },
+  {
+   "id": "T1609",
+   "name": "Container Administration Command",
+   "tactic": "Execution",
+   "blocked_by": [
+    "SN020",
+    "SN031"
+   ],
+   "approach": "Runs commands in pods through pods/exec or the kubelet API.",
+   "detect": "API audit log (SN023 keeps it on)",
+   "gap": "",
+   "hops": [],
+   "domain": "kubernetes"
+  },
+  {
+   "id": "T1610",
+   "name": "Deploy Container",
+   "tactic": "Execution",
+   "blocked_by": [
+    "SN020",
+    "SN021",
+    "SN022"
+   ],
+   "approach": "Creates a new (often privileged) pod with stolen permissions.",
+   "detect": "API audit log (SN023 keeps it on)",
+   "gap": "",
+   "hops": [],
+   "domain": "kubernetes"
+  },
+  {
+   "id": "T1053.007",
+   "name": "Scheduled Task/Job: Container Orchestration Job",
+   "tactic": "Persistence",
+   "blocked_by": [
+    "SN020",
+    "SN022",
+    "SN021"
+   ],
+   "approach": "Plants a CronJob that keeps re-running the attacker's code.",
+   "detect": "API audit log (SN023 keeps it on)",
+   "gap": "",
+   "hops": [],
+   "domain": "kubernetes"
+  },
+  {
+   "id": "T1204.003",
+   "name": "User Execution: Malicious Image",
+   "tactic": "Execution",
+   "blocked_by": [
+    "SN006",
+    "SN019",
+    "SN036"
+   ],
+   "approach": "Gets a backdoored or vulnerable image pulled through an unpinned tag.",
+   "detect": "API audit log (SN023 keeps it on)",
+   "gap": "",
+   "hops": [],
+   "domain": "kubernetes"
+  },
+  {
+   "id": "T1525",
+   "name": "Implant Internal Image",
+   "tactic": "Persistence",
+   "blocked_by": [
+    "SN006",
+    "SN019",
+    "SN036",
+    "SN038"
+   ],
+   "approach": "Pushes a backdoored image under a trusted tag in the registry.",
+   "detect": "API audit log (SN023 keeps it on)",
+   "gap": "",
+   "hops": [],
+   "domain": "kubernetes"
+  },
+  {
+   "id": "T1611",
+   "name": "Escape to Host",
+   "tactic": "Privilege Escalation",
+   "blocked_by": [
+    "SN001",
+    "SN002",
+    "SN003",
+    "SN004",
+    "SN005",
+    "SN009",
+    "SN016",
+    "SN018",
+    "SN022"
+   ],
+   "approach": "Breaks out of the container to the node via privileged mode, hostPath, host namespaces or capabilities.",
+   "detect": "Falco (Phase 3)",
+   "gap": "",
+   "hops": [
+    "can escape to"
+   ],
+   "domain": "kubernetes"
+  },
+  {
+   "id": "T1068",
+   "name": "Exploitation for Privilege Escalation",
+   "tactic": "Privilege Escalation",
+   "blocked_by": [
+    "SN019",
+    "SN034",
+    "SN016"
+   ],
+   "approach": "Uses a kernel or Kubernetes CVE that an old version or missing seccomp leaves open.",
+   "detect": "API audit log (SN023 keeps it on)",
+   "gap": "",
+   "hops": [],
+   "domain": "kubernetes"
+  },
+  {
+   "id": "T1098.006",
+   "name": "Account Manipulation: Additional Container Cluster Roles",
+   "tactic": "Persistence",
+   "blocked_by": [
+    "SN020",
+    "SN012",
+    "SN013"
+   ],
+   "approach": "Binds itself a stronger role (bind/escalate) to keep and grow access.",
+   "detect": "API audit log (SN023 keeps it on)",
+   "gap": "",
+   "hops": [
+    "is granted"
+   ],
+   "domain": "kubernetes"
+  },
+  {
+   "id": "T1562.001",
+   "name": "Impair Defenses",
+   "tactic": "Defense Evasion",
+   "blocked_by": [
+    "SN023",
+    "SN024",
+    "SN020"
+   ],
+   "approach": "Turns off or blinds audit logging and security agents.",
+   "detect": "API audit log (SN023 keeps it on)",
+   "gap": "",
+   "hops": [],
+   "domain": "kubernetes"
+  },
+  {
+   "id": "T1070",
+   "name": "Indicator Removal",
+   "tactic": "Defense Evasion",
+   "blocked_by": [
+    "SN023",
+    "SN024",
+    "SN008"
+   ],
+   "approach": "Wipes logs on a writable filesystem or where logs never leave the node.",
+   "detect": "API audit log (SN023 keeps it on)",
+   "gap": "",
+   "hops": [],
+   "domain": "kubernetes"
+  },
+  {
+   "id": "T1552.001",
+   "name": "Unsecured Credentials: Credentials in Files",
+   "tactic": "Credential Access",
+   "blocked_by": [
+    "SN010",
+    "SN028",
+    "SN029",
+    "SN026",
+    "SN037"
+   ],
+   "approach": "Reads secrets from env vars, ConfigMaps, git-committed Secrets, kubeconfigs and image layers.",
+   "detect": "API audit log (SN023 keeps it on)",
+   "gap": "",
+   "hops": [
+    "reads"
+   ],
+   "domain": "kubernetes"
+  },
+  {
+   "id": "T1552.007",
+   "name": "Unsecured Credentials: Container API",
+   "tactic": "Credential Access",
+   "blocked_by": [
+    "SN011",
+    "SN031",
+    "SN021",
+    "SN025"
+   ],
+   "approach": "Reads the mounted service account token or queries the kubelet/API for secrets.",
+   "detect": "API audit log (SN023 keeps it on)",
+   "gap": "",
+   "hops": [
+    "holds token of"
+   ],
+   "domain": "kubernetes"
+  },
+  {
+   "id": "T1552.005",
+   "name": "Unsecured Credentials: Cloud Instance Metadata API",
+   "tactic": "Credential Access",
+   "blocked_by": [
+    "SN027",
+    "SN015"
+   ],
+   "approach": "Calls 169.254.169.254 from a pod to steal the node's cloud credentials.",
+   "detect": "egress flow logs",
+   "gap": "cloud IAM blast radius (Phase 4)",
+   "hops": [],
+   "domain": "kubernetes"
+  },
+  {
+   "id": "T1528",
+   "name": "Steal Application Access Token",
+   "tactic": "Credential Access",
+   "blocked_by": [
+    "SN011",
+    "SN020",
+    "SN026"
+   ],
+   "approach": "Mints or steals service account tokens to act as the workload.",
+   "detect": "API audit log (SN023 keeps it on)",
+   "gap": "",
+   "hops": [],
+   "domain": "kubernetes"
+  },
+  {
+   "id": "T1040",
+   "name": "Network Sniffing",
+   "tactic": "Credential Access",
+   "blocked_by": [
+    "SN005",
+    "SN009"
+   ],
+   "approach": "Sniffs node traffic from a hostNetwork pod or one with NET_RAW.",
+   "detect": "Falco (Phase 3)",
+   "gap": "",
+   "hops": [],
+   "domain": "kubernetes"
+  },
+  {
+   "id": "T1613",
+   "name": "Container and Resource Discovery",
+   "tactic": "Discovery",
+   "blocked_by": [
+    "SN011",
+    "SN021",
+    "SN031",
+    "SN012"
+   ],
+   "approach": "Lists pods, secrets and roles through the API or the kubelet read-only port.",
+   "detect": "API audit log (SN023 keeps it on)",
+   "gap": "",
+   "hops": [],
+   "domain": "kubernetes"
+  },
+  {
+   "id": "T1046",
+   "name": "Network Service Discovery",
+   "tactic": "Discovery",
+   "blocked_by": [
+    "SN015",
+    "SN027"
+   ],
+   "approach": "Scans the pod network for other services when nothing is segmented.",
+   "detect": "network flow logs",
+   "gap": "",
+   "hops": [],
+   "domain": "kubernetes"
+  },
+  {
+   "id": "T1550.001",
+   "name": "Use Alternate Authentication Material: Application Access Token",
+   "tactic": "Lateral Movement",
+   "blocked_by": [
+    "SN011",
+    "SN026"
+   ],
+   "approach": "Reuses a stolen service account token from another pod.",
+   "detect": "API audit log (SN023 keeps it on)",
+   "gap": "",
+   "hops": [
+    "holds token of",
+    "is granted"
+   ],
+   "domain": "kubernetes"
+  },
+  {
+   "id": "T1210",
+   "name": "Exploitation of Remote Services",
+   "tactic": "Lateral Movement",
+   "blocked_by": [
+    "SN015",
+    "SN027",
+    "SN019"
+   ],
+   "approach": "Moves pod to pod by exploiting unpatched internal services.",
+   "detect": "Falco (Phase 3)",
+   "gap": "",
+   "hops": [
+    "routes to"
+   ],
+   "domain": "kubernetes"
+  },
+  {
+   "id": "T1530",
+   "name": "Data from Cloud Storage",
+   "tactic": "Collection",
+   "blocked_by": [
+    "SN027"
+   ],
+   "approach": "Uses stolen node or pod cloud credentials to read buckets.",
+   "detect": "cloud audit logs (CloudTrail etc.)",
+   "gap": "cloud collectors (Phase 4)",
+   "hops": [],
+   "domain": "kubernetes"
+  },
+  {
+   "id": "T1213",
+   "name": "Data from Information Repositories (databases)",
+   "tactic": "Collection",
+   "blocked_by": [
+    "SN039",
+    "SN040",
+    "SN041"
+   ],
+   "approach": "Connects to a database that is exposed, password-less or reachable from any pod, and dumps it.",
+   "detect": "database audit / slow-query logs",
+   "gap": "",
+   "hops": [
+    "stores",
+    "can connect to"
+   ],
+   "domain": "kubernetes"
+  },
+  {
+   "id": "T1071",
+   "name": "Application Layer Protocol (C2)",
+   "tactic": "Command and Control",
+   "blocked_by": [
+    "SN015",
+    "SN027"
+   ],
+   "approach": "Calls home over HTTPS/DNS because egress is open.",
+   "detect": "egress flow logs, Falco (Phase 3)",
+   "gap": "",
+   "hops": [],
+   "domain": "kubernetes"
+  },
+  {
+   "id": "T1572",
+   "name": "Protocol Tunneling",
+   "tactic": "Command and Control",
+   "blocked_by": [
+    "SN015",
+    "SN027"
+   ],
+   "approach": "Tunnels into the cluster network through an outbound connection.",
+   "detect": "egress flow logs",
+   "gap": "",
+   "hops": [],
+   "domain": "kubernetes"
+  },
+  {
+   "id": "T1048",
+   "name": "Exfiltration Over Alternative Protocol",
+   "tactic": "Exfiltration",
+   "blocked_by": [
+    "SN015",
+    "SN027"
+   ],
+   "approach": "Leaks data over DNS or other protocols when egress is not limited.",
+   "detect": "DNS and egress flow logs",
+   "gap": "",
+   "hops": [],
+   "domain": "kubernetes"
+  },
+  {
+   "id": "T1496",
+   "name": "Resource Hijacking (cryptomining)",
+   "tactic": "Impact",
+   "blocked_by": [
+    "SN007",
+    "SN019",
+    "SN020"
+   ],
+   "approach": "Runs miners in pods with no CPU limits.",
+   "detect": "CPU usage alerts, Falco (Phase 3)",
+   "gap": "",
+   "hops": [],
+   "domain": "kubernetes"
+  },
+  {
+   "id": "T1499",
+   "name": "Endpoint Denial of Service",
+   "tactic": "Impact",
+   "blocked_by": [
+    "SN007",
+    "SN014"
+   ],
+   "approach": "Exhausts an exposed service or the node (slow-request floods).",
+   "detect": "load balancer / latency metrics",
+   "gap": "",
+   "hops": [],
+   "domain": "kubernetes"
+  },
+  {
+   "id": "T1485",
+   "name": "Data Destruction / Encryption for Impact",
+   "tactic": "Impact",
+   "blocked_by": [
+    "SN012",
+    "SN013",
+    "SN020",
+    "SN030",
+    "SN032"
+   ],
+   "approach": "Deletes or encrypts workloads and etcd data with admin-level access.",
+   "detect": "API audit log (SN023 keeps it on)",
+   "gap": "",
+   "hops": [],
+   "domain": "kubernetes"
+  },
+  {
+   "id": "T1003.001",
+   "name": "OS Credential Dumping: LSASS Memory",
+   "tactic": "Credential Access",
+   "blocked_by": [],
+   "approach": "Reads password hashes and tickets from LSASS memory on a Windows host.",
+   "detect": "Sysmon / EDR",
+   "gap": "needs the Windows/AD collector (PingCastle / ADRecon / BloodHound export import)",
+   "hops": [],
+   "domain": "windows-ad"
+  },
+  {
+   "id": "T1003.006",
+   "name": "OS Credential Dumping: DCSync",
+   "tactic": "Credential Access",
+   "blocked_by": [],
+   "approach": "Asks a domain controller to replicate every password hash, posing as another DC.",
+   "detect": "DC event 4662 / Wazuh",
+   "gap": "needs the Windows/AD collector (PingCastle / ADRecon / BloodHound export import)",
+   "hops": [],
+   "domain": "windows-ad"
+  },
+  {
+   "id": "T1558.003",
+   "name": "Steal or Forge Kerberos Tickets: Kerberoasting",
+   "tactic": "Credential Access",
+   "blocked_by": [],
+   "approach": "Requests service tickets and cracks service-account passwords offline.",
+   "detect": "DC event 4769",
+   "gap": "needs the Windows/AD collector (PingCastle / ADRecon / BloodHound export import)",
+   "hops": [],
+   "domain": "windows-ad"
+  },
+  {
+   "id": "T1557.001",
+   "name": "LLMNR/NBT-NS Poisoning and SMB Relay",
+   "tactic": "Credential Access",
+   "blocked_by": [],
+   "approach": "Answers broadcast name lookups to capture or relay Windows logins.",
+   "detect": "network IDS",
+   "gap": "needs the Windows/AD collector (PingCastle / ADRecon / BloodHound export import)",
+   "hops": [],
+   "domain": "windows-ad"
+  },
+  {
+   "id": "T1187",
+   "name": "Forced Authentication (coercion)",
+   "tactic": "Credential Access",
+   "blocked_by": [],
+   "approach": "Forces a server or DC to authenticate to the attacker, then relays it.",
+   "detect": "DC/server logs",
+   "gap": "needs the Windows/AD collector (PingCastle / ADRecon / BloodHound export import)",
+   "hops": [],
+   "domain": "windows-ad"
+  },
+  {
+   "id": "T1550.002",
+   "name": "Use Alternate Authentication Material: Pass the Hash",
+   "tactic": "Lateral Movement",
+   "blocked_by": [],
+   "approach": "Logs in with a stolen NTLM hash instead of the password.",
+   "detect": "event 4624 logon type 9/3",
+   "gap": "needs the Windows/AD collector (PingCastle / ADRecon / BloodHound export import)",
+   "hops": [],
+   "domain": "windows-ad"
+  },
+  {
+   "id": "T1021.002",
+   "name": "Remote Services: SMB/Windows Admin Shares",
+   "tactic": "Lateral Movement",
+   "blocked_by": [],
+   "approach": "Runs commands on other hosts through admin shares (PsExec-style).",
+   "detect": "Sysmon / EDR",
+   "gap": "needs the Windows/AD collector (PingCastle / ADRecon / BloodHound export import)",
+   "hops": [],
+   "domain": "windows-ad"
+  },
+  {
+   "id": "T1047",
+   "name": "Windows Management Instrumentation",
+   "tactic": "Execution",
+   "blocked_by": [],
+   "approach": "Runs remote commands and persistence through WMI.",
+   "detect": "Sysmon WMI events",
+   "gap": "needs the Windows/AD collector (PingCastle / ADRecon / BloodHound export import)",
+   "hops": [],
+   "domain": "windows-ad"
+  },
+  {
+   "id": "T1021.006",
+   "name": "Remote Services: Windows Remote Management",
+   "tactic": "Lateral Movement",
+   "blocked_by": [],
+   "approach": "Opens a remote shell over WinRM with stolen credentials.",
+   "detect": "WinRM logs",
+   "gap": "needs the Windows/AD collector (PingCastle / ADRecon / BloodHound export import)",
+   "hops": [],
+   "domain": "windows-ad"
+  },
+  {
+   "id": "T1021.001",
+   "name": "Remote Services: Remote Desktop Protocol",
+   "tactic": "Lateral Movement",
+   "blocked_by": [],
+   "approach": "Moves between hosts over RDP, often after enabling it.",
+   "detect": "RDP logon events",
+   "gap": "needs the Windows/AD collector (PingCastle / ADRecon / BloodHound export import)",
+   "hops": [],
+   "domain": "windows-ad"
+  },
+  {
+   "id": "T1059.001",
+   "name": "Command and Scripting Interpreter: PowerShell",
+   "tactic": "Execution",
+   "blocked_by": [],
+   "approach": "Runs attack frameworks and loaders in PowerShell.",
+   "detect": "Script Block Logging",
+   "gap": "needs the Windows/AD collector (PingCastle / ADRecon / BloodHound export import)",
+   "hops": [],
+   "domain": "windows-ad"
+  },
+  {
+   "id": "T1027",
+   "name": "Obfuscated Files or Information",
+   "tactic": "Defense Evasion",
+   "blocked_by": [],
+   "approach": "Packs, encrypts or obfuscates payloads to slip past antivirus.",
+   "detect": "EDR behaviour",
+   "gap": "needs the Windows/AD collector (PingCastle / ADRecon / BloodHound export import)",
+   "hops": [],
+   "domain": "windows-ad"
+  },
+  {
+   "id": "T1055",
+   "name": "Process Injection",
+   "tactic": "Defense Evasion",
+   "blocked_by": [],
+   "approach": "Hides code inside legitimate processes.",
+   "detect": "Sysmon / EDR",
+   "gap": "needs the Windows/AD collector (PingCastle / ADRecon / BloodHound export import)",
+   "hops": [],
+   "domain": "windows-ad"
+  },
+  {
+   "id": "T1218",
+   "name": "System Binary Proxy Execution",
+   "tactic": "Defense Evasion",
+   "blocked_by": [],
+   "approach": "Uses signed Windows binaries (mshta, rundll32, regsvr32) to run code and bypass allow-lists.",
+   "detect": "Sysmon / EDR",
+   "gap": "needs the Windows/AD collector (PingCastle / ADRecon / BloodHound export import)",
+   "hops": [],
+   "domain": "windows-ad"
+  },
+  {
+   "id": "T1574.001",
+   "name": "Hijack Execution Flow: DLL Search Order Hijacking",
+   "tactic": "Privilege Escalation",
+   "blocked_by": [],
+   "approach": "Plants a DLL that a privileged program loads.",
+   "detect": "Sysmon image loads",
+   "gap": "needs the Windows/AD collector (PingCastle / ADRecon / BloodHound export import)",
+   "hops": [],
+   "domain": "windows-ad"
+  },
+  {
+   "id": "T1649",
+   "name": "Steal or Forge Authentication Certificates (AD CS)",
+   "tactic": "Credential Access",
+   "blocked_by": [],
+   "approach": "Abuses misconfigured AD Certificate Services templates to get a certificate for any user.",
+   "detect": "AD CS audit logs",
+   "gap": "needs the Windows/AD collector (PingCastle / ADRecon / BloodHound export import)",
+   "hops": [],
+   "domain": "windows-ad"
+  },
+  {
+   "id": "T1552.006",
+   "name": "Unsecured Credentials: Group Policy Preferences",
+   "tactic": "Credential Access",
+   "blocked_by": [],
+   "approach": "Reads passwords left in old Group Policy Preferences files on SYSVOL.",
+   "detect": "SYSVOL access logs",
+   "gap": "needs the Windows/AD collector (PingCastle / ADRecon / BloodHound export import)",
+   "hops": [],
+   "domain": "windows-ad"
+  },
+  {
+   "id": "T1087.002",
+   "name": "Account Discovery: Domain Account",
+   "tactic": "Discovery",
+   "blocked_by": [],
+   "approach": "Maps users, groups, admins and attack paths in Active Directory.",
+   "detect": "LDAP query volume",
+   "gap": "needs the Windows/AD collector (PingCastle / ADRecon / BloodHound export import)",
+   "hops": [],
+   "domain": "windows-ad"
+  },
+  {
+   "id": "T1135",
+   "name": "Network Share Discovery",
+   "tactic": "Discovery",
+   "blocked_by": [],
+   "approach": "Crawls file shares for passwords and sensitive files.",
+   "detect": "file server audit",
+   "gap": "needs the Windows/AD collector (PingCastle / ADRecon / BloodHound export import)",
+   "hops": [],
+   "domain": "windows-ad"
+  },
+  {
+   "id": "T1555.003",
+   "name": "Credentials from Web Browsers",
+   "tactic": "Credential Access",
+   "blocked_by": [],
+   "approach": "Extracts saved passwords and cookies from browsers and DPAPI.",
+   "detect": "EDR",
+   "gap": "needs the host collector (osquery / Wazuh agent inventory)",
+   "hops": [],
+   "domain": "hosts"
+  },
+  {
+   "id": "T1606.002",
+   "name": "Forge Web Credentials: SAML Tokens",
+   "tactic": "Credential Access",
+   "blocked_by": [],
+   "approach": "Steals the AD FS signing key to forge logins to any connected app.",
+   "detect": "AD FS / IdP logs",
+   "gap": "needs the Windows/AD collector (PingCastle / ADRecon / BloodHound export import)",
+   "hops": [],
+   "domain": "windows-ad"
+  },
+  {
+   "id": "T1547.001",
+   "name": "Boot or Logon Autostart: Registry Run Keys / Startup Folder",
+   "tactic": "Persistence",
+   "blocked_by": [],
+   "approach": "Survives reboots through run keys, scheduled tasks or services.",
+   "detect": "Sysmon registry events",
+   "gap": "needs the Windows/AD collector (PingCastle / ADRecon / BloodHound export import)",
+   "hops": [],
+   "domain": "windows-ad"
+  },
+  {
+   "id": "T1110.002",
+   "name": "Brute Force: Password Cracking",
+   "tactic": "Credential Access",
+   "blocked_by": [],
+   "approach": "Cracks captured hashes offline (hashcat, John).",
+   "detect": "none: happens offline",
+   "gap": "needs the Windows/AD collector (PingCastle / ADRecon / BloodHound export import)",
+   "hops": [],
+   "domain": "windows-ad"
+  },
+  {
+   "id": "T1114.002",
+   "name": "Email Collection: Remote Email Collection",
+   "tactic": "Collection",
+   "blocked_by": [],
+   "approach": "Searches mailboxes for passwords and sensitive data with stolen credentials.",
+   "detect": "mail audit logs",
+   "gap": "needs the email-domain collector (SPF/DKIM/DMARC and mail settings)",
+   "hops": [],
+   "domain": "email-people"
+  },
+  {
+   "id": "T1566",
+   "name": "Phishing (attachment, link, QR)",
+   "tactic": "Initial Access",
+   "blocked_by": [],
+   "approach": "Sends lures that steal logins or run a macro, HTA or script.",
+   "detect": "mail gateway",
+   "gap": "needs the email-domain collector (SPF/DKIM/DMARC and mail settings)",
+   "hops": [],
+   "domain": "email-people"
+  },
+  {
+   "id": "T1204.002",
+   "name": "User Execution: Malicious File",
+   "tactic": "Execution",
+   "blocked_by": [],
+   "approach": "Gets a user to open a document or script that runs the payload.",
+   "detect": "EDR / ASR rules",
+   "gap": "needs the host collector (osquery / Wazuh agent inventory)",
+   "hops": [],
+   "domain": "hosts"
+  },
+  {
+   "id": "T1589",
+   "name": "Gather Victim Identity Information",
+   "tactic": "Reconnaissance",
+   "blocked_by": [],
+   "approach": "Finds valid users and emails and checks if the domain can be spoofed.",
+   "detect": "mail logs",
+   "gap": "needs the email-domain collector (SPF/DKIM/DMARC and mail settings)",
+   "hops": [],
+   "domain": "email-people"
+  },
+  {
+   "id": "T1200",
+   "name": "Hardware Additions",
+   "tactic": "Initial Access",
+   "blocked_by": [],
+   "approach": "Plugs in a keystroke-injection or network implant device.",
+   "detect": "device control logs",
+   "gap": "physical controls are outside software scans; covered by policy and device control",
+   "hops": [],
+   "domain": "physical"
+  },
+  {
+   "id": "T1056.001",
+   "name": "Input Capture: Keylogging",
+   "tactic": "Collection",
+   "blocked_by": [],
+   "approach": "Captures what users type (including acoustic keylogging).",
+   "detect": "EDR",
+   "gap": "physical controls are outside software scans; covered by policy and device control",
+   "hops": [],
+   "domain": "physical"
+  },
+  {
+   "id": "T1078.004",
+   "name": "Valid Accounts: Cloud Accounts",
+   "tactic": "Initial Access",
+   "blocked_by": [],
+   "approach": "Uses stolen cloud credentials or app tokens to reach storage and services.",
+   "detect": "cloud audit logs",
+   "gap": "needs the cloud collector (Cartography: AWS/GCP/Azure IAM and storage)",
+   "hops": [],
+   "domain": "cloud"
+  },
+  {
+   "id": "T1098.004",
+   "name": "Account Manipulation: SSH Authorized Keys",
+   "tactic": "Persistence",
+   "blocked_by": [],
+   "approach": "Adds an SSH key to keep access to a server.",
+   "detect": "file integrity monitoring",
+   "gap": "needs the host collector (osquery / Wazuh agent inventory)",
+   "hops": [],
+   "domain": "hosts"
+  },
+  {
+   "id": "T1053.003",
+   "name": "Scheduled Task/Job: Cron",
+   "tactic": "Persistence",
+   "blocked_by": [],
+   "approach": "Adds a cron job that re-runs the attacker's code.",
+   "detect": "file integrity monitoring",
+   "gap": "needs the host collector (osquery / Wazuh agent inventory)",
+   "hops": [],
+   "domain": "hosts"
+  },
+  {
+   "id": "T1078.001",
+   "name": "Valid Accounts: Default Accounts",
+   "tactic": "Initial Access",
+   "blocked_by": [],
+   "approach": "Logs in to routers, cameras and IoT devices with factory passwords.",
+   "detect": "device logs",
+   "gap": "needs the network/IoT collector (asset inventory and default-credential checks)",
+   "hops": [],
+   "domain": "iot"
+  }
+ ],
+ "heal_tools": [
+  {
+   "name": "Securenetes fix",
+   "layer": "cluster",
+   "url": "",
+   "note": "closes the precondition: patched YAML / pipeline as a verified PR"
+  },
+  {
+   "name": "Securenetes gate",
+   "layer": "cluster",
+   "url": "",
+   "note": "admission webhook: refuses changes that reopen a locked hole"
+  },
+  {
+   "name": "NetworkPolicy",
+   "layer": "network",
+   "url": "https://kubernetes.io/docs/concepts/services-networking/network-policies/",
+   "note": "default-deny plus named peers, generated by Securenetes from the attack graph"
+  },
+  {
+   "name": "Coraza WAF",
+   "layer": "edge",
+   "url": "https://coraza.io",
+   "note": "OWASP WAF with the Core Rule Set in front of exposed services; rate limits scanners"
+  },
+  {
+   "name": "SafeLine WAF",
+   "layer": "edge",
+   "url": "https://github.com/chaitin/SafeLine",
+   "note": "self-hosted WAF / reverse proxy with bot and scanner throttling"
+  },
+  {
+   "name": "Kyverno",
+   "layer": "cluster",
+   "url": "https://kyverno.io",
+   "note": "policy engine: verifies image signatures and blocks risky specs at admission"
+  },
+  {
+   "name": "KubeArmor",
+   "layer": "kernel",
+   "url": "https://kubearmor.io",
+   "note": "LSM-based runtime policy per pod: allowed processes, files and network"
+  },
+  {
+   "name": "Tetragon",
+   "layer": "kernel",
+   "url": "https://tetragon.io",
+   "note": "eBPF observability and enforcement: can kill a process on a forbidden syscall or file access"
+  },
+  {
+   "name": "Falco",
+   "layer": "kernel",
+   "url": "https://falco.org",
+   "note": "runtime detection: shells, sensitive reads, odd connections"
+  },
+  {
+   "name": "Copacetic",
+   "layer": "image",
+   "url": "https://project-copacetic.github.io/copacetic/",
+   "note": "patches OS packages in a container image without a rebuild"
+  },
+  {
+   "name": "Pod respawn",
+   "layer": "cluster",
+   "url": "",
+   "note": "delete the compromised pod; the controller recreates it from the signed, pinned image"
+  },
+  {
+   "name": "Velociraptor",
+   "layer": "host",
+   "url": "https://docs.velociraptor.app",
+   "note": "DFIR: hunt persistence and C2 artifacts, collect evidence, quarantine a host"
+  },
+  {
+   "name": "Secret rotation",
+   "layer": "app",
+   "url": "",
+   "note": "rotate the exposed credential and revoke the old one"
+  },
+  {
+   "name": "Audit logging",
+   "layer": "cluster",
+   "url": "",
+   "note": "API audit policy shipped off the node (SN023/SN024)"
+  },
+  {
+   "name": "LAPS",
+   "layer": "host",
+   "url": "https://learn.microsoft.com/windows-server/identity/laps/laps-overview",
+   "note": "unique, rotated local admin password on every Windows host"
+  },
+  {
+   "name": "Credential Guard / LSA protection",
+   "layer": "host",
+   "url": "https://learn.microsoft.com/windows/security/identity-protection/credential-guard/",
+   "note": "isolates LSASS secrets; RunAsPPL blocks dumping"
+  },
+  {
+   "name": "SMB signing",
+   "layer": "network",
+   "url": "",
+   "note": "require SMB signing on all hosts to stop relay"
+  },
+  {
+   "name": "LDAP signing + channel binding",
+   "layer": "network",
+   "url": "",
+   "note": "stop NTLM relay to domain controllers"
+  },
+  {
+   "name": "Disable LLMNR/NBT-NS",
+   "layer": "network",
+   "url": "",
+   "note": "GPO: turn off broadcast name resolution poisoning targets"
+  },
+  {
+   "name": "NTLM restriction",
+   "layer": "network",
+   "url": "",
+   "note": "audit then restrict NTLM; prefer Kerberos"
+  },
+  {
+   "name": "gMSA + strong service passwords",
+   "layer": "identity",
+   "url": "",
+   "note": "group-managed service accounts: 120-char rotating passwords"
+  },
+  {
+   "name": "Kerberos AES only",
+   "layer": "identity",
+   "url": "",
+   "note": "disable RC4 for Kerberos to make roasting impractical"
+  },
+  {
+   "name": "Tiered admin + Protected Users",
+   "layer": "identity",
+   "url": "",
+   "note": "admins log in only to their tier; Protected Users blocks NTLM/delegation"
+  },
+  {
+   "name": "AD CS hardening",
+   "layer": "identity",
+   "url": "https://github.com/TrimarcJake/Locksmith",
+   "note": "fix vulnerable certificate templates (audit with Locksmith/PSPKIAudit)"
+  },
+  {
+   "name": "Remove GPP passwords",
+   "layer": "identity",
+   "url": "",
+   "note": "delete cpassword entries from SYSVOL and rotate them"
+  },
+  {
+   "name": "DCSync rights review",
+   "layer": "identity",
+   "url": "",
+   "note": "only domain controllers keep replication rights"
+  },
+  {
+   "name": "AD FS key protection",
+   "layer": "identity",
+   "url": "",
+   "note": "protect token-signing keys (HSM), monitor and rotate"
+  },
+  {
+   "name": "Sysmon",
+   "layer": "host",
+   "url": "https://learn.microsoft.com/sysinternals/downloads/sysmon",
+   "note": "rich Windows process, network, registry and image-load events"
+  },
+  {
+   "name": "Wazuh",
+   "layer": "host",
+   "url": "https://wazuh.com",
+   "note": "open-source XDR/SIEM: agents, rules, active response, FIM"
+  },
+  {
+   "name": "PowerShell logging + CLM",
+   "layer": "host",
+   "url": "",
+   "note": "Script Block Logging and Constrained Language Mode"
+  },
+  {
+   "name": "ASR rules",
+   "layer": "host",
+   "url": "https://learn.microsoft.com/defender-endpoint/attack-surface-reduction",
+   "note": "block Office child processes, LSASS access, obfuscated scripts"
+  },
+  {
+   "name": "WDAC / AppLocker",
+   "layer": "host",
+   "url": "",
+   "note": "allow-list what may run, incl. blocking LOLBins and unsigned DLLs"
+  },
+  {
+   "name": "Disable WinRM/RDP where unused",
+   "layer": "host",
+   "url": "",
+   "note": "close remote admin surfaces; restrict to jump hosts"
+  },
+  {
+   "name": "Host firewall",
+   "layer": "network",
+   "url": "",
+   "note": "block SMB/WMI/WinRM/RDP between workstations"
+  },
+  {
+   "name": "MFA",
+   "layer": "identity",
+   "url": "",
+   "note": "phishing-resistant MFA (FIDO2/passkeys) on mail, VPN, cloud and admin"
+  },
+  {
+   "name": "DMARC/SPF/DKIM",
+   "layer": "email",
+   "url": "",
+   "note": "stop spoofing of your domain (p=reject)"
+  },
+  {
+   "name": "Mail filtering + macro block",
+   "layer": "email",
+   "url": "",
+   "note": "block macros from the internet, HTA, ISO/LNK attachments"
+  },
+  {
+   "name": "Security awareness",
+   "layer": "people",
+   "url": "",
+   "note": "short, regular phishing training with reporting button"
+  },
+  {
+   "name": "Browser password policy",
+   "layer": "host",
+   "url": "",
+   "note": "use a password manager; disable browser password saving on managed hosts"
+  },
+  {
+   "name": "Device control (USBGuard / GPO)",
+   "layer": "host",
+   "url": "https://usbguard.github.io",
+   "note": "allow only known USB devices"
+  },
+  {
+   "name": "Cloud IAM least privilege",
+   "layer": "cloud",
+   "url": "",
+   "note": "short-lived roles, no long-lived keys, block public buckets"
+  },
+  {
+   "name": "Change default passwords",
+   "layer": "iot",
+   "url": "",
+   "note": "unique credentials per device; disable unused services"
+  },
+  {
+   "name": "Network segmentation (VLAN)",
+   "layer": "network",
+   "url": "",
+   "note": "IoT and OT on their own segment, no path to servers"
+  },
+  {
+   "name": "osquery",
+   "layer": "host",
+   "url": "https://osquery.io",
+   "note": "query SSH keys, cron, users across Linux fleets"
+  },
+  {
+   "name": "File integrity monitoring",
+   "layer": "host",
+   "url": "",
+   "note": "alert on changes to authorized_keys, cron, startup items (Wazuh FIM)"
+  }
+ ],
+ "tech_heal": {
+  "T1595": [
+   [
+    "Securenetes fix",
+    "prevent",
+    "auto",
+    "remove direct exposure (ClusterIP behind an authenticated Ingress)"
+   ],
+   [
+    "Coraza WAF",
+    "prevent",
+    "audit",
+    "CRS scanner rules and rate limits against httpx/ffuf/Nuclei waves"
+   ],
+   [
+    "SafeLine WAF",
+    "prevent",
+    "audit",
+    "throttle and tarpit automated scanners at the edge"
+   ]
+  ],
+  "T1593": [
+   [
+    "Secret rotation",
+    "respond",
+    "approval",
+    "rotate anything found in public git history"
+   ],
+   [
+    "Securenetes gate",
+    "prevent",
+    "auto",
+    "CI fails if a Secret or kubeconfig is committed again"
+   ]
+  ],
+  "T1584.001": [
+   [
+    "Securenetes fix",
+    "prevent",
+    "approval",
+    "delete dangling DNS / ExternalName before the resource"
+   ]
+  ],
+  "T1190": [
+   [
+    "Securenetes fix",
+    "prevent",
+    "auto",
+    "patch the vulnerable image or dependency (PR)"
+   ],
+   [
+    "Copacetic",
+    "respond",
+    "auto",
+    "patch OS packages in the running image tag, then redeploy"
+   ],
+   [
+    "Coraza WAF",
+    "prevent",
+    "audit",
+    "virtual patch: block the exploit pattern until the fix ships"
+   ],
+   [
+    "Tetragon",
+    "prevent",
+    "approval",
+    "kill the web process if it spawns a shell after exploitation"
+   ]
+  ],
+  "T1133": [
+   [
+    "Securenetes fix",
+    "prevent",
+    "auto",
+    "close anonymous API/kubelet access and public dashboards"
+   ],
+   [
+    "NetworkPolicy",
+    "prevent",
+    "audit",
+    "only named sources reach admin ports"
+   ]
+  ],
+  "T1078": [
+   [
+    "Securenetes fix",
+    "prevent",
+    "auto",
+    "remove static token files, legacy token Secrets and kubeconfig secrets"
+   ],
+   [
+    "Secret rotation",
+    "respond",
+    "approval",
+    "rotate leaked tokens/keys; prefer short-lived OIDC"
+   ],
+   [
+    "Audit logging",
+    "detect",
+    "auto",
+    "record who used which identity"
+   ]
+  ],
+  "T1110": [
+   [
+    "Coraza WAF",
+    "prevent",
+    "audit",
+    "rate-limit login endpoints"
+   ],
+   [
+    "Securenetes fix",
+    "prevent",
+    "auto",
+    "remove static token files and anonymous auth"
+   ],
+   [
+    "MFA",
+    "prevent",
+    "approval",
+    "sprayed passwords alone do not log in"
+   ]
+  ],
+  "T1609": [
+   [
+    "KubeArmor",
+    "prevent",
+    "audit",
+    "block exec of shells in pods that never need them"
+   ],
+   [
+    "Falco",
+    "detect",
+    "auto",
+    "alert on kubectl exec / interactive shells"
+   ],
+   [
+    "Securenetes fix",
+    "prevent",
+    "approval",
+    "remove pods/exec from roles that do not need it"
+   ]
+  ],
+  "T1610": [
+   [
+    "Securenetes gate",
+    "prevent",
+    "auto",
+    "refuse privileged or unsigned pods at admission"
+   ],
+   [
+    "Kyverno",
+    "prevent",
+    "audit",
+    "Pod Security + signature policies cluster-wide"
+   ]
+  ],
+  "T1053.007": [
+   [
+    "Securenetes gate",
+    "prevent",
+    "auto",
+    "refuse new CronJobs that break locked rules"
+   ],
+   [
+    "Audit logging",
+    "detect",
+    "auto",
+    "record CronJob creation"
+   ]
+  ],
+  "T1204.003": [
+   [
+    "Kyverno",
+    "prevent",
+    "audit",
+    "verifyImages: only signed images from trusted registries"
+   ],
+   [
+    "Securenetes fix",
+    "prevent",
+    "auto",
+    "pin images by digest"
+   ]
+  ],
+  "T1525": [
+   [
+    "Kyverno",
+    "prevent",
+    "audit",
+    "reject images whose signature does not match"
+   ],
+   [
+    "Pod respawn",
+    "respond",
+    "approval",
+    "replace pods running a tampered tag from the signed digest"
+   ]
+  ],
+  "T1611": [
+   [
+    "Securenetes fix",
+    "prevent",
+    "auto",
+    "drop privileged, hostPath, host namespaces, add seccomp"
+   ],
+   [
+    "KubeArmor",
+    "prevent",
+    "audit",
+    "deny mounts, ptrace and writes to host paths"
+   ],
+   [
+    "Tetragon",
+    "prevent",
+    "approval",
+    "kill on container-escape syscalls (setns, mount, module load)"
+   ],
+   [
+    "Pod respawn",
+    "respond",
+    "approval",
+    "recreate the pod from a clean image after an escape attempt"
+   ]
+  ],
+  "T1068": [
+   [
+    "Copacetic",
+    "respond",
+    "auto",
+    "patch vulnerable OS packages in the image"
+   ],
+   [
+    "Securenetes fix",
+    "prevent",
+    "auto",
+    "seccomp RuntimeDefault, upgrade end-of-life Kubernetes"
+   ],
+   [
+    "Tetragon",
+    "detect",
+    "auto",
+    "flag privilege changes (setuid, capset) inside containers"
+   ],
+   [
+    "Wazuh",
+    "detect",
+    "auto",
+    "Windows/Linux privilege-escalation rules"
+   ]
+  ],
+  "T1098.006": [
+   [
+    "Securenetes gate",
+    "prevent",
+    "auto",
+    "refuse new cluster-admin / escalating bindings"
+   ],
+   [
+    "Audit logging",
+    "detect",
+    "auto",
+    "alert on RBAC changes"
+   ]
+  ],
+  "T1562.001": [
+   [
+    "Securenetes gate",
+    "prevent",
+    "auto",
+    "refuse changes that remove audit flags or security agents"
+   ],
+   [
+    "KubeArmor",
+    "prevent",
+    "audit",
+    "protect the security agents' files and processes"
+   ],
+   [
+    "Audit logging",
+    "detect",
+    "auto",
+    "ship logs off the node so they cannot be silenced locally"
+   ],
+   [
+    "Falco",
+    "detect",
+    "auto",
+    "alert when security agents or audit config are touched"
+   ],
+   [
+    "ASR rules",
+    "prevent",
+    "audit",
+    "tamper protection: AMSI and AV cannot be switched off"
+   ]
+  ],
+  "T1070": [
+   [
+    "Securenetes fix",
+    "prevent",
+    "auto",
+    "read-only root filesystem"
+   ],
+   [
+    "Audit logging",
+    "detect",
+    "auto",
+    "remote, append-only log storage"
+   ]
+  ],
+  "T1552.001": [
+   [
+    "Secret rotation",
+    "respond",
+    "approval",
+    "rotate values found in env, ConfigMaps, git or images"
+   ],
+   [
+    "Securenetes fix",
+    "prevent",
+    "approval",
+    "move values to Secrets / an external secret store"
+   ],
+   [
+    "Wazuh",
+    "detect",
+    "auto",
+    "alert on bulk reads of credential files on hosts"
+   ]
+  ],
+  "T1552.007": [
+   [
+    "Securenetes fix",
+    "prevent",
+    "auto",
+    "automountServiceAccountToken: false"
+   ],
+   [
+    "KubeArmor",
+    "prevent",
+    "audit",
+    "deny reads of the service-account token path"
+   ]
+  ],
+  "T1552.005": [
+   [
+    "NetworkPolicy",
+    "prevent",
+    "auto",
+    "block egress to 169.254.169.254 from pods"
+   ],
+   [
+    "Tetragon",
+    "detect",
+    "auto",
+    "flag connections to the metadata IP"
+   ]
+  ],
+  "T1528": [
+   [
+    "Securenetes fix",
+    "prevent",
+    "auto",
+    "no token automount; remove token-create rights"
+   ],
+   [
+    "Secret rotation",
+    "respond",
+    "approval",
+    "revoke stolen service-account tokens"
+   ]
+  ],
+  "T1040": [
+   [
+    "Securenetes fix",
+    "prevent",
+    "auto",
+    "drop NET_RAW and hostNetwork"
+   ],
+   [
+    "Falco",
+    "detect",
+    "auto",
+    "alert on packet capture tools in containers"
+   ]
+  ],
+  "T1613": [
+   [
+    "Securenetes fix",
+    "prevent",
+    "auto",
+    "least-privilege RBAC, no kubelet read-only port"
+   ],
+   [
+    "Audit logging",
+    "detect",
+    "auto",
+    "flag unusual list/watch on secrets"
+   ]
+  ],
+  "T1046": [
+   [
+    "NetworkPolicy",
+    "prevent",
+    "audit",
+    "default-deny between namespaces and pods"
+   ],
+   [
+    "Falco",
+    "detect",
+    "auto",
+    "alert on scanners (nmap, masscan) inside pods"
+   ]
+  ],
+  "T1550.001": [
+   [
+    "Secret rotation",
+    "respond",
+    "approval",
+    "revoke the reused token"
+   ],
+   [
+    "Securenetes fix",
+    "prevent",
+    "auto",
+    "short-lived bound tokens only"
+   ]
+  ],
+  "T1210": [
+   [
+    "NetworkPolicy",
+    "prevent",
+    "audit",
+    "only named pods reach each service"
+   ],
+   [
+    "Copacetic",
+    "respond",
+    "auto",
+    "patch the vulnerable internal service image"
+   ]
+  ],
+  "T1530": [
+   [
+    "NetworkPolicy",
+    "prevent",
+    "auto",
+    "block metadata egress so node credentials cannot be stolen"
+   ],
+   [
+    "Secret rotation",
+    "respond",
+    "approval",
+    "rotate cloud keys; move to workload identity"
+   ]
+  ],
+  "T1213": [
+   [
+    "Securenetes fix",
+    "prevent",
+    "approval",
+    "ClusterIP + password from a Secret for every database"
+   ],
+   [
+    "NetworkPolicy",
+    "prevent",
+    "audit",
+    "only the app pods reach the database port"
+   ],
+   [
+    "KubeArmor",
+    "prevent",
+    "audit",
+    "only the database process may read the data directory"
+   ]
+  ],
+  "T1071": [
+   [
+    "NetworkPolicy",
+    "prevent",
+    "audit",
+    "default-deny egress; allow only named destinations"
+   ],
+   [
+    "Tetragon",
+    "detect",
+    "auto",
+    "flag new outbound connections from workloads"
+   ],
+   [
+    "Velociraptor",
+    "respond",
+    "approval",
+    "hunt the beacon's persistence on nodes and quarantine"
+   ],
+   [
+    "Wazuh",
+    "detect",
+    "auto",
+    "C2 beacon rules on Windows and Linux hosts"
+   ]
+  ],
+  "T1572": [
+   [
+    "NetworkPolicy",
+    "prevent",
+    "audit",
+    "default-deny egress blocks reverse tunnels"
+   ],
+   [
+    "Falco",
+    "detect",
+    "auto",
+    "alert on tunnelling tools (ligolo, chisel, socat)"
+   ]
+  ],
+  "T1048": [
+   [
+    "NetworkPolicy",
+    "prevent",
+    "audit",
+    "egress only to kube-dns and named services"
+   ],
+   [
+    "Tetragon",
+    "detect",
+    "auto",
+    "flag high-volume DNS or unusual protocols"
+   ]
+  ],
+  "T1496": [
+   [
+    "Securenetes fix",
+    "prevent",
+    "auto",
+    "CPU/memory limits"
+   ],
+   [
+    "Falco",
+    "detect",
+    "auto",
+    "alert on miner processes and pool connections"
+   ],
+   [
+    "Pod respawn",
+    "respond",
+    "approval",
+    "kill the miner pod and recreate from the signed image"
+   ]
+  ],
+  "T1499": [
+   [
+    "Securenetes fix",
+    "prevent",
+    "auto",
+    "resource limits on exposed services"
+   ],
+   [
+    "Coraza WAF",
+    "prevent",
+    "audit",
+    "rate limits and slow-request protection"
+   ]
+  ],
+  "T1485": [
+   [
+    "Securenetes gate",
+    "prevent",
+    "auto",
+    "no wildcard / cluster-admin grants"
+   ],
+   [
+    "Velociraptor",
+    "respond",
+    "approval",
+    "collect evidence and contain affected nodes"
+   ],
+   [
+    "Audit logging",
+    "detect",
+    "auto",
+    "alert on mass deletes"
+   ],
+   [
+    "Velociraptor",
+    "respond",
+    "approval",
+    "ransomware triage across hosts"
+   ]
+  ],
+  "T1003.001": [
+   [
+    "Credential Guard / LSA protection",
+    "prevent",
+    "audit",
+    "turn on RunAsPPL and Credential Guard"
+   ],
+   [
+    "ASR rules",
+    "prevent",
+    "audit",
+    "block credential stealing from LSASS"
+   ],
+   [
+    "Sysmon",
+    "detect",
+    "auto",
+    "alert on handles to lsass.exe"
+   ],
+   [
+    "Velociraptor",
+    "respond",
+    "approval",
+    "collect evidence and isolate the host"
+   ]
+  ],
+  "T1003.006": [
+   [
+    "DCSync rights review",
+    "prevent",
+    "approval",
+    "remove replication rights from non-DC accounts"
+   ],
+   [
+    "Wazuh",
+    "detect",
+    "auto",
+    "alert on directory replication from non-DC addresses"
+   ]
+  ],
+  "T1558.003": [
+   [
+    "gMSA + strong service passwords",
+    "prevent",
+    "approval",
+    "move services to gMSA"
+   ],
+   [
+    "Kerberos AES only",
+    "prevent",
+    "audit",
+    "disable RC4 tickets"
+   ],
+   [
+    "Wazuh",
+    "detect",
+    "auto",
+    "alert on bursts of service-ticket requests"
+   ]
+  ],
+  "T1557.001": [
+   [
+    "Disable LLMNR/NBT-NS",
+    "prevent",
+    "audit",
+    "GPO to turn off LLMNR and NetBIOS name service"
+   ],
+   [
+    "SMB signing",
+    "prevent",
+    "audit",
+    "require SMB signing everywhere"
+   ],
+   [
+    "LDAP signing + channel binding",
+    "prevent",
+    "audit",
+    "require on domain controllers"
+   ]
+  ],
+  "T1187": [
+   [
+    "SMB signing",
+    "prevent",
+    "audit",
+    "relayed logins fail without signing"
+   ],
+   [
+    "NTLM restriction",
+    "prevent",
+    "audit",
+    "restrict NTLM on DCs and servers"
+   ],
+   [
+    "Host firewall",
+    "prevent",
+    "audit",
+    "block outbound SMB from servers"
+   ]
+  ],
+  "T1550.002": [
+   [
+    "LAPS",
+    "prevent",
+    "auto",
+    "no shared local admin password to reuse"
+   ],
+   [
+    "Tiered admin + Protected Users",
+    "prevent",
+    "approval",
+    "admin hashes never land on workstations"
+   ],
+   [
+    "Wazuh",
+    "detect",
+    "auto",
+    "alert on NTLM network logons by admins"
+   ]
+  ],
+  "T1021.002": [
+   [
+    "Host firewall",
+    "prevent",
+    "audit",
+    "no SMB between workstations"
+   ],
+   [
+    "LAPS",
+    "prevent",
+    "auto",
+    "unique local admin passwords"
+   ],
+   [
+    "Sysmon",
+    "detect",
+    "auto",
+    "alert on remote service creation (PsExec pattern)"
+   ]
+  ],
+  "T1047": [
+   [
+    "Host firewall",
+    "prevent",
+    "audit",
+    "block remote WMI except from admin hosts"
+   ],
+   [
+    "Sysmon",
+    "detect",
+    "auto",
+    "WMI event subscription and process creation events"
+   ]
+  ],
+  "T1021.006": [
+   [
+    "Disable WinRM/RDP where unused",
+    "prevent",
+    "audit",
+    "close WinRM on hosts that do not need it"
+   ],
+   [
+    "Wazuh",
+    "detect",
+    "auto",
+    "alert on WinRM logons outside admin hosts"
+   ]
+  ],
+  "T1021.001": [
+   [
+    "Disable WinRM/RDP where unused",
+    "prevent",
+    "audit",
+    "RDP only through a gateway with MFA"
+   ],
+   [
+    "MFA",
+    "prevent",
+    "approval",
+    "MFA on RDP gateway"
+   ],
+   [
+    "Wazuh",
+    "detect",
+    "auto",
+    "alert when RDP is enabled or used unusually"
+   ]
+  ],
+  "T1059.001": [
+   [
+    "PowerShell logging + CLM",
+    "prevent",
+    "audit",
+    "Constrained Language Mode for non-admins"
+   ],
+   [
+    "WDAC / AppLocker",
+    "prevent",
+    "audit",
+    "allow-list scripts"
+   ],
+   [
+    "Sysmon",
+    "detect",
+    "auto",
+    "script block and process events to the SIEM"
+   ]
+  ],
+  "T1027": [
+   [
+    "ASR rules",
+    "prevent",
+    "audit",
+    "block obfuscated scripts and untrusted executables"
+   ],
+   [
+    "WDAC / AppLocker",
+    "prevent",
+    "audit",
+    "only signed, allowed binaries run"
+   ],
+   [
+    "Wazuh",
+    "detect",
+    "auto",
+    "behaviour rules on packed or unsigned binaries"
+   ]
+  ],
+  "T1055": [
+   [
+    "WDAC / AppLocker",
+    "prevent",
+    "audit",
+    "block unsigned code"
+   ],
+   [
+    "Sysmon",
+    "detect",
+    "auto",
+    "CreateRemoteThread / process access events"
+   ],
+   [
+    "Velociraptor",
+    "respond",
+    "approval",
+    "memory triage and host isolation"
+   ]
+  ],
+  "T1218": [
+   [
+    "WDAC / AppLocker",
+    "prevent",
+    "audit",
+    "block mshta, regsvr32 and other proxy binaries for users"
+   ],
+   [
+    "ASR rules",
+    "prevent",
+    "audit",
+    "block Office and script hosts from launching them"
+   ],
+   [
+    "Sysmon",
+    "detect",
+    "auto",
+    "alert on LOLBin network or child-process activity"
+   ]
+  ],
+  "T1574.001": [
+   [
+    "WDAC / AppLocker",
+    "prevent",
+    "audit",
+    "DLL rules: only signed libraries load"
+   ],
+   [
+    "Sysmon",
+    "detect",
+    "auto",
+    "image-load events for unsigned DLLs in program folders"
+   ]
+  ],
+  "T1649": [
+   [
+    "AD CS hardening",
+    "prevent",
+    "approval",
+    "fix ESC-style template misconfigurations"
+   ],
+   [
+    "Wazuh",
+    "detect",
+    "auto",
+    "alert on certificate requests with unusual subjects"
+   ]
+  ],
+  "T1552.006": [
+   [
+    "Remove GPP passwords",
+    "prevent",
+    "approval",
+    "delete cpassword values and rotate the accounts"
+   ]
+  ],
+  "T1087.002": [
+   [
+    "Tiered admin + Protected Users",
+    "prevent",
+    "approval",
+    "fewer admin paths for BloodHound to find"
+   ],
+   [
+    "Wazuh",
+    "detect",
+    "auto",
+    "alert on mass LDAP enumeration"
+   ]
+  ],
+  "T1135": [
+   [
+    "Host firewall",
+    "prevent",
+    "audit",
+    "no workstation-to-workstation shares"
+   ],
+   [
+    "Wazuh",
+    "detect",
+    "auto",
+    "alert on share crawling from one host"
+   ]
+  ],
+  "T1555.003": [
+   [
+    "Browser password policy",
+    "prevent",
+    "approval",
+    "password manager instead of browser storage"
+   ],
+   [
+    "Wazuh",
+    "detect",
+    "auto",
+    "alert on access to browser credential stores"
+   ]
+  ],
+  "T1606.002": [
+   [
+    "AD FS key protection",
+    "prevent",
+    "approval",
+    "HSM-protected signing keys, rotate after incidents"
+   ],
+   [
+    "Wazuh",
+    "detect",
+    "auto",
+    "alert on token-signing certificate export"
+   ]
+  ],
+  "T1547.001": [
+   [
+    "WDAC / AppLocker",
+    "prevent",
+    "audit",
+    "persistence binaries cannot run"
+   ],
+   [
+    "Sysmon",
+    "detect",
+    "auto",
+    "registry run-key and scheduled-task events"
+   ],
+   [
+    "Velociraptor",
+    "respond",
+    "approval",
+    "hunt and remove persistence across hosts"
+   ]
+  ],
+  "T1110.002": [
+   [
+    "gMSA + strong service passwords",
+    "prevent",
+    "approval",
+    "passwords too long to crack"
+   ],
+   [
+    "MFA",
+    "prevent",
+    "approval",
+    "a cracked password alone is not enough"
+   ]
+  ],
+  "T1114.002": [
+   [
+    "MFA",
+    "prevent",
+    "approval",
+    "stolen passwords cannot open mailboxes"
+   ],
+   [
+    "Wazuh",
+    "detect",
+    "auto",
+    "alert on mailbox search or export by unusual users"
+   ]
+  ],
+  "T1566": [
+   [
+    "DMARC/SPF/DKIM",
+    "prevent",
+    "auto",
+    "your domain cannot be spoofed"
+   ],
+   [
+    "Mail filtering + macro block",
+    "prevent",
+    "auto",
+    "block macros, HTA, ISO and LNK from the internet"
+   ],
+   [
+    "MFA",
+    "prevent",
+    "approval",
+    "phishing-resistant MFA makes stolen passwords useless"
+   ],
+   [
+    "Security awareness",
+    "detect",
+    "auto",
+    "users report lures quickly"
+   ]
+  ],
+  "T1204.002": [
+   [
+    "ASR rules",
+    "prevent",
+    "audit",
+    "block Office and script child processes"
+   ],
+   [
+    "WDAC / AppLocker",
+    "prevent",
+    "audit",
+    "downloaded files cannot run"
+   ],
+   [
+    "Security awareness",
+    "detect",
+    "auto",
+    "users report suspicious files"
+   ]
+  ],
+  "T1589": [
+   [
+    "DMARC/SPF/DKIM",
+    "prevent",
+    "auto",
+    "spoofing check fails"
+   ],
+   [
+    "Mail filtering + macro block",
+    "prevent",
+    "auto",
+    "do not reveal valid users (no VRFY/EXPN)"
+   ]
+  ],
+  "T1200": [
+   [
+    "Device control (USBGuard / GPO)",
+    "prevent",
+    "audit",
+    "only known USB devices work"
+   ],
+   [
+    "Wazuh",
+    "detect",
+    "auto",
+    "alert on new HID/network devices"
+   ]
+  ],
+  "T1056.001": [
+   [
+    "Device control (USBGuard / GPO)",
+    "prevent",
+    "audit",
+    "block unknown keyboards/devices"
+   ],
+   [
+    "MFA",
+    "prevent",
+    "approval",
+    "typed passwords alone are not enough"
+   ]
+  ],
+  "T1078.004": [
+   [
+    "Cloud IAM least privilege",
+    "prevent",
+    "approval",
+    "short-lived roles, no static keys, MFA"
+   ],
+   [
+    "MFA",
+    "prevent",
+    "approval",
+    "on every cloud console login"
+   ]
+  ],
+  "T1098.004": [
+   [
+    "osquery",
+    "detect",
+    "auto",
+    "inventory authorized_keys across servers"
+   ],
+   [
+    "File integrity monitoring",
+    "detect",
+    "auto",
+    "alert on new SSH keys"
+   ],
+   [
+    "Wazuh",
+    "prevent",
+    "audit",
+    "active response: remove unknown keys after approval"
+   ]
+  ],
+  "T1053.003": [
+   [
+    "File integrity monitoring",
+    "detect",
+    "auto",
+    "alert on cron changes"
+   ],
+   [
+    "osquery",
+    "detect",
+    "auto",
+    "list cron jobs fleet-wide"
+   ],
+   [
+    "WDAC / AppLocker",
+    "prevent",
+    "audit",
+    "on Linux use fapolicyd: only allowed binaries run"
+   ]
+  ],
+  "T1078.001": [
+   [
+    "Change default passwords",
+    "prevent",
+    "approval",
+    "unique credentials per device"
+   ],
+   [
+    "Network segmentation (VLAN)",
+    "prevent",
+    "audit",
+    "IoT cannot reach servers or the internet admin"
+   ]
+  ]
+ },
+ "tech_heal_order": [
+  "T1595",
+  "T1593",
+  "T1584.001",
+  "T1190",
+  "T1133",
+  "T1078",
+  "T1110",
+  "T1609",
+  "T1610",
+  "T1053.007",
+  "T1204.003",
+  "T1525",
+  "T1611",
+  "T1068",
+  "T1098.006",
+  "T1562.001",
+  "T1070",
+  "T1552.001",
+  "T1552.007",
+  "T1552.005",
+  "T1528",
+  "T1040",
+  "T1613",
+  "T1046",
+  "T1550.001",
+  "T1210",
+  "T1530",
+  "T1213",
+  "T1071",
+  "T1572",
+  "T1048",
+  "T1496",
+  "T1499",
+  "T1485",
+  "T1003.001",
+  "T1003.006",
+  "T1558.003",
+  "T1557.001",
+  "T1187",
+  "T1550.002",
+  "T1021.002",
+  "T1047",
+  "T1021.006",
+  "T1021.001",
+  "T1059.001",
+  "T1027",
+  "T1055",
+  "T1218",
+  "T1574.001",
+  "T1649",
+  "T1552.006",
+  "T1087.002",
+  "T1135",
+  "T1555.003",
+  "T1606.002",
+  "T1547.001",
+  "T1110.002",
+  "T1114.002",
+  "T1566",
+  "T1204.002",
+  "T1589",
+  "T1200",
+  "T1056.001",
+  "T1078.004",
+  "T1098.004",
+  "T1053.003",
+  "T1078.001"
+ ],
+ "extra_attack_tools": [
+  {
+   "name": "httpx",
+   "scope": "k8s",
+   "techniques": [
+    "T1595"
+   ]
+  },
+  {
+   "name": "ffuf",
+   "scope": "k8s",
+   "techniques": [
+    "T1595",
+    "T1190"
+   ]
+  },
+  {
+   "name": "Arjun",
+   "scope": "k8s",
+   "techniques": [
+    "T1595",
+    "T1190"
+   ]
+  },
+  {
+   "name": "sqlmap",
+   "scope": "k8s",
+   "techniques": [
+    "T1190",
+    "T1213"
+   ]
+  },
+  {
+   "name": "katana",
+   "scope": "k8s",
+   "techniques": [
+    "T1595"
+   ]
+  },
+  {
+   "name": "Ghidra",
+   "scope": "exploit-dev",
+   "techniques": [
+    "T1190",
+    "T1068"
+   ]
+  },
+  {
+   "name": "Radare2",
+   "scope": "exploit-dev",
+   "techniques": [
+    "T1190",
+    "T1068"
+   ]
+  },
+  {
+   "name": "GDB",
+   "scope": "exploit-dev",
+   "techniques": [
+    "T1068"
+   ]
+  },
+  {
+   "name": "pwntools",
+   "scope": "exploit-dev",
+   "techniques": [
+    "T1190",
+    "T1068"
+   ]
+  },
+  {
+   "name": "ROPgadget",
+   "scope": "exploit-dev",
+   "techniques": [
+    "T1068"
+   ]
+  }
+ ],
+ "tools": [
+  {
+   "name": "spiderfoot",
+   "tactic": "Reconnaissance",
+   "scope": "k8s",
+   "techniques": [
+    "T1595",
+    "T1593"
+   ]
+  },
+  {
+   "name": "reconftw",
+   "tactic": "Reconnaissance",
+   "scope": "k8s",
+   "techniques": [
+    "T1595",
+    "T1584.001"
+   ]
+  },
+  {
+   "name": "subzy",
+   "tactic": "Reconnaissance",
+   "scope": "k8s",
+   "techniques": [
+    "T1584.001"
+   ]
+  },
+  {
+   "name": "smtp-user-enum",
+   "tactic": "Reconnaissance",
+   "scope": "human",
+   "techniques": [
+    "T1589"
+   ]
+  },
+  {
+   "name": "crt.sh -> httprobe -> EyeWitness",
+   "tactic": "Reconnaissance",
+   "scope": "k8s",
+   "techniques": [
+    "T1595"
+   ]
+  },
+  {
+   "name": "jsendpoints",
+   "tactic": "Reconnaissance",
+   "scope": "k8s",
+   "techniques": [
+    "T1595"
+   ]
+  },
+  {
+   "name": "nuclei",
+   "tactic": "Reconnaissance",
+   "scope": "k8s",
+   "techniques": [
+    "T1595",
+    "T1190",
+    "T1133"
+   ]
+  },
+  {
+   "name": "certSniff",
+   "tactic": "Reconnaissance",
+   "scope": "k8s",
+   "techniques": [
+    "T1595"
+   ]
+  },
+  {
+   "name": "gobuster",
+   "tactic": "Reconnaissance",
+   "scope": "k8s",
+   "techniques": [
+    "T1595"
+   ]
+  },
+  {
+   "name": "feroxbuster",
+   "tactic": "Reconnaissance",
+   "scope": "k8s",
+   "techniques": [
+    "T1595"
+   ]
+  },
+  {
+   "name": "CloudBrute",
+   "tactic": "Reconnaissance",
+   "scope": "cloud",
+   "techniques": [
+    "T1530",
+    "T1078.004"
+   ]
+  },
+  {
+   "name": "dnsrecon",
+   "tactic": "Reconnaissance",
+   "scope": "k8s",
+   "techniques": [
+    "T1595",
+    "T1584.001"
+   ]
+  },
+  {
+   "name": "Shodan.io",
+   "tactic": "Reconnaissance",
+   "scope": "k8s",
+   "techniques": [
+    "T1595",
+    "T1133",
+    "T1078.001"
+   ]
+  },
+  {
+   "name": "AORT (All in One Recon Tool)",
+   "tactic": "Reconnaissance",
+   "scope": "k8s",
+   "techniques": [
+    "T1595"
+   ]
+  },
+  {
+   "name": "spoofcheck",
+   "tactic": "Reconnaissance",
+   "scope": "human",
+   "techniques": [
+    "T1589",
+    "T1566"
+   ]
+  },
+  {
+   "name": "AWSBucketDump",
+   "tactic": "Reconnaissance",
+   "scope": "cloud",
+   "techniques": [
+    "T1530"
+   ]
+  },
+  {
+   "name": "GitHarvester",
+   "tactic": "Reconnaissance",
+   "scope": "k8s",
+   "techniques": [
+    "T1593",
+    "T1552.001"
+   ]
+  },
+  {
+   "name": "truffleHog",
+   "tactic": "Reconnaissance",
+   "scope": "k8s",
+   "techniques": [
+    "T1593",
+    "T1552.001"
+   ]
+  },
+  {
+   "name": "Dismap",
+   "tactic": "Reconnaissance",
+   "scope": "k8s",
+   "techniques": [
+    "T1595"
+   ]
+  },
+  {
+   "name": "enum4linux",
+   "tactic": "Reconnaissance",
+   "scope": "windows-ad",
+   "techniques": [
+    "T1087.002",
+    "T1135"
+   ]
+  },
+  {
+   "name": "skanuvaty",
+   "tactic": "Reconnaissance",
+   "scope": "k8s",
+   "techniques": [
+    "T1595"
+   ]
+  },
+  {
+   "name": "Metabigor",
+   "tactic": "Reconnaissance",
+   "scope": "k8s",
+   "techniques": [
+    "T1595"
+   ]
+  },
+  {
+   "name": "Gitrob",
+   "tactic": "Reconnaissance",
+   "scope": "k8s",
+   "techniques": [
+    "T1593",
+    "T1552.001"
+   ]
+  },
+  {
+   "name": "gowitness",
+   "tactic": "Reconnaissance",
+   "scope": "k8s",
+   "techniques": [
+    "T1595"
+   ]
+  },
+  {
+   "name": "remoteinjector",
+   "tactic": "Resource Development",
+   "scope": "windows-ad",
+   "techniques": [
+    "T1566",
+    "T1204.002"
+   ]
+  },
+  {
+   "name": "Chimera",
+   "tactic": "Resource Development",
+   "scope": "windows-ad",
+   "techniques": [
+    "T1027",
+    "T1059.001"
+   ]
+  },
+  {
+   "name": "msfvenom",
+   "tactic": "Resource Development",
+   "scope": "k8s",
+   "techniques": [
+    "T1204.003",
+    "T1525"
+   ]
+  },
+  {
+   "name": "Shellter",
+   "tactic": "Resource Development",
+   "scope": "windows-ad",
+   "techniques": [
+    "T1027",
+    "T1204.002"
+   ]
+  },
+  {
+   "name": "Freeze",
+   "tactic": "Resource Development",
+   "scope": "windows-ad",
+   "techniques": [
+    "T1027",
+    "T1055"
+   ]
+  },
+  {
+   "name": "WordSteal",
+   "tactic": "Resource Development",
+   "scope": "human",
+   "techniques": [
+    "T1566",
+    "T1187"
+   ]
+  },
+  {
+   "name": "NTAPI Undocumented Functions",
+   "tactic": "Resource Development",
+   "scope": "windows-ad",
+   "techniques": [
+    "T1055"
+   ]
+  },
+  {
+   "name": "Kernel Callback Functions",
+   "tactic": "Resource Development",
+   "scope": "windows-ad",
+   "techniques": [
+    "T1055",
+    "T1562.001"
+   ]
+  },
+  {
+   "name": "OffensiveVBA",
+   "tactic": "Resource Development",
+   "scope": "human",
+   "techniques": [
+    "T1566",
+    "T1204.002"
+   ]
+  },
+  {
+   "name": "WSH",
+   "tactic": "Resource Development",
+   "scope": "human",
+   "techniques": [
+    "T1204.002",
+    "T1218"
+   ]
+  },
+  {
+   "name": "HTA",
+   "tactic": "Resource Development",
+   "scope": "human",
+   "techniques": [
+    "T1204.002",
+    "T1218"
+   ]
+  },
+  {
+   "name": "VBA",
+   "tactic": "Resource Development",
+   "scope": "human",
+   "techniques": [
+    "T1566",
+    "T1204.002"
+   ]
+  },
+  {
+   "name": "CredMaster",
+   "tactic": "Initial Access",
+   "scope": "k8s",
+   "techniques": [
+    "T1110",
+    "T1078"
+   ]
+  },
+  {
+   "name": "TREVORspray",
+   "tactic": "Initial Access",
+   "scope": "k8s",
+   "techniques": [
+    "T1110",
+    "T1078"
+   ]
+  },
+  {
+   "name": "evilqr",
+   "tactic": "Initial Access",
+   "scope": "human",
+   "techniques": [
+    "T1566"
+   ]
+  },
+  {
+   "name": "CUPP",
+   "tactic": "Initial Access",
+   "scope": "k8s",
+   "techniques": [
+    "T1110"
+   ]
+  },
+  {
+   "name": "Bash Bunny",
+   "tactic": "Initial Access",
+   "scope": "physical",
+   "techniques": [
+    "T1200"
+   ]
+  },
+  {
+   "name": "EvilGoPhish",
+   "tactic": "Initial Access",
+   "scope": "human",
+   "techniques": [
+    "T1566",
+    "T1078"
+   ]
+  },
+  {
+   "name": "The Social-Engineer Toolkit",
+   "tactic": "Initial Access",
+   "scope": "human",
+   "techniques": [
+    "T1566",
+    "T1078"
+   ]
+  },
+  {
+   "name": "Hydra",
+   "tactic": "Initial Access",
+   "scope": "k8s",
+   "techniques": [
+    "T1110",
+    "T1133",
+    "T1078.001"
+   ]
+  },
+  {
+   "name": "SquarePhish",
+   "tactic": "Initial Access",
+   "scope": "human",
+   "techniques": [
+    "T1566",
+    "T1078"
+   ]
+  },
+  {
+   "name": "King Phisher",
+   "tactic": "Initial Access",
+   "scope": "human",
+   "techniques": [
+    "T1566",
+    "T1078"
+   ]
+  },
+  {
+   "name": "Responder",
+   "tactic": "Execution",
+   "scope": "windows-ad",
+   "techniques": [
+    "T1557.001"
+   ]
+  },
+  {
+   "name": "secretsdump",
+   "tactic": "Execution",
+   "scope": "windows-ad",
+   "techniques": [
+    "T1003.006",
+    "T1003.001"
+   ]
+  },
+  {
+   "name": "evil-winrm",
+   "tactic": "Execution",
+   "scope": "windows-ad",
+   "techniques": [
+    "T1021.006",
+    "T1550.002"
+   ]
+  },
+  {
+   "name": "Donut",
+   "tactic": "Execution",
+   "scope": "windows-ad",
+   "techniques": [
+    "T1055",
+    "T1027"
+   ]
+  },
+  {
+   "name": "Macro_pack",
+   "tactic": "Execution",
+   "scope": "human",
+   "techniques": [
+    "T1566",
+    "T1204.002"
+   ]
+  },
+  {
+   "name": "PowerSploit",
+   "tactic": "Execution",
+   "scope": "windows-ad",
+   "techniques": [
+    "T1059.001",
+    "T1068"
+   ]
+  },
+  {
+   "name": "Rubeus",
+   "tactic": "Execution",
+   "scope": "windows-ad",
+   "techniques": [
+    "T1558.003",
+    "T1550.002"
+   ]
+  },
+  {
+   "name": "SharpUp",
+   "tactic": "Execution",
+   "scope": "windows-ad",
+   "techniques": [
+    "T1068",
+    "T1574.001"
+   ]
+  },
+  {
+   "name": "SQLRecon",
+   "tactic": "Execution",
+   "scope": "windows-ad",
+   "techniques": [
+    "T1213",
+    "T1059.001"
+   ]
+  },
+  {
+   "name": "UltimateAppLockerByPassList",
+   "tactic": "Execution",
+   "scope": "windows-ad",
+   "techniques": [
+    "T1218"
+   ]
+  },
+  {
+   "name": "StarFighters",
+   "tactic": "Execution",
+   "scope": "windows-ad",
+   "techniques": [
+    "T1218",
+    "T1059.001"
+   ]
+  },
+  {
+   "name": "demiguise",
+   "tactic": "Execution",
+   "scope": "human",
+   "techniques": [
+    "T1566",
+    "T1027"
+   ]
+  },
+  {
+   "name": "PowerZure",
+   "tactic": "Execution",
+   "scope": "cloud",
+   "techniques": [
+    "T1078.004",
+    "T1530"
+   ]
+  },
+  {
+   "name": "Impacket",
+   "tactic": "Persistence",
+   "scope": "windows-ad",
+   "techniques": [
+    "T1021.002",
+    "T1550.002",
+    "T1003.006"
+   ]
+  },
+  {
+   "name": "Empire",
+   "tactic": "Persistence",
+   "scope": "windows-ad",
+   "techniques": [
+    "T1071",
+    "T1059.001",
+    "T1547.001"
+   ]
+  },
+  {
+   "name": "SharPersist",
+   "tactic": "Persistence",
+   "scope": "windows-ad",
+   "techniques": [
+    "T1547.001"
+   ]
+  },
+  {
+   "name": "ligolo-ng",
+   "tactic": "Persistence",
+   "scope": "k8s",
+   "techniques": [
+    "T1572",
+    "T1046"
+   ]
+  },
+  {
+   "name": "Crassus",
+   "tactic": "Privilege Escalation",
+   "scope": "windows-ad",
+   "techniques": [
+    "T1574.001",
+    "T1068"
+   ]
+  },
+  {
+   "name": "LinPEAS",
+   "tactic": "Privilege Escalation",
+   "scope": "k8s",
+   "techniques": [
+    "T1611",
+    "T1068",
+    "T1552.007",
+    "T1613"
+   ]
+  },
+  {
+   "name": "WinPEAS",
+   "tactic": "Privilege Escalation",
+   "scope": "windows-ad",
+   "techniques": [
+    "T1068",
+    "T1574.001"
+   ]
+  },
+  {
+   "name": "linux-smart-enumeration",
+   "tactic": "Privilege Escalation",
+   "scope": "k8s",
+   "techniques": [
+    "T1611",
+    "T1068"
+   ]
+  },
+  {
+   "name": "Certify",
+   "tactic": "Privilege Escalation",
+   "scope": "windows-ad",
+   "techniques": [
+    "T1649"
+   ]
+  },
+  {
+   "name": "Get-GPPPassword",
+   "tactic": "Privilege Escalation",
+   "scope": "windows-ad",
+   "techniques": [
+    "T1552.006"
+   ]
+  },
+  {
+   "name": "Sherlock",
+   "tactic": "Privilege Escalation",
+   "scope": "windows-ad",
+   "techniques": [
+    "T1068"
+   ]
+  },
+  {
+   "name": "Watson",
+   "tactic": "Privilege Escalation",
+   "scope": "windows-ad",
+   "techniques": [
+    "T1068"
+   ]
+  },
+  {
+   "name": "ImpulsiveDLLHijack",
+   "tactic": "Privilege Escalation",
+   "scope": "windows-ad",
+   "techniques": [
+    "T1574.001"
+   ]
+  },
+  {
+   "name": "ADFSDump",
+   "tactic": "Privilege Escalation",
+   "scope": "windows-ad",
+   "techniques": [
+    "T1606.002"
+   ]
+  },
+  {
+   "name": "BeRoot",
+   "tactic": "Privilege Escalation",
+   "scope": "k8s",
+   "techniques": [
+    "T1611",
+    "T1068"
+   ]
+  },
+  {
+   "name": "Invoke-Obfuscation",
+   "tactic": "Defense Evasion",
+   "scope": "windows-ad",
+   "techniques": [
+    "T1027",
+    "T1059.001"
+   ]
+  },
+  {
+   "name": "Veil",
+   "tactic": "Defense Evasion",
+   "scope": "windows-ad",
+   "techniques": [
+    "T1027"
+   ]
+  },
+  {
+   "name": "SharpBlock",
+   "tactic": "Defense Evasion",
+   "scope": "windows-ad",
+   "techniques": [
+    "T1562.001"
+   ]
+  },
+  {
+   "name": "Alcatraz",
+   "tactic": "Defense Evasion",
+   "scope": "windows-ad",
+   "techniques": [
+    "T1027"
+   ]
+  },
+  {
+   "name": "Mangle",
+   "tactic": "Defense Evasion",
+   "scope": "windows-ad",
+   "techniques": [
+    "T1027"
+   ]
+  },
+  {
+   "name": "AMSI Fail",
+   "tactic": "Defense Evasion",
+   "scope": "windows-ad",
+   "techniques": [
+    "T1562.001"
+   ]
+  },
+  {
+   "name": "ScareCrow",
+   "tactic": "Defense Evasion",
+   "scope": "windows-ad",
+   "techniques": [
+    "T1027",
+    "T1562.001"
+   ]
+  },
+  {
+   "name": "moonwalk",
+   "tactic": "Defense Evasion",
+   "scope": "k8s",
+   "techniques": [
+    "T1070",
+    "T1562.001"
+   ]
+  },
+  {
+   "name": "Mimikatz",
+   "tactic": "Credential Access",
+   "scope": "windows-ad",
+   "techniques": [
+    "T1003.001",
+    "T1003.006",
+    "T1550.002"
+   ]
+  },
+  {
+   "name": "LaZagne",
+   "tactic": "Credential Access",
+   "scope": "k8s",
+   "techniques": [
+    "T1552.001"
+   ]
+  },
+  {
+   "name": "hashcat",
+   "tactic": "Credential Access",
+   "scope": "k8s",
+   "techniques": [
+    "T1110",
+    "T1110.002"
+   ]
+  },
+  {
+   "name": "John the Ripper",
+   "tactic": "Credential Access",
+   "scope": "k8s",
+   "techniques": [
+    "T1110",
+    "T1110.002"
+   ]
+  },
+  {
+   "name": "SCOMDecrypt",
+   "tactic": "Credential Access",
+   "scope": "windows-ad",
+   "techniques": [
+    "T1552.001"
+   ]
+  },
+  {
+   "name": "nanodump",
+   "tactic": "Credential Access",
+   "scope": "windows-ad",
+   "techniques": [
+    "T1003.001"
+   ]
+  },
+  {
+   "name": "eviltree",
+   "tactic": "Credential Access",
+   "scope": "k8s",
+   "techniques": [
+    "T1552.001"
+   ]
+  },
+  {
+   "name": "SeeYouCM-Thief",
+   "tactic": "Credential Access",
+   "scope": "windows-ad",
+   "techniques": [
+    "T1552.001"
+   ]
+  },
+  {
+   "name": "MailSniper",
+   "tactic": "Credential Access",
+   "scope": "human",
+   "techniques": [
+    "T1114.002",
+    "T1110"
+   ]
+  },
+  {
+   "name": "SharpChromium",
+   "tactic": "Credential Access",
+   "scope": "windows-ad",
+   "techniques": [
+    "T1555.003"
+   ]
+  },
+  {
+   "name": "dploot",
+   "tactic": "Credential Access",
+   "scope": "windows-ad",
+   "techniques": [
+    "T1555.003"
+   ]
+  },
+  {
+   "name": "PCredz",
+   "tactic": "Discovery",
+   "scope": "k8s",
+   "techniques": [
+    "T1040"
+   ]
+  },
+  {
+   "name": "PingCastle",
+   "tactic": "Discovery",
+   "scope": "windows-ad",
+   "techniques": [
+    "T1087.002"
+   ]
+  },
+  {
+   "name": "Seatbelt",
+   "tactic": "Discovery",
+   "scope": "windows-ad",
+   "techniques": [
+    "T1087.002",
+    "T1555.003"
+   ]
+  },
+  {
+   "name": "ADRecon",
+   "tactic": "Discovery",
+   "scope": "windows-ad",
+   "techniques": [
+    "T1087.002"
+   ]
+  },
+  {
+   "name": "adidnsdump",
+   "tactic": "Discovery",
+   "scope": "windows-ad",
+   "techniques": [
+    "T1087.002"
+   ]
+  },
+  {
+   "name": "scavenger",
+   "tactic": "Discovery",
+   "scope": "k8s",
+   "techniques": [
+    "T1552.001",
+    "T1046"
+   ]
+  },
+  {
+   "name": "crackmapexec",
+   "tactic": "Lateral Movement",
+   "scope": "windows-ad",
+   "techniques": [
+    "T1021.002",
+    "T1550.002",
+    "T1110"
+   ]
+  },
+  {
+   "name": "WMIOps",
+   "tactic": "Lateral Movement",
+   "scope": "windows-ad",
+   "techniques": [
+    "T1047"
+   ]
+  },
+  {
+   "name": "PowerLessShell",
+   "tactic": "Lateral Movement",
+   "scope": "windows-ad",
+   "techniques": [
+    "T1059.001",
+    "T1218"
+   ]
+  },
+  {
+   "name": "PsExec",
+   "tactic": "Lateral Movement",
+   "scope": "windows-ad",
+   "techniques": [
+    "T1021.002"
+   ]
+  },
+  {
+   "name": "LiquidSnake",
+   "tactic": "Lateral Movement",
+   "scope": "windows-ad",
+   "techniques": [
+    "T1047",
+    "T1055"
+   ]
+  },
+  {
+   "name": "Enabling RDP",
+   "tactic": "Lateral Movement",
+   "scope": "windows-ad",
+   "techniques": [
+    "T1021.001"
+   ]
+  },
+  {
+   "name": "Upgrading shell to meterpreter",
+   "tactic": "Lateral Movement",
+   "scope": "k8s",
+   "techniques": [
+    "T1071",
+    "T1609"
+   ]
+  },
+  {
+   "name": "Forwarding Ports",
+   "tactic": "Lateral Movement",
+   "scope": "k8s",
+   "techniques": [
+    "T1572",
+    "T1210"
+   ]
+  },
+  {
+   "name": "Jenkins reverse shell",
+   "tactic": "Lateral Movement",
+   "scope": "k8s",
+   "techniques": [
+    "T1609",
+    "T1071",
+    "T1552.007"
+   ]
+  },
+  {
+   "name": "ADFSpoof",
+   "tactic": "Lateral Movement",
+   "scope": "windows-ad",
+   "techniques": [
+    "T1606.002"
+   ]
+  },
+  {
+   "name": "kerbrute",
+   "tactic": "Lateral Movement",
+   "scope": "windows-ad",
+   "techniques": [
+    "T1110",
+    "T1087.002"
+   ]
+  },
+  {
+   "name": "Coercer",
+   "tactic": "Lateral Movement",
+   "scope": "windows-ad",
+   "techniques": [
+    "T1187"
+   ]
+  },
+  {
+   "name": "BloodHound",
+   "tactic": "Collection",
+   "scope": "windows-ad",
+   "techniques": [
+    "T1087.002",
+    "T1613"
+   ]
+  },
+  {
+   "name": "Snaffler",
+   "tactic": "Collection",
+   "scope": "windows-ad",
+   "techniques": [
+    "T1135",
+    "T1552.001"
+   ]
+  },
+  {
+   "name": "linWinPwn",
+   "tactic": "Collection",
+   "scope": "windows-ad",
+   "techniques": [
+    "T1087.002",
+    "T1558.003"
+   ]
+  },
+  {
+   "name": "Living Off Trusted Sites Project",
+   "tactic": "Command and Control",
+   "scope": "k8s",
+   "techniques": [
+    "T1071",
+    "T1048"
+   ]
+  },
+  {
+   "name": "Havoc",
+   "tactic": "Command and Control",
+   "scope": "k8s",
+   "techniques": [
+    "T1071"
+   ]
+  },
+  {
+   "name": "Covenant",
+   "tactic": "Command and Control",
+   "scope": "k8s",
+   "techniques": [
+    "T1071"
+   ]
+  },
+  {
+   "name": "Merlin",
+   "tactic": "Command and Control",
+   "scope": "k8s",
+   "techniques": [
+    "T1071",
+    "T1572"
+   ]
+  },
+  {
+   "name": "Metasploit Framework",
+   "tactic": "Command and Control",
+   "scope": "k8s",
+   "techniques": [
+    "T1071",
+    "T1190",
+    "T1210"
+   ]
+  },
+  {
+   "name": "Pupy",
+   "tactic": "Command and Control",
+   "scope": "k8s",
+   "techniques": [
+    "T1071"
+   ]
+  },
+  {
+   "name": "Brute Ratel",
+   "tactic": "Command and Control",
+   "scope": "k8s",
+   "techniques": [
+    "T1071"
+   ]
+  },
+  {
+   "name": "NimPlant",
+   "tactic": "Command and Control",
+   "scope": "k8s",
+   "techniques": [
+    "T1071"
+   ]
+  },
+  {
+   "name": "Hoaxshell",
+   "tactic": "Command and Control",
+   "scope": "k8s",
+   "techniques": [
+    "T1071"
+   ]
+  },
+  {
+   "name": "Dnscat2",
+   "tactic": "Exfiltration",
+   "scope": "k8s",
+   "techniques": [
+    "T1048",
+    "T1071",
+    "T1572"
+   ]
+  },
+  {
+   "name": "Cloakify",
+   "tactic": "Exfiltration",
+   "scope": "k8s",
+   "techniques": [
+    "T1048"
+   ]
+  },
+  {
+   "name": "PyExfil",
+   "tactic": "Exfiltration",
+   "scope": "k8s",
+   "techniques": [
+    "T1048"
+   ]
+  },
+  {
+   "name": "Powershell RAT",
+   "tactic": "Exfiltration",
+   "scope": "windows-ad",
+   "techniques": [
+    "T1059.001",
+    "T1048"
+   ]
+  },
+  {
+   "name": "GD-Thief",
+   "tactic": "Exfiltration",
+   "scope": "cloud",
+   "techniques": [
+    "T1530"
+   ]
+  },
+  {
+   "name": "goshs",
+   "tactic": "Exfiltration",
+   "scope": "k8s",
+   "techniques": [
+    "T1048",
+    "T1071"
+   ]
+  },
+  {
+   "name": "Conti Pentester Guide Leak",
+   "tactic": "Impact",
+   "scope": "windows-ad",
+   "techniques": [
+    "T1485",
+    "T1003.001",
+    "T1021.002"
+   ]
+  },
+  {
+   "name": "SlowLoris",
+   "tactic": "Impact",
+   "scope": "k8s",
+   "techniques": [
+    "T1499"
+   ]
+  },
+  {
+   "name": "usbkill",
+   "tactic": "Impact",
+   "scope": "physical",
+   "techniques": [
+    "T1200"
+   ]
+  },
+  {
+   "name": "Keytap",
+   "tactic": "Impact",
+   "scope": "physical",
+   "techniques": [
+    "T1056.001"
+   ]
+  }
+ ]
+}
