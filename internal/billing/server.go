@@ -161,6 +161,13 @@ func route(svc *Service, admin string, w http.ResponseWriter, r *http.Request) (
 			w.WriteHeader(200)
 			_, _ = w.Write(payPage)
 			return nil, 200, nil
+		case "/v1/offer":
+			t, err := tenant()
+			if err != nil {
+				return nil, 0, err
+			}
+			o, err := svc.CurrentOffer(t.ID)
+			return o, 200, err
 		case "/v1/me":
 			t, err := tenant()
 			return map[string]any{"tenant": t}, 200, err

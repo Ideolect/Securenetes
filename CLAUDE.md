@@ -63,10 +63,12 @@ Do not ask him to repeat these points.
 ## Plans
 
 - Free: impressive but limited (scan, viz, json, intel; small limits).
-- Starter ₹4,999 / Pro ₹10,999 / Enterprise ₹29,999 per month (yearly = 10 months). Every paid plan gets the
+- Starter ₹4,999 / Pro ₹10,999 / Enterprise ₹29,999 per month; yearly is always 20% off 12 months. Every paid plan gets the
   whole core: the mirror (duplicate test), full real heal + lock, the gate (guard) and live fight-back. The mirror
   is core, never sold or metered separately. Plans differ only in limits (resources, clusters, repos).
   Prices live in `internal/plans/plans.go`. Never name other companies or compare with them in product or docs.
+- Comeback offer: a new company that left without paying and came back gets 50% off its first monthly payment
+  (₹2,499 / ₹5,499 / ₹14,999) for 48 hours; existing customers never get it (`internal/billing/offer.go`).
 - 80% of yearly net profit goes to public benefit.
 
 ## Working rules

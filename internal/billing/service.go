@@ -51,8 +51,12 @@ CREATE TABLE IF NOT EXISTS audit (at INTEGER NOT NULL, tenant_id TEXT, action TE
 
 // migrations add columns to databases made by earlier versions (each runs once; "duplicate column" is fine).
 var migrations = []string{
-	"ALTER TABLE orders ADD COLUMN claim_ref TEXT",     // UPI: UTR the customer says they paid with
-	"ALTER TABLE orders ADD COLUMN claimed_at INTEGER", // UPI: when they said so
+	"ALTER TABLE orders ADD COLUMN claim_ref TEXT",      // UPI: UTR the customer says they paid with
+	"ALTER TABLE orders ADD COLUMN claimed_at INTEGER",  // UPI: when they said so
+	"ALTER TABLE orders ADD COLUMN list_amount INTEGER", // price before an offer
+	"ALTER TABLE orders ADD COLUMN discount TEXT",       // which offer (comeback-50)
+	"ALTER TABLE tenants ADD COLUMN offer_started_at INTEGER",
+	"ALTER TABLE tenants ADD COLUMN offer_used INTEGER NOT NULL DEFAULT 0",
 }
 
 // Error carries an HTTP status.
@@ -294,6 +298,8 @@ type Checkout struct {
 	Name            string            `json:"name"`
 	Email           string            `json:"email"`
 	Client          map[string]string `json:"client"`
+	ListAmount      int64             `json:"list_amount"`        // price before an offer
+	Discount        string            `json:"discount,omitempty"` // offer applied
 }
 
 func (s *Service) price(planID, cycle string, currencies []string) (plans.Plan, int64, string, error) {
@@ -347,6 +353,16 @@ func (s *Service) StartCheckout(tenantID, planID, cycle, method string) (Checkou
 	if err != nil {
 		return Checkout{}, err
 	}
+	list, discount := amount, ""
+	if cycle == "monthly" && currency == "INR" && !p.Hidden {
+		active, _, err := s.offer(tenantID)
+		if err != nil {
+			return Checkout{}, err
+		}
+		if active {
+			amount, discount = offerPrice(amount), offerName
+		}
+	}
 	desc := fmt.Sprintf("Securenetes %s (%s)", p.Name, cycle)
 	var created Created
 	if prov == nil { // direct UPI: our own order id is the reference
@@ -361,14 +377,18 @@ func (s *Service) StartCheckout(tenantID, planID, cycle, method string) (Checkou
 		}
 	}
 	err = s.tx(func(tx *sql.Tx) error {
-		if _, err := tx.Exec("INSERT INTO orders (id,tenant_id,plan,cycle,amount,currency,provider,provider_order_id,created_at) VALUES (?,?,?,?,?,?,?,?,?)",
-			oid, tenantID, p.ID, cycle, amount, currency, method, created.ProviderOrderID, s.Now()); err != nil {
+		var disc any
+		if discount != "" {
+			disc = discount
+		}
+		if _, err := tx.Exec("INSERT INTO orders (id,tenant_id,plan,cycle,amount,currency,provider,provider_order_id,created_at,list_amount,discount) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+			oid, tenantID, p.ID, cycle, amount, currency, method, created.ProviderOrderID, s.Now(), list, disc); err != nil {
 			return err
 		}
 		return s.audit(tx, tenantID, "order.created", map[string]any{"order": oid, "plan": p.ID, "cycle": cycle,
-			"amount": amount, "currency": currency, "provider": method})
+			"amount": amount, "currency": currency, "provider": method, "discount": discount})
 	})
-	return Checkout{oid, method, created.ProviderOrderID, amount, currency, p.ID, cycle, t.Name, t.Email, created.Client}, err
+	return Checkout{oid, method, created.ProviderOrderID, amount, currency, p.ID, cycle, t.Name, t.Email, created.Client, list, discount}, err
 }
 
 func (s *Service) orderBy(where string, args ...any) (*order, error) {
@@ -646,6 +666,10 @@ func (s *Service) activate(o *order, provider, paymentID string, amount int64, c
 		}
 		end := start + days
 		if _, err := t.Exec("UPDATE tenants SET plan=?, status='active', period_end=? WHERE id=?", o.Plan, end, o.TenantID); err != nil {
+			return err
+		}
+		// any first payment ends the comeback offer for good (used or not)
+		if _, err := t.Exec("UPDATE tenants SET offer_used=1 WHERE id=?", o.TenantID); err != nil {
 			return err
 		}
 		return s.audit(t, o.TenantID, "plan.activated", map[string]any{"order": o.ID, "plan": o.Plan, "payment": paymentID,

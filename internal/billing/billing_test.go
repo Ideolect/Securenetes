@@ -733,3 +733,72 @@ func TestHTTPAPIEndToEnd(t *testing.T) {
 		t.Fatal("return page must escape and not unlock", string(b))
 	}
 }
+
+// ---------- comeback offer and yearly ----------
+
+func TestComebackOfferOnlyForNewCompaniesWhoLeftAndCameBack(t *testing.T) {
+	e := setup(t)
+	if o, _ := e.svc.CurrentOffer(e.t.ID); o.Active {
+		t.Fatal("no offer before they ever looked at a plan")
+	}
+	first, _ := e.svc.StartCheckout(e.t.ID, "starter", "monthly", "razorpay")
+	if first.Amount != 4_999_00 || first.Discount != "" {
+		t.Fatal("first visit pays the list price", first)
+	}
+	*e.clock += 10 * 60
+	if o, _ := e.svc.CurrentOffer(e.t.ID); o.Active {
+		t.Fatal("10 minutes is not leaving")
+	}
+	*e.clock += OfferCooldown // they left and came back
+	o, err := e.svc.CurrentOffer(e.t.ID)
+	if err != nil || !o.Active || o.Prices["starter"]["offer"] != 2_499_00 || o.Prices["pro"]["offer"] != 5_499_00 ||
+		o.Prices["enterprise"]["offer"] != 14_999_00 {
+		t.Fatal(o, err)
+	}
+	back, _ := e.svc.StartCheckout(e.t.ID, "starter", "monthly", "razorpay")
+	if back.Amount != 2_499_00 || back.ListAmount != 4_999_00 || back.Discount != "comeback-50" {
+		t.Fatal(back)
+	}
+	if y, _ := e.svc.StartCheckout(e.t.ID, "starter", "yearly", "razorpay"); y.Amount != 47_990_00 || y.Discount != "" {
+		t.Fatal("the offer is monthly only; yearly is always 20% off", y)
+	}
+	// they pay the offer price: the provider is checked against the discounted order amount
+	pid, sig := e.rzp.pay(back.ProviderOrderID, 0, "")
+	if a, err := e.svc.Confirm("razorpay", back.ProviderOrderID, e.t.ID, rzp(pid, sig)); err != nil || a.Tenant.Plan != "starter" {
+		t.Fatal(a, err)
+	}
+	// once a customer: never again, even after the window
+	if o, _ := e.svc.CurrentOffer(e.t.ID); o.Active {
+		t.Fatal("existing customers never get the comeback offer")
+	}
+	if again, _ := e.svc.StartCheckout(e.t.ID, "pro", "monthly", "razorpay"); again.Amount != 10_999_00 {
+		t.Fatal(again)
+	}
+}
+
+func TestComebackOfferExpires(t *testing.T) {
+	e := setup(t)
+	_, _ = e.svc.StartCheckout(e.t.ID, "pro", "monthly", "razorpay")
+	*e.clock += OfferCooldown
+	if o, _ := e.svc.CurrentOffer(e.t.ID); !o.Active {
+		t.Fatal("offer starts on return")
+	}
+	*e.clock += OfferWindow
+	if o, _ := e.svc.CurrentOffer(e.t.ID); o.Active {
+		t.Fatal("offer ends after its window")
+	}
+	if c, _ := e.svc.StartCheckout(e.t.ID, "pro", "monthly", "razorpay"); c.Amount != 10_999_00 {
+		t.Fatal(c)
+	}
+}
+
+func TestYearlyIsAlwaysTwentyPercentOff(t *testing.T) {
+	for _, id := range []string{"starter", "pro", "enterprise"} {
+		p := plans.Plans[id]
+		m, _ := p.Price("monthly", "INR")
+		y, _ := p.Price("yearly", "INR")
+		if want := m * 12 * 80 / 100 / 100 * 100; y != want {
+			t.Errorf("%s yearly %d, want %d (20%% off 12 months)", id, y, want)
+		}
+	}
+}
