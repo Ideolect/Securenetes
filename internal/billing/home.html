@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#13202f">
+<title>Securenetes – Find every hole. Prove the fix. Keep it closed.</title>
+<meta name="description" content="Securenetes reads your whole infrastructure, attacks a mirror of it, heals what breaks with a tested fix, locks the fix in place, and fights back while an attack is happening.">
+<link rel="preload" href="/pay/font.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face { font-family: "Schibsted Grotesk"; src: url("/pay/font.woff2") format("woff2"); font-weight: 400 900; font-display: swap; }
+:root {
+  --ink: #13202f; --ink-2: #1c2d42; --muted: #566372; --paper: #eef1f0; --surface: #fff; --rule: #d3dad8;
+  --heal: #0b7a65; --heal-ink: #075a4a; --heal-tint: #e3f1ec; --glow: #5fd0b4; --attack: #c2410c;
+  --r: 14px; --font: "Schibsted Grotesk", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 400 17px/1.6 var(--font); }
+a { color: inherit; }
+:focus-visible { outline: 3px solid var(--heal); outline-offset: 3px; }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 0 1.25rem; }
+.btn { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: .75rem 1.35rem; border-radius: 10px; font-weight: 750; text-decoration: none; }
+.btn.go { background: var(--heal); color: #fff; } .btn.go:hover { background: var(--heal-ink); }
+.btn.line { border: 1.5px solid currentColor; }
+.skip { position: absolute; left: -999px; } .skip:focus { left: 1rem; top: 1rem; background: #fff; padding: .5rem 1rem; z-index: 9; }
+
+/* header */
+.top { background: var(--ink); color: #fff; }
+.top .wrap { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-top: .8rem; padding-bottom: .8rem; }
+.mark { display: flex; align-items: center; gap: .6rem; font-weight: 800; font-size: 1.1rem; text-decoration: none; }
+nav ul { display: flex; gap: 1.6rem; list-style: none; margin: 0; padding: 0; font-size: .95rem; }
+nav a { text-decoration: none; color: #c9d3dc; } nav a:hover { color: #fff; }
+.top .btn { min-height: 40px; padding: .5rem 1rem; font-size: .92rem; }
+
+/* hero: dark, the path is the memorable thing */
+.hero { background: var(--ink); color: #fff; padding: 4.5rem 0 3.5rem; overflow: hidden; }
+.hero h1 { font-size: clamp(2.5rem, 1.4rem + 5vw, 5.2rem); line-height: .98; letter-spacing: -.035em; font-weight: 850; margin: 0 0 1.5rem; max-width: 14ch; }
+.hero p { font-size: clamp(1.05rem, 1rem + .4vw, 1.3rem); color: #c3ced8; max-width: 38rem; margin: 0 0 2rem; }
+.ctas { display: flex; gap: .8rem; flex-wrap: wrap; }
+.hero .btn.line { color: #fff; border-color: #4a5d75; } .hero .btn.line:hover { border-color: #fff; }
+
+.path { margin-top: 4rem; position: relative; }
+.path ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 1rem; position: relative; }
+.path ol::before { content: ""; position: absolute; left: 1rem; right: 1rem; top: 1.05rem; height: 2px; background: #2b3e56; }
+.path ol::after { content: ""; position: absolute; left: 1rem; right: 1rem; top: 1.05rem; height: 2px; background: linear-gradient(90deg, var(--attack) 0 45%, var(--glow) 60%); transform-origin: left; animation: run 2.4s .3s cubic-bezier(.4,.1,.2,1) both; }
+@keyframes run { from { transform: scaleX(0); } }
+.path li { position: relative; z-index: 1; }
+.stop { width: 2.2rem; height: 2.2rem; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: .9rem; background: var(--ink); border: 2px solid var(--glow); color: var(--glow); margin-bottom: 1rem; }
+.path li:nth-child(3) .stop { border-color: var(--attack); color: #ff9b6b; }
+.path h3 { font-size: 1.05rem; margin: 0 0 .3rem; font-weight: 750; }
+.path p { font-size: .9rem; color: #a9b6c3; margin: 0; }
+
+/* sections */
+section.band { padding: 5rem 0; }
+.band h2 { font-size: clamp(1.8rem, 1.3rem + 2vw, 2.8rem); line-height: 1.08; letter-spacing: -.025em; margin: 0 0 1rem; font-weight: 800; max-width: 22ch; }
+.lede { color: var(--muted); font-size: 1.1rem; max-width: 40rem; margin: 0 0 2.5rem; }
+
+.cover { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 1px solid var(--rule); border-left: 1px solid var(--rule); }
+.cover div { border-right: 1px solid var(--rule); border-bottom: 1px solid var(--rule); padding: 1.2rem; background: var(--surface); }
+.cover b { display: block; font-size: 1.02rem; }
+.cover span { color: var(--muted); font-size: .88rem; }
+.state { margin: 0 0 .75rem; font-size: 1rem; } .state + .cover { margin-bottom: 2rem; }
+.tag { display: inline-block; font-size: .85rem; font-weight: 700; padding: .2rem .7rem; border-radius: 999px; }
+.tag.on { background: var(--heal-tint); color: var(--heal-ink); } .tag.soon { background: #e2e8ef; color: #33475e; }
+.next { color: var(--muted); font-size: .95rem; margin: 0; }
+.defs + .next { margin-top: 1rem; }
+.honest { margin-top: 1.5rem; padding: 1rem 1.2rem; border-left: 4px solid var(--heal); background: var(--heal-tint); max-width: 46rem; }
+
+.fight { background: var(--surface); border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+.split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 3rem; align-items: start; }
+.defs { list-style: none; margin: 0; padding: 0; }
+.defs li { display: grid; grid-template-columns: 9rem 1fr; gap: 1rem; padding: 1rem 0; border-top: 1px solid var(--rule); }
+.defs li:last-child { border-bottom: 1px solid var(--rule); }
+.defs b { font-weight: 750; } .defs span { color: var(--muted); }
+.auto { display: inline-block; font-size: .78rem; font-weight: 700; padding: .1rem .5rem; border-radius: 999px; margin-left: .4rem; vertical-align: 2px; }
+.auto.on { background: var(--heal-tint); color: var(--heal-ink); } .auto.ask { background: #fdf1dc; color: #8a5207; }
+
+.proof { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 3rem; align-items: center; }
+.cert { background: var(--ink); color: #fff; border-radius: var(--r); padding: 1.75rem; position: relative; }
+.cert .seal { display: flex; align-items: center; gap: .7rem; font-weight: 800; font-size: 1.1rem; margin-bottom: 1.2rem; }
+.cert dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: .5rem 1rem; font-size: .92rem; }
+.cert dt { color: #94a3b4; } .cert dd { margin: 0; }
+.cert .ok { color: var(--glow); font-weight: 700; }
+.cert code { display: block; margin-top: 1.2rem; padding: .7rem .8rem; border-radius: 8px; background: var(--ink-2); color: #cfe3dc; font: .82rem/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; overflow-wrap: anywhere; }
+
+.plans { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; background: var(--surface); border: 1px solid var(--rule); border-radius: var(--r); overflow: hidden; }
+.plan { padding: 1.6rem; border-left: 1px solid var(--rule); }
+.plan:first-child { border-left: 0; }
+.plan.pick { background: var(--heal-tint); box-shadow: inset 0 4px 0 var(--heal); }
+.plan h3 { margin: 0; font-size: 1.2rem; } .plan .for { color: var(--muted); font-size: .9rem; min-height: 2.9em; }
+.plan .price { font-size: 2rem; font-weight: 850; letter-spacing: -.02em; margin: .8rem 0 .1rem; }
+.plan .per { color: var(--muted); font-size: .88rem; }
+.plan ul { list-style: none; padding: 0; margin: 1rem 0 0; font-size: .92rem; }
+.plan li { padding: .3rem 0; border-top: 1px dashed var(--rule); }
+.below { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; margin-top: 1.25rem; color: var(--muted); }
+.cur { display: inline-flex; padding: 3px; border-radius: 999px; background: #dfe5e3; }
+.cur button { border: 0; background: none; font: inherit; font-weight: 600; font-size: .88rem; padding: .3rem .8rem; border-radius: 999px; color: var(--muted); cursor: pointer; }
+.cur button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(19,32,47,.18); }
+
+.end { background: var(--ink); color: #fff; padding: 4.5rem 0; }
+.end h2 { color: #fff; }
+.end p { color: #c3ced8; max-width: 36rem; margin: 0 0 2rem; font-size: 1.1rem; }
+footer { background: var(--ink); color: #8d9bab; font-size: .88rem; border-top: 1px solid #24344a; }
+footer .wrap { padding-top: 1.5rem; padding-bottom: 2rem; display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+
+@media (max-width: 900px) {
+  nav { display: none; }
+  .path ol { grid-template-columns: 1fr; gap: 1.4rem; }
+  .path ol::before, .path ol::after { left: 1.05rem; right: auto; top: 1rem; bottom: 1rem; width: 2px; height: auto; }
+  .path ol::after { background: linear-gradient(180deg, var(--attack) 0 45%, var(--glow) 60%); transform-origin: top; animation-name: runv; }
+  @keyframes runv { from { transform: scaleY(0); } }
+  .path li { display: grid; grid-template-columns: 2.2rem 1fr; gap: 0 1rem; }
+  .stop { margin: 0; grid-row: span 2; }
+  .cover { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .split, .proof { grid-template-columns: 1fr; gap: 2rem; }
+  .plans { grid-template-columns: 1fr; }
+  .plan { border-left: 0; border-top: 1px solid var(--rule); } .plan:first-child { border-top: 0; }
+  .plan .for { min-height: 0; }
+}
+@media (max-width: 520px) {
+  .hero { padding-top: 3rem; }
+  .cover { grid-template-columns: 1fr; }
+  .defs li { grid-template-columns: 1fr; gap: .2rem; }
+  section.band { padding: 3.5rem 0; }
+}
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; } html { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <div class="wrap">
+    <a class="mark" href="/">
+      <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><path d="M13 2 4 5.5v6.8c0 5.6 3.8 10 9 11.7 5.2-1.7 9-6.1 9-11.7V5.5L13 2Z" fill="none" stroke="#fff" stroke-width="2"/><path d="M8.6 13.2l3 2.9 5.8-6.1" fill="none" stroke="#5fd0b4" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      Securenetes
+    </a>
+    <nav aria-label="Main"><ul>
+      <li><a href="#how">How it works</a></li>
+      <li><a href="#coverage">Coverage</a></li>
+      <li><a href="#fight">Live defence</a></li>
+      <li><a href="#pricing">Pricing</a></li>
+    </ul></nav>
+    <a class="btn go" href="/pay">Choose a plan</a>
+  </div>
+</header>
+
+<main id="main">
+  <section class="hero" id="how">
+    <div class="wrap">
+      <h1>Find every hole. Prove the fix. Keep it closed.</h1>
+      <p>Securenetes reads your whole infrastructure, attacks a mirror of it, heals what breaks with a tested fix, and locks that fix in place. While an attack is happening, it fights back.</p>
+      <div class="ctas">
+        <a class="btn go" href="/pay">Choose a plan</a>
+        <a class="btn line" href="#coverage">See what it covers</a>
+      </div>
+
+      <div class="path" aria-label="How Securenetes works, in order">
+        <ol>
+          <li><span class="stop">1</span><h3>Map your company</h3><p>It works out what kind of infrastructure you run and switches on what fits. No setup.</p></li>
+          <li><span class="stop">2</span><h3>Build a mirror</h3><p>A working copy of your systems, kept apart from production.</p></li>
+          <li><span class="stop">3</span><h3>Attack the mirror</h3><p>Real attack techniques prove which holes are open. Production is never touched.</p></li>
+          <li><span class="stop">4</span><h3>Heal with a tested fix</h3><p>Each fix ships only after the attack fails and the service stays healthy.</p></li>
+          <li><span class="stop">5</span><h3>Apply and lock</h3><p>The same fix goes to your real systems, and every later change is checked against it.</p></li>
+          <li><span class="stop">6</span><h3>Fight back live</h3><p>At runtime it blocks, contains, and respawns a compromised workload.</p></li>
+        </ol>
+      </div>
+    </div>
+  </section>
+
+  <section class="band" id="coverage" aria-labelledby="cov-h">
+    <div class="wrap">
+      <h2 id="cov-h">Built for your whole infrastructure</h2>
+      <p class="lede">From a five-person startup to an infrastructure company. One plugin holds every pack and turns on the ones your company needs. Here is exactly where each part stands today.</p>
+      <h3 class="state"><span class="tag on">Reads and heals today</span></h3>
+      <div class="cover">
+        <div><b>Kubernetes</b><span>Clusters, workloads, access, network paths</span></div>
+        <div><b>CI/CD</b><span>Pipelines, build steps, the keys they hold</span></div>
+        <div><b>Code and dependencies</b><span>JavaScript, PHP, Python</span></div>
+        <div><b>Databases</b><span>Exposure, access, configuration</span></div>
+      </div>
+      <h3 class="state"><span class="tag soon">Heal plan today, reader being built</span></h3>
+      <div class="cover">
+        <div><b>Containers</b><span>Images, base layers, runtime settings</span></div>
+        <div><b>Cloud</b><span>Accounts, identities, storage</span></div>
+        <div><b>Linux and Windows hosts</b><span>Services, patches, hardening</span></div>
+        <div><b>Windows and Active Directory</b><span>Domains, privileges, paths to admin</span></div>
+        <div><b>IoT and OT</b><span>Devices, firmware, plant networks</span></div>
+      </div>
+      <p class="next">Next after these: email and people, and physical security.</p>
+      <p class="honest">Every attack tool Securenetes knows is mapped to the techniques it uses, and every technique has a heal plan. Where Securenetes cannot read part of your infrastructure yet, it says so and still gives you that heal plan. It never marks that part as covered.</p>
+    </div>
+  </section>
+
+  <section class="band fight" id="fight" aria-labelledby="fight-h">
+    <div class="wrap split">
+      <div>
+        <h2 id="fight-h">While an attack is happening, it fights back</h2>
+        <p class="lede">Reports come after. Securenetes acts during the attack: at the edge, in the kernel and in the cluster.</p>
+        <p>Defences that only block or watch run on their own. Anything that could cut traffic or restart a service waits for your approval.</p>
+      </div>
+      <div>
+        <ul class="defs">
+          <li><b>Edge firewall</b><span>Attack rules in front of every service open to the internet.<span class="auto on">Runs on its own</span></span></li>
+          <li><b>Kernel enforcement</b><span>Kills a process the moment it tries to break out, and blocks escape tools.<span class="auto on">Runs on its own</span></span></li>
+          <li><b>Quarantine</b><span>Cuts a compromised workload off and limits where data can leave to.<span class="auto ask">Asks first</span></span></li>
+          <li><b>Clean respawn</b><span>Replaces a compromised workload with its clean image.<span class="auto ask">Asks first</span></span></li>
+          <li><b>Evidence</b><span>A plan to collect what happened before anything restarts.</span></li>
+        </ul>
+        <p class="next">Every defence is checked on the mirror's own Kubernetes API server before it reaches yours. Being built next: protection inside the running app, live patching, and moving-target defence.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="band" aria-labelledby="proof-h">
+    <div class="wrap proof">
+      <div>
+        <h2 id="proof-h">Proof you can show anyone</h2>
+        <p class="lede">Every paid plan comes with the Mirror Proof Certificate. It is issued only when every fix has been attacked again on the mirror and held. It is signed, has a public page, and anyone can check it offline.</p>
+        <p>The certificate says plainly that the tests ran on your side, on your mirror.</p>
+      </div>
+      <div class="cert" aria-label="Example of a Mirror Proof Certificate">
+        <div class="seal"><svg width="24" height="24" viewBox="0 0 26 26" aria-hidden="true"><path d="M13 2 4 5.5v6.8c0 5.6 3.8 10 9 11.7 5.2-1.7 9-6.1 9-11.7V5.5L13 2Z" fill="none" stroke="#5fd0b4" stroke-width="2"/><path d="M8.6 13.2l3 2.9 5.8-6.1" fill="none" stroke="#5fd0b4" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>Mirror Proof Certificate</div>
+        <dl>
+          <dt>Company</dt><dd>Your company</dd>
+          <dt>Attack</dt><dd>Run on the mirror</dd>
+          <dt>Heal</dt><dd>Applied to the mirror</dd>
+          <dt>Re-attack</dt><dd class="ok">Blocked</dd>
+          <dt>Health</dt><dd class="ok">Service still up</dd>
+          <dt>Signature</dt><dd>Signed by Securenetes</dd>
+        </dl>
+        <code>securenetes certificate verify &lt;certificate&gt;</code>
+      </div>
+    </div>
+  </section>
+
+  <section class="band" id="pricing" aria-labelledby="price-h" style="padding-top:0">
+    <div class="wrap">
+      <h2 id="price-h">Same core in every plan</h2>
+      <p class="lede">The mirror, tested fixes, the lock and live defence come with every plan. Plans differ only in how much infrastructure they cover.</p>
+      <div class="plans" id="plans">
+        <div class="plan"><h3>Starter</h3><p class="for">For small businesses</p><ul><li>500 resources</li><li>1 cluster</li><li>5 repos</li></ul></div>
+        <div class="plan pick"><h3>Pro</h3><p class="for">For growing companies with production clusters</p><ul><li>5,000 resources</li><li>5 clusters</li><li>50 repos</li></ul></div>
+        <div class="plan"><h3>Enterprise</h3><p class="for">For large and infrastructure companies</p><ul><li>Unlimited resources</li><li>Unlimited clusters</li><li>Unlimited repos</li></ul></div>
+      </div>
+      <div class="below">
+        <span>Yearly billing is 20% off. <span class="cur" role="group" aria-label="Currency"><button type="button" data-cur="INR">₹ INR</button><button type="button" data-cur="USD">$ USD</button></span></span>
+        <a class="btn go" href="/pay">Choose a plan</a>
+      </div>
+    </div>
+  </section>
+
+  <section class="end">
+    <div class="wrap">
+      <h2>Close the holes you have today, and keep them closed</h2>
+      <p>Pick a plan, pay, and switch Securenetes on wherever your infrastructure runs. It fits itself to what it finds.</p>
+      <a class="btn go" href="/pay">Choose a plan</a>
+    </div>
+  </section>
+</main>
+<footer>
+  <div class="wrap">
+    <span>Securenetes is built by <a href="https://www.storive.in">Ideolect</a>. 80% of yearly net profit goes to public benefit.</span>
+    <a href="/pay">Plans and payment</a>
+  </div>
+</footer>
+
+<script>
+"use strict";
+// Prices come from the billing server, so this page never shows a price the checkout would not charge.
+// India sees rupees, everyone else dollars; the choice is shared with the pay page.
+(function () {
+  let cur = null;
+  try { const s = localStorage.getItem("sn-cur"); if (s === "INR" || s === "USD") cur = s; } catch (e) {}
+  if (!cur) { let tz = ""; try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (e) {} cur = tz === "Asia/Kolkata" || tz === "Asia/Calcutta" ? "INR" : "USD"; }
+  const money = (minor, c) => (c === "USD" ? "$" : "₹") + Math.round(minor / 100).toLocaleString(c === "USD" ? "en-US" : "en-IN");
+  let plans = [];
+  function draw() {
+    document.querySelectorAll(".cur button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.cur === cur)));
+    const cards = document.querySelectorAll("#plans .plan");
+    ["starter", "pro", "enterprise"].forEach((id, i) => {
+      const p = plans.find(x => x.id === id), card = cards[i]; if (!card) return;
+      card.querySelectorAll(".price, .per").forEach(n => n.remove());
+      const m = p && p.prices[cur] && p.prices[cur].monthly; if (!m) return;
+      const pr = document.createElement("div"); pr.className = "price"; pr.textContent = money(m, cur);
+      const per = document.createElement("div"); per.className = "per"; per.textContent = "a month";
+      card.querySelector(".for").after(pr, per);
+    });
+  }
+  document.querySelectorAll(".cur button").forEach(b => b.onclick = () => { cur = b.dataset.cur; try { localStorage.setItem("sn-cur", cur); } catch (e) {} draw(); });
+  draw();
+  fetch("/v1/plans").then(r => r.ok ? r.json() : null).then(j => { if (j) { plans = j.plans || []; draw(); } }).catch(() => {});
+})();
+</script>
+</body>
+</html>

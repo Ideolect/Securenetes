@@ -3,181 +3,493 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Securenetes – Upgrade</title>
+<meta name="theme-color" content="#13202f">
+<title>Securenetes – Choose a plan</title>
+<link rel="preload" href="/pay/font.woff2" as="font" type="font/woff2" crossorigin>
 <style>
-  body { font: 16px/1.5 system-ui, sans-serif; max-width: 860px; margin: 2rem auto; padding: 0 1rem; color: #1a1a1a; }
-  h1 { margin-bottom: .25rem; } .sub { color: #555; margin-top: 0; }
-  .plans, .methods { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: .75rem; margin: 1rem 0; }
-  .card { border: 1px solid #ccc; border-radius: 10px; padding: 1rem; cursor: pointer; background: #fff; text-align: left; font: inherit; color: inherit; }
-  .card.sel { border: 2px solid #0b5; background: #f3fff7; }
-  .card h3 { margin: 0; } .price { font-size: 1.3rem; font-weight: 600; } .for, .feat, .note { font-size: .85rem; color: #555; }
-  label { display: block; margin: .75rem 0 .25rem; font-weight: 600; }
-  input, select { width: 100%; padding: .55rem; font: inherit; box-sizing: border-box; }
-  .go { margin-top: 1rem; padding: .7rem 1.4rem; font: inherit; font-weight: 600; background: #0b5; color: #fff; border: 0; border-radius: 8px; cursor: pointer; }
-  #upi { display: none; border: 1px dashed #0b5; border-radius: 10px; padding: 1rem; margin-top: 1rem; }
-  #upi a.paylink { display: inline-block; margin: .5rem 0; padding: .6rem 1rem; background: #222; color: #fff; border-radius: 8px; text-decoration: none; }
-  #out { margin-top: 1.5rem; white-space: pre-wrap; word-break: break-all; font-family: ui-monospace, monospace; font-size: .85rem; }
-  .err { color: #b00; } .ok { color: #070; }
-  #offer { display: none; margin: 1rem 0; padding: .8rem 1rem; border-radius: 10px; background: #fff7e0; border: 1px solid #f0b400; font-weight: 600; }
-  .was { text-decoration: line-through; color: #888; font-size: 1rem; font-weight: 400; margin-right: .4rem; }
+@font-face { font-family: "Schibsted Grotesk"; src: url("/pay/font.woff2") format("woff2"); font-weight: 400 900; font-display: swap; }
+:root {
+  --ink: #13202f; --muted: #566372; --paper: #eef1f0; --surface: #fff; --rule: #d3dad8;
+  --heal: #0b7a65; --heal-ink: #075a4a; --heal-tint: #e3f1ec;
+  --signal: #8a5207; --signal-tint: #fdf1dc; --error: #b3261e; --error-tint: #fbeae8;
+  --r-lg: 14px; --r-sm: 8px;
+  --font: "Schibsted Grotesk", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 400 16px/1.55 var(--font); }
+button, input { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid var(--heal); outline-offset: 2px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.num { font-variant-numeric: lining-nums; }
+
+/* top bar */
+.top { background: var(--ink); color: #fff; }
+.top .in { max-width: 1120px; margin: 0 auto; padding: .85rem 1.25rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.mark { display: flex; align-items: center; gap: .6rem; font-weight: 800; font-size: 1.1rem; letter-spacing: -.01em; }
+.mark svg { flex: none; }
+.cur { display: flex; align-items: center; gap: .5rem; font-size: .85rem; color: #b9c4cf; }
+.seg { display: inline-flex; padding: 3px; border-radius: 999px; gap: 2px; }
+.seg input { position: absolute; opacity: 0; pointer-events: none; }
+.seg label { padding: .3rem .8rem; border-radius: 999px; cursor: pointer; font-weight: 600; font-size: .9rem; white-space: nowrap; }
+.seg input:focus-visible + label { outline: 3px solid var(--heal); outline-offset: 1px; }
+.top .seg { background: #24344a; }
+.top .seg input:checked + label { background: #fff; color: var(--ink); }
+.light.seg { background: #dfe5e3; }
+.light.seg input:checked + label { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(19,32,47,.18); }
+.light.seg label { color: var(--muted); }
+.save { color: var(--heal-ink); font-weight: 700; }
+
+/* page */
+main { max-width: 1120px; margin: 0 auto; padding: 2.5rem 1.25rem 4rem; }
+.intro { max-width: 40rem; margin-bottom: 2.25rem; }
+h1 { font-size: clamp(2rem, 1.3rem + 2.6vw, 3.1rem); line-height: 1.06; letter-spacing: -.025em; font-weight: 800; margin: 0 0 1rem; }
+.intro p { margin: 0; color: var(--muted); font-size: 1.08rem; max-width: 36rem; }
+.grid { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); grid-template-areas: "plans pay" "every pay"; gap: 0 2rem; align-items: start; }
+.choose { grid-area: plans; } .pay { grid-area: pay; } .every { grid-area: every; }
+h2 { font-size: 1.2rem; font-weight: 750; letter-spacing: -.01em; margin: 0; display: flex; align-items: center; gap: .6rem; }
+.step { display: inline-grid; place-items: center; width: 1.6rem; height: 1.6rem; border-radius: 50%; border: 2px solid currentColor; font-size: .8rem; font-weight: 800; flex: none; }
+.head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; margin-bottom: 1rem; }
+
+/* offer */
+.offer { background: var(--signal-tint); color: var(--signal); border-left: 4px solid #d08a1d; border-radius: var(--r-sm); padding: .85rem 1rem; margin-bottom: 1.25rem; font-weight: 600; }
+
+/* plans: one list, rows divided, not separate cards */
+fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.plans { background: var(--surface); border: 1px solid var(--rule); border-radius: var(--r-lg); overflow: hidden; }
+.plan { position: relative; display: grid; grid-template-columns: 1.4rem 1fr auto; gap: .35rem 1rem; padding: 1.25rem 1.25rem 1.3rem; cursor: pointer; border-top: 1px solid var(--rule); transition: background-color .15s; }
+.plan:first-of-type { border-top: 0; }
+.plan input { position: absolute; opacity: 0; pointer-events: none; }
+.dot { grid-row: 1; width: 1.25rem; height: 1.25rem; margin-top: .25rem; border-radius: 50%; border: 2px solid #9aa7a4; background: var(--surface); }
+.plan:has(input:checked) { background: var(--heal-tint); box-shadow: inset 4px 0 0 var(--heal); }
+.plan:has(input:checked) .dot { border-color: var(--heal); background: radial-gradient(circle, var(--heal) 0 42%, var(--surface) 46%); }
+.plan:has(input:focus-visible) { outline: 3px solid var(--heal); outline-offset: -3px; }
+.pname { font-size: 1.25rem; font-weight: 750; letter-spacing: -.01em; }
+.pfor { color: var(--muted); font-size: .92rem; }
+.price { text-align: right; grid-row: 1 / span 2; grid-column: 3; }
+.price b { display: block; font-size: 1.6rem; font-weight: 800; letter-spacing: -.02em; line-height: 1.1; }
+.price span { color: var(--muted); font-size: .85rem; }
+.price .per { display: block; }
+.price s { color: var(--muted); font-weight: 500; font-size: .95rem; display: block; }
+.reach { grid-column: 2 / span 2; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .9rem; margin-top: .75rem; }
+.meter { font-size: .82rem; color: var(--muted); }
+.meter strong { display: block; color: var(--ink); font-size: .95rem; font-weight: 700; }
+.bar { height: 6px; border-radius: 3px; background: #e2e7e5; margin-top: .35rem; overflow: hidden; }
+.bar i { display: block; height: 100%; width: var(--w); background: var(--ink); border-radius: 3px; transform-origin: left; animation: grow .7s cubic-bezier(.2,.7,.2,1) both; }
+.bar.all i { background: repeating-linear-gradient(-45deg, var(--heal) 0 5px, var(--heal-ink) 5px 10px); }
+@keyframes grow { from { transform: scaleX(0); } }
+
+/* in every plan */
+.every { margin-top: 2rem; }
+.every h3 { font-size: 1rem; margin: 0 0 .25rem; }
+.every > p { margin: 0 0 1rem; color: var(--muted); font-size: .95rem; }
+.every ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem 1.5rem; }
+.every li { padding-left: 1.75rem; position: relative; font-size: .95rem; }
+.every li::before { content: ""; position: absolute; left: 0; top: .3rem; width: 1rem; height: 1rem; border-radius: 50%; background: var(--heal) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8.3l2.6 2.5L12 5.4' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/100% no-repeat; }
+.every li b { display: block; font-weight: 700; }
+.every li span { color: var(--muted); }
+.gift { grid-column: 1 / -1; }
+
+/* checkout panel */
+.pay { background: var(--surface); border: 1px solid var(--rule); border-radius: var(--r-lg); padding: 1.4rem; position: sticky; top: 1.25rem; }
+.pay h2 { margin-bottom: 1rem; }
+.sum { margin: 0 0 1.25rem; padding: 0 0 1.1rem; border-bottom: 1px dashed var(--rule); }
+.sum div { display: flex; justify-content: space-between; gap: 1rem; padding: .2rem 0; }
+.sum dt { color: var(--muted); } .sum dd { margin: 0; font-weight: 600; text-align: right; }
+.sum .total dt { color: var(--ink); font-weight: 700; } .sum .total dd { font-size: 1.35rem; font-weight: 800; }
+.sum .off dd { color: var(--signal); }
+.lbl { display: block; font-weight: 700; font-size: .92rem; margin: 0 0 .45rem; }
+.methods { display: grid; gap: .5rem; margin-bottom: 1.1rem; }
+.method { display: flex; align-items: center; gap: .75rem; padding: .7rem .85rem; border: 1px solid var(--rule); border-radius: var(--r-sm); cursor: pointer; }
+.method input { accent-color: var(--heal); width: 1.1rem; height: 1.1rem; margin: 0; flex: none; }
+.method:has(input:checked) { border-color: var(--heal); background: var(--heal-tint); }
+.method b { display: block; font-weight: 650; line-height: 1.3; }
+.method span { color: var(--muted); font-size: .84rem; }
+.none { background: #f4f6f5; border-radius: var(--r-sm); padding: .85rem; color: var(--muted); font-size: .92rem; margin-bottom: 1.1rem; }
+.none button { background: none; border: 0; padding: 0; color: var(--heal-ink); font-weight: 700; text-decoration: underline; cursor: pointer; }
+.field { margin-bottom: 1.1rem; }
+.field input { width: 100%; padding: .7rem .8rem; border: 1px solid #aab5b2; border-radius: var(--r-sm); background: var(--surface); }
+.field input:focus { border-color: var(--heal); }
+.help { color: var(--muted); font-size: .84rem; margin-top: .35rem; }
+.go { width: 100%; padding: .9rem 1rem; border: 0; border-radius: var(--r-sm); background: var(--heal); color: #fff; font-weight: 750; font-size: 1.05rem; cursor: pointer; }
+.go:hover { background: var(--heal-ink); }
+.go:disabled { background: #9fb0ab; cursor: not-allowed; }
+.go.dark { background: var(--ink); }
+.ghost { padding: .45rem .8rem; border: 1px solid var(--rule); border-radius: var(--r-sm); background: var(--surface); font-weight: 600; font-size: .88rem; cursor: pointer; }
+.msg { margin-top: 1rem; border-radius: var(--r-sm); font-size: .92rem; }
+.msg:not(:empty) { padding: .75rem .9rem; }
+.msg.err { background: var(--error-tint); color: var(--error); }
+.msg.info { background: #f1f4f3; color: var(--ink); }
+
+/* UPI and done */
+.panel { margin-top: 1.25rem; padding-top: 1.25rem; border-top: 1px solid var(--rule); }
+.amount { font-size: 2.2rem; font-weight: 800; letter-spacing: -.02em; line-height: 1.1; margin: .25rem 0 .9rem; }
+.vpa { display: flex; align-items: center; justify-content: space-between; gap: .75rem; background: #f4f6f5; border-radius: var(--r-sm); padding: .6rem .75rem; margin: .9rem 0 1.1rem; }
+.vpa div { min-width: 0; } .vpa b { display: block; overflow-wrap: anywhere; } .vpa span { color: var(--muted); font-size: .84rem; }
+a.go { display: block; text-align: center; text-decoration: none; }
+.done h3 { font-size: 1.2rem; margin: 0 0 .25rem; color: var(--heal-ink); }
+.cmd { display: block; background: var(--ink); color: #dfe8f0; border-radius: var(--r-sm); padding: .8rem; margin: .5rem 0; font: .82rem/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; overflow-wrap: anywhere; white-space: pre-wrap; }
+.loading { color: var(--muted); padding: 1.25rem; }
+
+footer { max-width: 1120px; margin: 0 auto; padding: 0 1.25rem 2.5rem; color: var(--muted); font-size: .85rem; }
+
+@media (max-width: 900px) {
+  .grid { grid-template-columns: 1fr; grid-template-areas: "plans" "pay" "every"; }
+  .pay { margin-top: 2rem; }
+  .pay { position: static; }
+}
+@media (max-width: 560px) {
+  main { padding-top: 1.75rem; }
+  .cur .why { display: none; }
+  .plan { grid-template-columns: 1.4rem 1fr; padding: 1.1rem 1rem; }
+  .price { grid-row: auto; grid-column: 2; text-align: left; margin-top: .4rem; }
+  .price b, .price s { display: inline; } .price s { margin-right: .4rem; }
+  .reach { grid-column: 1 / -1; gap: .6rem; }
+  .every ul { grid-template-columns: 1fr; }
+  .pay { padding: 1.1rem; }
+}
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 </style>
 </head>
 <body>
-<h1>Unlock Securenetes for your company</h1>
-<p class="sub">Pay once per cycle; every machine and cluster with your licence unlocks.</p>
+<header class="top">
+  <div class="in">
+    <div class="mark">
+      <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><path d="M13 2 4 5.5v6.8c0 5.6 3.8 10 9 11.7 5.2-1.7 9-6.1 9-11.7V5.5L13 2Z" fill="none" stroke="#fff" stroke-width="2"/><path d="M8.6 13.2l3 2.9 5.8-6.1" fill="none" stroke="#5fd0b4" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      Securenetes
+    </div>
+    <div class="cur">
+      <span class="why" id="curwhy"></span>
+      <div class="seg" role="radiogroup" aria-label="Currency">
+        <input type="radio" name="cur" id="cur-INR" value="INR"><label for="cur-INR">₹ INR</label>
+        <input type="radio" name="cur" id="cur-USD" value="USD"><label for="cur-USD">$ USD</label>
+      </div>
+    </div>
+  </div>
+</header>
 
-<div id="offer"></div>
-<label for="cycle">Billing cycle</label>
-<select id="cycle"></select>
-<div class="plans" id="plans"></div>
+<main>
+  <section class="intro">
+    <h1>Pick how much of your infrastructure to protect</h1>
+    <p>Every plan runs the whole loop: find each hole, prove the fix on a mirror of your systems, apply it, and keep it closed. Plans differ only in how much they cover.</p>
+  </section>
 
-<label>Pay with</label>
-<div class="methods" id="methods"></div>
+  <div class="grid">
+    <div class="choose">
+      <div class="offer" id="offer" role="status" hidden></div>
+      <div class="head">
+        <h2><span class="step">1</span>Choose a plan</h2>
+        <div class="seg light" role="radiogroup" aria-label="Billing cycle" id="cycles"></div>
+      </div>
+      <fieldset class="plans" id="plans" aria-describedby="planhelp">
+        <legend class="sr">Plan</legend>
+        <div class="loading">Loading plans…</div>
+      </fieldset>
+      <p class="sr" id="planhelp">Plans differ in how many resources, clusters and code repositories they cover.</p>
+    </div>
 
-<label for="key">Company API key (snk_…)</label>
-<input id="key" type="password" autocomplete="off" placeholder="snk_...">
+      <section class="every" aria-labelledby="every-h">
+        <h3 id="every-h">In every plan</h3>
+        <p>Nothing is held back for a bigger plan.</p>
+        <ul>
+          <li><b>Scan your whole infrastructure</b><span>Kubernetes, cloud, code and dependencies, containers, databases, hosts.</span></li>
+          <li><b>Tested fixes</b><span>Each fix is attacked again on a mirror of your systems before it reaches the real one.</span></li>
+          <li><b>Locked shut</b><span>Every change you push is checked, so a fixed hole cannot come back.</span></li>
+          <li><b>Live defence</b><span>Runtime policies that block and contain an attack while it happens.</span></li>
+          <li class="gift"><b>Mirror Proof Certificate</b><span>A signed certificate of every proven fix, with a public page anyone can check.</span></li>
+        </ul>
+      </section>
 
-<button class="go" id="pay">Pay and unlock</button>
+    <aside class="pay" aria-labelledby="pay-h">
+      <h2 id="pay-h"><span class="step">2</span>Pay</h2>
+      <dl class="sum" id="sum"></dl>
 
-<div id="upi">
-  <div><b>Pay <span id="upiamt"></span> by UPI</b></div>
-  <a class="paylink" id="upilink" href="#">Open UPI app</a>
-  <div class="note">or pay to UPI ID <b id="upivpa"></b> (<span id="upipayee"></span>) from any UPI app, exact amount.</div>
-  <label for="utr">After paying: 12-digit UTR / UPI reference</label>
-  <input id="utr" inputmode="numeric" maxlength="12" placeholder="123456789012">
-  <button class="go" id="claim">I have paid</button>
-  <div class="note">Access unlocks as soon as the payment is seen in the bank (manual check).</div>
-</div>
-<div id="out"></div>
+      <div id="form">
+        <fieldset>
+          <legend class="lbl">Pay with</legend>
+          <div class="methods" id="methods"></div>
+        </fieldset>
+        <div class="field">
+          <label class="lbl" for="key">Company key</label>
+          <input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="snk_…" aria-describedby="keyhelp">
+          <div class="help" id="keyhelp">Starts with snk_. You get it when your company account is created. Keep it private.</div>
+        </div>
+        <button class="go" id="pay" type="button">Pay</button>
+      </div>
 
-<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+      <div class="panel" id="upi" hidden>
+        <h2><span class="step">3</span>Pay by UPI</h2>
+        <div class="amount num" id="upiamt"></div>
+        <a class="go dark" id="upilink" href="#">Open UPI app</a>
+        <div class="vpa">
+          <div><span>Or send the exact amount to</span><b id="upivpa"></b><span id="upipayee"></span></div>
+          <button class="ghost" type="button" id="copyvpa">Copy</button>
+        </div>
+        <div class="field">
+          <label class="lbl" for="utr">UPI reference (UTR) after paying</label>
+          <input id="utr" inputmode="numeric" maxlength="12" autocomplete="off" placeholder="12 digits" aria-describedby="utrhelp">
+          <div class="help" id="utrhelp">Find it in your UPI app under the payment details.</div>
+        </div>
+        <button class="go" id="claim" type="button">I have paid</button>
+      </div>
+
+      <div class="panel done" id="done" hidden>
+        <h3 id="donetitle"></h3>
+        <p class="help">Unlock each machine or cluster with:</p>
+        <code class="cmd" id="cmd"></code>
+        <button class="ghost" type="button" id="copycmd">Copy command</button>
+        <p class="help">Or set SECURENETES_BILLING_URL and SECURENETES_API_KEY, then run <b>securenetes license pull</b>.</p>
+      </div>
+
+      <div class="msg" id="msg" role="status" aria-live="polite"></div>
+    </aside>
+  </div>
+</main>
+<footer>Your licence works offline on every machine and cluster you run. Prices are per company.</footer>
+
 <script>
-let plans = [], methods = [], chosen = null, method = null, upiOrder = null, offer = null;
+"use strict";
 const $ = id => document.getElementById(id);
-const out = (text, cls) => { $("out").className = cls || ""; $("out").textContent = text; };
-const money = (minor, cur) => (cur === "USD" ? "$" : "₹") + (minor / 100).toLocaleString(cur === "USD" ? "en-US" : "en-IN", { minimumFractionDigits: minor % 100 ? 2 : 0 });
-const label = { razorpay: "Razorpay (UPI, cards, netbanking)", upi: "UPI direct", stripe: "Stripe (cards)", paypal: "PayPal (outside India, USD)" };
-const per = { monthly: "/mo", yearly: "/yr (20% off)", day: " / 1 day" };
+const S = { plans: [], methods: [], cur: "INR", cycle: "monthly", plan: null, method: null, offer: null, upiOrder: null };
+const NAMES = { razorpay: ["UPI, cards, netbanking", "Through Razorpay"], upi: ["UPI", "Any UPI app, confirmed by us"],
+  paypal: ["PayPal or card", "Through PayPal"], stripe: ["Card", "Through Stripe"] };
+const CYCLE = { monthly: ["Monthly", "/month"], yearly: ["Yearly", "/year"], day: ["1-day test", "for 1 day"] };
+const REACH = [["max_resources", "resources", 10000], ["max_clusters", "clusters", 20], ["max_repos", "repos", 200]];
 
-function currencies() { const m = methods.find(x => x.id === method); return m ? m.currencies : ["INR"]; }
-function priceOf(p) {
-  const cyc = $("cycle").value;
-  for (const c of currencies()) { if (p.prices[c] && p.prices[c][cyc] !== undefined) return [p.prices[c][cyc], c]; }
-  return null;
+function money(minor, cur) {
+  const v = minor / 100, frac = minor % 100 ? 2 : 0;
+  return (cur === "USD" ? "$" : "₹") + v.toLocaleString(cur === "USD" ? "en-US" : "en-IN", { minimumFractionDigits: frac, maximumFractionDigits: frac });
+}
+function say(text, kind) { const m = $("msg"); m.className = "msg " + (kind || "info"); m.textContent = text || ""; }
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
+function store(k, v) { try { v === undefined ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} }
+function recall(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+
+// India sees rupees; everywhere else sees dollars. A visitor can switch, and the choice is remembered.
+function detectCurrency() {
+  const q = (new URLSearchParams(location.search).get("currency") || "").toUpperCase();
+  if (q === "INR" || q === "USD") return [q, false];
+  const saved = recall("sn-cur");
+  if (saved === "INR" || saved === "USD") return [saved, false];
+  let tz = ""; try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (e) {}
+  return [tz === "Asia/Kolkata" || tz === "Asia/Calcutta" ? "INR" : "USD", true];
 }
 
-function draw() {
-  const box = $("plans"); box.replaceChildren();
-  plans.forEach(p => {
-    const pr = priceOf(p); if (!pr) return;
-    const d = document.createElement("button");
-    d.type = "button"; d.className = "card" + (chosen === p.id ? " sel" : "");
-    const h = document.createElement("h3"); h.textContent = p.name;
-    const v = document.createElement("div"); v.className = "price";
-    const o = offer && offer.active && $("cycle").value === "monthly" && pr[1] === "INR" ? offer.prices[p.id] : null;
-    if (o) {
-      const was = document.createElement("span"); was.className = "was"; was.textContent = money(o.list, "INR");
-      v.append(was, document.createTextNode(money(o.offer, "INR") + per.monthly));
-    } else {
-      v.textContent = money(pr[0], pr[1]) + per[$("cycle").value];
+function priceOf(p) { const c = p.prices[S.cur]; return c && c[S.cycle] !== undefined ? c[S.cycle] : null; }
+function offerFor(p) {
+  const o = S.offer;
+  return o && o.active && S.cur === "INR" && S.cycle === "monthly" && o.prices && o.prices[p.id] ? o.prices[p.id] : null;
+}
+function sold() { return S.plans.filter(p => priceOf(p) !== null); }
+function payMethods() { return S.methods.filter(m => (m.currencies || []).includes(S.cur)); }
+function amountOf(p) { const o = offerFor(p); return o ? o.offer : priceOf(p); }
+
+function drawCycles() {
+  const have = new Set();
+  S.plans.forEach(p => Object.values(p.prices).forEach(c => Object.keys(c).forEach(k => have.add(k))));
+  const box = $("cycles"); box.replaceChildren();
+  ["monthly", "yearly", "day"].filter(c => have.has(c)).forEach(c => {
+    const i = el("input"); i.type = "radio"; i.name = "cycle"; i.id = "cy-" + c; i.value = c; i.checked = S.cycle === c;
+    i.onchange = () => { S.cycle = c; keepPlan(); draw(); };
+    const l = el("label"); l.htmlFor = i.id; l.textContent = CYCLE[c][0];
+    if (c === "yearly") { l.append(" "); l.append(el("span", "save", "20% off")); }
+    box.append(i, l);
+  });
+}
+
+function keepPlan() {
+  const list = sold();
+  if (!list.some(p => p.id === S.plan)) S.plan = (list.find(p => p.id === "pro") || list[0] || {}).id || null;
+  const ms = payMethods();
+  if (!ms.some(m => m.id === S.method)) S.method = ms.length ? ms[0].id : null;
+}
+
+function meter(limit, unit, ref) {
+  const m = el("div", "meter");
+  const all = !limit;
+  m.append(el("strong", "num", all ? "Unlimited" : limit.toLocaleString("en-US")), document.createTextNode(unit));
+  const w = all ? 1 : Math.min(1, (1 + Math.log10(limit)) / (1 + Math.log10(ref)));
+  const b = el("div", "bar" + (all ? " all" : "")); const i = el("i"); i.style.setProperty("--w", (w * 100).toFixed(1) + "%");
+  b.append(i); b.setAttribute("aria-hidden", "true"); m.append(b);
+  return m;
+}
+
+function drawPlans() {
+  const box = $("plans"); box.querySelectorAll(".plan, .loading").forEach(n => n.remove());
+  const list = sold();
+  if (!list.length) { box.append(el("div", "loading", "No plan is sold in " + S.cur + " for this billing cycle.")); return; }
+  list.forEach(p => {
+    const row = el("label", "plan");
+    const i = el("input"); i.type = "radio"; i.name = "plan"; i.value = p.id; i.checked = S.plan === p.id;
+    i.onchange = () => { S.plan = p.id; drawSummary(); };
+    const name = el("div"); name.append(el("div", "pname", p.name), el("div", "pfor", "For " + p.for));
+    const pr = el("div", "price num"); const o = offerFor(p);
+    if (o) pr.append(el("s", "", money(o.list, "INR")));
+    pr.append(el("b", "", money(amountOf(p), S.cur)), el("span", "", CYCLE[S.cycle][1]));
+    if (S.cycle === "yearly" && p.prices[S.cur] && p.prices[S.cur].monthly) {
+      pr.append(el("span", "per", money(Math.floor(priceOf(p) / 12 / 100) * 100, S.cur) + " a month, billed yearly"));
     }
-    const f = document.createElement("div"); f.className = "for"; f.textContent = "For: " + p.for;
-    const ft = document.createElement("div"); ft.className = "feat"; ft.textContent = p.features.join(" · ");
-    d.append(h, v, f, ft);
-    d.onclick = () => { chosen = p.id; draw(); };
-    box.append(d);
-  });
-  const mb = $("methods"); mb.replaceChildren();
-  methods.forEach(m => {
-    const d = document.createElement("button");
-    d.type = "button"; d.className = "card" + (method === m.id ? " sel" : "");
-    const h = document.createElement("h3"); h.textContent = label[m.id] || m.id;
-    const n = document.createElement("div"); n.className = "note"; n.textContent = m.currencies.join(", ") + (m.manual_confirmation ? " · confirmed by us" : "");
-    d.append(h, n);
-    d.onclick = () => { method = m.id; chosen = null; draw(); };
-    mb.append(d);
+    const reach = el("div", "reach");
+    REACH.forEach(([k, unit, ref]) => reach.append(meter((p.limits || {})[k] || 0, unit, ref)));
+    row.append(i, el("span", "dot"), name, pr, reach);
+    box.append(row);
   });
 }
+
+function drawMethods() {
+  const box = $("methods"); box.replaceChildren();
+  const ms = payMethods();
+  const form = $("methods").parentElement;
+  const old = document.querySelector(".none"); if (old) old.remove();
+  form.hidden = !ms.length;
+  if (!ms.length) {
+    const n = el("div", "none");
+    n.append(S.cur === "USD" ? "Paying in US dollars is not switched on yet. " : "Paying in rupees is not switched on yet. ");
+    const other = S.cur === "USD" ? "INR" : "USD";
+    if (S.methods.some(m => (m.currencies || []).includes(other))) {
+      const b = el("button", "", other === "INR" ? "Pay in ₹ with UPI instead" : "Pay in $ instead"); b.type = "button";
+      b.onclick = () => setCurrency(other, true); n.append(b);
+    }
+    form.after(n);
+  }
+  ms.forEach(m => {
+    const l = el("label", "method");
+    const i = el("input"); i.type = "radio"; i.name = "method"; i.value = m.id; i.checked = S.method === m.id;
+    i.onchange = () => { S.method = m.id; drawSummary(); };
+    const t = NAMES[m.id] || [m.id, ""]; const d = el("div"); d.append(el("b", "", t[0]), el("span", "", t[1]));
+    l.append(i, d); box.append(l);
+  });
+}
+
+function drawSummary() {
+  const sum = $("sum"); sum.replaceChildren();
+  const p = S.plans.find(x => x.id === S.plan);
+  const row = (k, v, cls) => { const d = el("div", cls || ""); d.append(el("dt", "", k), el("dd", "num", v)); sum.append(d); };
+  if (!p || priceOf(p) === null) { row("Plan", "Choose one"); $("pay").disabled = true; $("pay").textContent = "Pay"; return; }
+  const o = offerFor(p), amt = amountOf(p);
+  row("Plan", p.name); row("Billing", CYCLE[S.cycle][0]);
+  if (o) { row("Price", money(o.list, "INR")); row("Welcome-back offer", "−" + money(o.list - o.offer, "INR"), "off"); }
+  row("Total", money(amt, S.cur), "total");
+  const ok = !!S.method;
+  $("pay").disabled = !ok;
+  $("pay").textContent = ok ? "Pay " + money(amt, S.cur) : "Pay";
+}
+
+function draw() { drawCycles(); drawPlans(); drawMethods(); drawSummary(); }
+
+function setCurrency(cur, remember) {
+  S.cur = cur; $("cur-" + cur).checked = true;
+  $("curwhy").textContent = remember ? "" : "Prices for your region";
+  if (remember) store("sn-cur", cur);
+  keepPlan(); draw();
+}
+["INR", "USD"].forEach(c => { $("cur-" + c).onchange = () => setCurrency(c, true); });
 
 async function api(path, body) {
   const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json",
     "Authorization": "Bearer " + $("key").value.trim() }, body: JSON.stringify(body) });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error || ("HTTP " + r.status));
+  if (!r.ok) throw new Error(j.error || ("The server answered " + r.status + ". Try again in a minute."));
   return j;
 }
 
-function unlocked(res) {
-  out("Unlocked: " + res.tenant.plan + " plan until " + new Date(res.tenant.period_end * 1000).toISOString().slice(0, 10) +
-      "\n\nOn each machine run:\n  securenetes license activate '" + res.license + "'" +
-      "\n\nor set SECURENETES_BILLING_URL + SECURENETES_API_KEY and run: securenetes license pull", "ok");
+let rzpLoaded = null;
+function loadRazorpay() {
+  if (window.Razorpay) return Promise.resolve();
+  return rzpLoaded || (rzpLoaded = new Promise((ok, fail) => {
+    const s = document.createElement("script"); s.src = "https://checkout.razorpay.com/v1/checkout.js";
+    s.onload = ok; s.onerror = () => { rzpLoaded = null; fail(new Error("Could not load the Razorpay checkout. Check your connection and try again.")); };
+    document.head.append(s);
+  }));
 }
 
-$("cycle").onchange = () => { chosen = null; draw(); };
-// the server decides the offer for this company (new, came back, never paid); the page only shows it
-$("key").onchange = async () => {
-  offer = null; $("offer").style.display = "none";
-  const k = $("key").value.trim(); if (!k.startsWith("snk_")) return draw();
-  try {
-    const r = await fetch("/v1/offer", { headers: { "Authorization": "Bearer " + k } });
-    if (r.ok) offer = await r.json();
-  } catch (e) {}
-  if (offer && offer.active) {
-    const hours = Math.max(1, Math.round((offer.until * 1000 - Date.now()) / 3600000));
-    $("offer").textContent = "Welcome back: " + offer.percent + "% off your first month, for the next " + hours + " hours.";
-    $("offer").style.display = "block";
-    $("cycle").value = "monthly";
+function unlocked(res) {
+  const until = new Date(res.tenant.period_end * 1000).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" });
+  $("donetitle").textContent = "Your " + res.tenant.plan + " plan is active until " + until;
+  $("cmd").textContent = "securenetes license activate '" + res.license + "'";
+  $("form").hidden = true; $("upi").hidden = true; $("done").hidden = false; say("");
+  $("done").scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+async function copy(text, btn) {
+  try { await navigator.clipboard.writeText(text); const t = btn.textContent; btn.textContent = "Copied"; setTimeout(() => { btn.textContent = t; }, 1500); }
+  catch (e) { say("Copy is blocked in this browser. Select the text and copy it.", "err"); }
+}
+$("copyvpa").onclick = e => copy($("upivpa").textContent, e.currentTarget);
+$("copycmd").onclick = e => copy($("cmd").textContent, e.currentTarget);
+
+// The server decides whether this company gets the welcome-back offer; the page only shows it.
+$("key").addEventListener("change", async () => {
+  S.offer = null; $("offer").hidden = true;
+  const k = $("key").value.trim();
+  if (k.startsWith("snk_")) {
+    try { const r = await fetch("/v1/offer", { headers: { "Authorization": "Bearer " + k } }); if (r.ok) S.offer = await r.json(); } catch (e) {}
   }
-  draw();
-};
+  if (S.offer && S.offer.active && S.cur === "INR") {
+    const hours = Math.max(1, Math.round((S.offer.until * 1000 - Date.now()) / 3600000));
+    $("offer").textContent = "Welcome back. Your first month is " + S.offer.percent + "% off for the next " + hours + " hours.";
+    $("offer").hidden = false;
+    if (S.cycle !== "monthly" && sold().length) S.cycle = "monthly";
+  }
+  keepPlan(); draw();
+});
+
 $("pay").onclick = async () => {
-  if (!method) return out("Choose how to pay.", "err");
-  if (!chosen) return out("Choose a plan.", "err");
-  if (!$("key").value.trim().startsWith("snk_")) return out("Enter your company API key.", "err");
+  const key = $("key").value.trim();
+  if (!S.plan) return say("Choose a plan first.", "err");
+  if (!S.method) return say("Choose how to pay.", "err");
+  if (!key.startsWith("snk_")) { $("key").focus(); return say("Enter your company key. It starts with snk_.", "err"); }
+  const btn = $("pay"); btn.disabled = true; say("Starting your payment…");
   try {
-    const o = await api("/v1/checkout", { plan: chosen, cycle: $("cycle").value, method });
-    if (method === "upi") {
-      upiOrder = o.order_id;
-      $("upiamt").textContent = "₹" + o.client.amount;
+    const o = await api("/v1/checkout", { plan: S.plan, cycle: S.cycle, method: S.method });
+    if (S.method === "upi") {
+      S.upiOrder = o.order_id;
+      $("upiamt").textContent = money(o.amount, "INR");
       $("upivpa").textContent = o.client.vpa;
-      $("upipayee").textContent = o.client.payee;
+      $("upipayee").textContent = o.client.payee ? "Paid to " + o.client.payee : "";
       $("upilink").href = o.client.uri;
-      $("upi").style.display = "block";
-      return out("Order " + o.order_id + ": pay the exact amount, then enter the UTR.");
+      $("form").hidden = true; $("upi").hidden = false;
+      say("Pay the exact amount, then enter the 12-digit UTR. Order " + o.order_id + ".");
+      $("upi").scrollIntoView({ behavior: "smooth", block: "nearest" });
+      return;
     }
-    if (o.client.url) { out("Taking you to " + (label[method] || method) + "…"); window.location.href = o.client.url; return; }
+    if (o.client.url) { say("Taking you to " + (NAMES[S.method] || [S.method])[0] + "…"); location.href = o.client.url; return; }
+    await loadRazorpay();
     new Razorpay({
       key: o.client.key_id, amount: o.amount, currency: o.currency, order_id: o.provider_order_id,
       name: "Securenetes", description: o.plan + " (" + o.cycle + ")",
-      prefill: { name: o.name, email: o.email },
+      prefill: { name: o.name, email: o.email }, theme: { color: "#0b7a65" },
       handler: async resp => {
-        out("Verifying payment…");
+        say("Checking your payment…");
         try { unlocked(await api("/v1/checkout/confirm", resp)); }
-        catch (e) { out("Payment received but not confirmed yet: " + e.message + "\nIt unlocks automatically within a few minutes (server webhook). Then run: securenetes license pull", "err"); }
+        catch (e) { say("Payment received, not confirmed yet: " + e.message + " It unlocks on its own within a few minutes; then run securenetes license pull.", "err"); }
       },
-      modal: { ondismiss: () => out("Payment cancelled.", "err") }
+      modal: { ondismiss: () => { btn.disabled = false; say("Payment cancelled. Nothing was charged.", "err"); } }
     }).open();
-  } catch (e) { out(e.message, "err"); }
+  } catch (e) { btn.disabled = false; say(e.message, "err"); }
 };
 
+$("utr").addEventListener("input", e => { e.target.value = e.target.value.replace(/\D/g, "").slice(0, 12); });
 $("claim").onclick = async () => {
   const utr = $("utr").value.trim();
-  if (!/^[0-9]{12}$/.test(utr)) return out("UTR is the 12-digit number in your UPI app's payment details.", "err");
-  try { const r = await api("/v1/checkout/upi-claim", { order_id: upiOrder, utr }); out(r.status + ": " + r.next, "ok"); }
-  catch (e) { out(e.message, "err"); }
+  if (!/^[0-9]{12}$/.test(utr)) { $("utr").focus(); return say("The UTR is the 12-digit number in your UPI app's payment details.", "err"); }
+  const btn = $("claim"); btn.disabled = true;
+  try {
+    await api("/v1/checkout/upi-claim", { order_id: S.upiOrder, utr });
+    btn.textContent = "Payment sent for checking";
+    say("We unlock your plan as soon as the payment shows in our bank, usually within a few hours. Then run securenetes license pull on each machine.");
+  } catch (e) { btn.disabled = false; say(e.message, "err"); }
 };
 
-if (new URLSearchParams(location.search).get("cancelled")) out("Payment cancelled.", "err");
-fetch("/v1/plans").then(r => r.json()).then(j => {
-  plans = j.plans; methods = j.methods || [];
-  method = methods.length ? methods[0].id : null;
-  const cycles = new Set(); plans.forEach(p => Object.values(p.prices).forEach(c => Object.keys(c).forEach(k => cycles.add(k))));
-  ["day", "monthly", "yearly"].filter(c => cycles.has(c)).forEach(c => {
-    const o = document.createElement("option"); o.value = c; o.textContent = { day: "1 day (payment test)", monthly: "Monthly", yearly: "Yearly" }[c];
-    $("cycle").append(o);
-  });
-  if (!methods.length) out("No payment method is configured on this server yet.", "err");
-  draw();
+if (new URLSearchParams(location.search).get("cancelled")) say("Payment cancelled. Nothing was charged.", "err");
+const [cur, guessed] = detectCurrency();
+S.cur = cur; $("cur-" + cur).checked = true; $("curwhy").textContent = guessed ? "Prices for your region" : "";
+fetch("/v1/plans").then(r => { if (!r.ok) throw new Error(); return r.json(); }).then(j => {
+  S.plans = j.plans || []; S.methods = j.methods || [];
+  if (!sold().length && S.plans.some(p => p.prices[S.cur] && p.prices[S.cur].day)) S.cycle = "day";
+  keepPlan(); draw();
+}).catch(() => {
+  $("plans").querySelector(".loading").textContent = "Plans could not load. Check your connection and refresh the page.";
 });
 </script>
 </body>
