@@ -10,7 +10,7 @@ What each method needs:
 |---|---|---|---|
 | UPI direct (your own UPI ID) | INR | **you**: `securenetes billing upi-confirm` after you see the money in the bank | `SN_UPI_VPA` |
 | Razorpay (UPI, cards, netbanking) | INR | signed webhook + API re-fetch, automatic | Razorpay account with KYC, live keys |
-| Stripe Checkout | INR, USD | signed webhook + session re-fetch, automatic | Stripe account (Stripe India is invite-only today) |
+| Stripe Checkout (**off for now**: not accepting Indian accounts) | INR, USD | signed webhook + session re-fetch, automatic | leave `STRIPE_*` unset until the founder says to bind Stripe |
 | PayPal | USD only | server-side capture + webhook verified by PayPal's API | PayPal Business REST app; buyers **outside India** |
 
 PayPal ended India-to-India payments on 1 April 2021, so a buyer in India cannot pay an Indian PayPal
@@ -46,7 +46,7 @@ SN_ENABLE_TEST_PLAN=1              # remove after the test
 SN_UPI_VPA=yourid@bank             # your UPI ID
 SN_UPI_NAME=Your Business Name
 # RAZORPAY_KEY_ID=... RAZORPAY_KEY_SECRET=... RAZORPAY_WEBHOOK_SECRET=...
-# STRIPE_SECRET_KEY=sk_live_... STRIPE_WEBHOOK_SECRET=whsec_...
+# Stripe: off for now (leave STRIPE_* unset)
 # PAYPAL_CLIENT_ID=... PAYPAL_CLIENT_SECRET=... PAYPAL_WEBHOOK_ID=... PAYPAL_LIVE=1
 ```
 
@@ -71,7 +71,7 @@ curl https://billing.example.com/healthz          # {"ok":true}
 | Provider | URL | Events |
 |---|---|---|
 | Razorpay | `https://billing.example.com/v1/webhooks/razorpay` | `payment.captured`, `order.paid`, `refund.processed` (set the webhook secret = `RAZORPAY_WEBHOOK_SECRET`) |
-| Stripe | `https://billing.example.com/v1/webhooks/stripe` | `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `charge.refunded` (signing secret = `STRIPE_WEBHOOK_SECRET`) |
+| Stripe (later) | `https://billing.example.com/v1/webhooks/stripe` | `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `charge.refunded` (signing secret = `STRIPE_WEBHOOK_SECRET`) |
 | PayPal | `https://billing.example.com/v1/webhooks/paypal` | `PAYMENT.CAPTURE.COMPLETED`, `PAYMENT.CAPTURE.REFUNDED`, `PAYMENT.CAPTURE.REVERSED` (its webhook id = `PAYPAL_WEBHOOK_ID`) |
 
 PayPal API credentials: developer.paypal.com → log in with the business account → Apps & Credentials →
