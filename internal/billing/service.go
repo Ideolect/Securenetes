@@ -10,6 +10,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
+	"regexp"
+	"sort"
 	"strings"
 	"time"
 
@@ -19,14 +22,11 @@ import (
 	"github.com/mzpworkspace/securenetes/internal/plans"
 )
 
-// Grace: a licence stays valid this long after the paid period ends.
-const Grace = 7 * 86400
-
 // LicenseMaxTTL: licences are short-lived so refunds and revokes take effect.
 const LicenseMaxTTL = 35 * 86400
 
-// Money rules enforced by the schema, not only by code: a provider payment id is recorded once, and an order
-// moves created -> paid once (UPDATE ... WHERE status='created').
+// Money rules enforced by the schema, not only by code: a payment id (or bank UTR) is recorded once per
+// provider, and an order moves created -> paid once (UPDATE ... WHERE status='created').
 const schema = `
 CREATE TABLE IF NOT EXISTS tenants (
     id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL, tenant_type TEXT NOT NULL DEFAULT '',
@@ -48,6 +48,12 @@ CREATE TABLE IF NOT EXISTS licenses (
     id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL REFERENCES tenants(id), plan TEXT NOT NULL, token TEXT NOT NULL,
     issued_at INTEGER NOT NULL, expires_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS audit (at INTEGER NOT NULL, tenant_id TEXT, action TEXT NOT NULL, detail TEXT NOT NULL);`
+
+// migrations add columns to databases made by earlier versions (each runs once; "duplicate column" is fine).
+var migrations = []string{
+	"ALTER TABLE orders ADD COLUMN claim_ref TEXT",     // UPI: UTR the customer says they paid with
+	"ALTER TABLE orders ADD COLUMN claimed_at INTEGER", // UPI: when they said so
+}
 
 // Error carries an HTTP status.
 type Error struct {
@@ -73,21 +79,49 @@ type Tenant struct {
 }
 
 type order struct {
-	ID, TenantID, Plan, Cycle, Currency, Provider string
-	ProviderOrderID                               sql.NullString
-	Amount                                        int64
+	ID, TenantID, Plan, Cycle, Currency, Provider, Status string
+	ProviderOrderID, ClaimRef                             sql.NullString
+	Amount                                                int64
+}
+
+// UPI is direct UPI to your own UPI ID (no gateway). The customer pays and submits the UTR; nothing unlocks
+// until an admin sees the money in the bank and confirms.
+type UPI struct {
+	VPA, Payee string
+}
+
+var vpaRe = regexp.MustCompile(`^[A-Za-z0-9.\-_]{2,256}@[A-Za-z]{2,64}$`)
+
+// Options configure the service.
+type Options struct {
+	Providers []Provider // Razorpay / Stripe / PayPal: whichever are configured
+	UPI       *UPI       // nil = no direct UPI
+	PublicURL string     // https://... of this server (return URLs for Stripe / PayPal)
+	TestPlan  bool       // sell the hidden ₹1 / $1 test plan
 }
 
 // Service is the billing logic.
 type Service struct {
-	db       *sql.DB
-	signer   *license.Signer
-	provider Provider // nil = only manual payments
-	Now      func() int64
+	db        *sql.DB
+	signer    *license.Signer
+	providers map[string]Provider
+	upi       *UPI
+	publicURL string
+	testPlan  bool
+	Now       func() int64
 }
 
 // Open opens (or creates) the billing database.
-func Open(path string, signer *license.Signer, provider Provider) (*Service, error) {
+func Open(path string, signer *license.Signer, o Options) (*Service, error) {
+	if o.UPI != nil && !vpaRe.MatchString(o.UPI.VPA) {
+		return nil, errors.New("UPI ID must look like name@bank")
+	}
+	if o.PublicURL != "" {
+		u, err := url.Parse(o.PublicURL)
+		if err != nil || (u.Scheme != "https" && u.Hostname() != "127.0.0.1" && u.Hostname() != "localhost") || u.Host == "" {
+			return nil, errors.New("public URL must be https://your-billing-host")
+		}
+	}
 	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=foreign_keys(1)&_pragma=busy_timeout(10000)&_pragma=journal_mode(WAL)&_txlock=immediate")
 	if err != nil {
 		return nil, err
@@ -96,7 +130,29 @@ func Open(path string, signer *license.Signer, provider Provider) (*Service, err
 		db.Close()
 		return nil, err
 	}
-	return &Service{db: db, signer: signer, provider: provider, Now: func() int64 { return time.Now().Unix() }}, nil
+	for _, q := range migrations {
+		if _, err := db.Exec(q); err != nil && !strings.Contains(err.Error(), "duplicate column") {
+			db.Close()
+			return nil, err
+		}
+	}
+	s := &Service{db: db, signer: signer, providers: map[string]Provider{}, upi: o.UPI,
+		publicURL: strings.TrimRight(o.PublicURL, "/"), testPlan: o.TestPlan, Now: func() int64 { return time.Now().Unix() }}
+	for _, p := range o.Providers {
+		if p.Name() == "upi" || p.Name() == "manual" {
+			return nil, errors.New("provider name is reserved")
+		}
+		s.providers[p.Name()] = p
+	}
+	if len(s.providers) > 0 && s.publicURL == "" {
+		for _, p := range s.providers {
+			if p.Name() != "razorpay" { // Razorpay opens in a modal; Stripe and PayPal redirect back
+				db.Close()
+				return nil, fmt.Errorf("%s needs SN_PUBLIC_URL (https://your-billing-host) for its return page", p.Name())
+			}
+		}
+	}
+	return s, nil
 }
 
 // Close the database.
@@ -139,7 +195,7 @@ func HashKey(k string) string { h := sha256.Sum256([]byte(k)); return hex.Encode
 // CreateTenant returns the tenant and its API key (shown once).
 func (s *Service) CreateTenant(name, email, typ string) (Tenant, string, error) {
 	name, email = strings.TrimSpace(name), strings.ToLower(strings.TrimSpace(email))
-	if name == "" || !strings.Contains(email, "@") {
+	if name == "" || len(name) > 200 || !strings.Contains(email, "@") || len(email) > 254 {
 		return Tenant{}, "", bad(400, "tenant needs a name and a valid email")
 	}
 	kb := make([]byte, 32)
@@ -195,66 +251,130 @@ func (s *Service) TenantByKey(key string) (Tenant, error) {
 	return s.Tenant(id)
 }
 
-// Checkout is what the pay page needs to open Razorpay Checkout.
+// Methods lists the payment methods this server offers, with their currencies.
+func (s *Service) Methods() []map[string]any {
+	var out []map[string]any
+	var names []string
+	for n := range s.providers {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for _, n := range names {
+		out = append(out, map[string]any{"id": n, "currencies": s.providers[n].Currencies()})
+	}
+	if s.upi != nil {
+		out = append(out, map[string]any{"id": "upi", "currencies": []string{"INR"}, "manual_confirmation": true})
+	}
+	return out
+}
+
+// Sold reports whether a plan is on sale on this server.
+func (s *Service) Sold(p plans.Plan) bool { return len(p.Prices) > 0 && (!p.Hidden || s.testPlan) }
+
+// PublicPlans is the plan list for /v1/plans.
+func (s *Service) PublicPlans() []plans.Plan {
+	var out []plans.Plan
+	for _, id := range plans.Order {
+		if p := plans.Plans[id]; !p.Hidden || s.testPlan {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// Checkout is what the pay page needs: a Razorpay key id, a URL to send the buyer to, or UPI details.
 type Checkout struct {
-	OrderID         string `json:"order_id"`
-	Provider        string `json:"provider"`
-	ProviderOrderID string `json:"provider_order_id"`
-	KeyID           string `json:"key_id"`
-	Amount          int64  `json:"amount"`
-	Currency        string `json:"currency"`
-	Plan            string `json:"plan"`
-	Cycle           string `json:"cycle"`
-	Name            string `json:"name"`
-	Email           string `json:"email"`
+	OrderID         string            `json:"order_id"`
+	Provider        string            `json:"provider"`
+	ProviderOrderID string            `json:"provider_order_id"`
+	Amount          int64             `json:"amount"`
+	Currency        string            `json:"currency"`
+	Plan            string            `json:"plan"`
+	Cycle           string            `json:"cycle"`
+	Name            string            `json:"name"`
+	Email           string            `json:"email"`
+	Client          map[string]string `json:"client"`
 }
 
-func cycleOK(c string) error {
-	if _, ok := plans.Cycles[c]; !ok {
-		return bad(400, "cycle must be one of monthly, yearly")
-	}
-	return nil
-}
-
-// StartCheckout creates an order; the amount comes from plans, never from the client.
-func (s *Service) StartCheckout(tenantID, planID, cycle string) (Checkout, error) {
-	if s.provider == nil {
-		return Checkout{}, bad(503, "online payments are not configured")
-	}
+func (s *Service) price(planID, cycle string, currencies []string) (plans.Plan, int64, string, error) {
 	p, err := plans.Get(planID)
 	if err != nil {
-		return Checkout{}, bad(400, "%s", err)
+		return p, 0, "", bad(400, "%s", err)
 	}
-	if err := cycleOK(cycle); err != nil {
-		return Checkout{}, err
+	if !s.Sold(p) {
+		return p, 0, "", bad(400, "plan '%s' is not sold online", p.ID)
 	}
-	amount, err := p.Price(cycle)
-	if err != nil {
-		return Checkout{}, bad(400, "%s", err)
+	if _, ok := plans.Cycles[cycle]; !ok {
+		return p, 0, "", bad(400, "cycle must be one of monthly, yearly, day")
+	}
+	for _, c := range currencies {
+		if amount, err := p.Price(cycle, c); err == nil {
+			return p, amount, c, nil
+		}
+	}
+	return p, 0, "", bad(400, "plan '%s' (%s) has no price in %s", p.ID, cycle, strings.Join(currencies, "/"))
+}
+
+// URI builds the upi:// payment link for an order (opens GPay, PhonePe, Paytm, BHIM...).
+func (u *UPI) URI(amount int64, note string) string {
+	// pa stays raw (name@bank, already checked against vpaRe): some UPI apps do not decode %40
+	esc := func(v string) string { return strings.ReplaceAll(url.QueryEscape(v), "+", "%20") }
+	return "upi://pay?pa=" + u.VPA + "&pn=" + esc(u.Payee) + "&am=" + decimal(amount) + "&cu=INR&tn=" + esc(note)
+}
+
+// StartCheckout creates an order with a provider; the amount comes from plans, never from the client.
+func (s *Service) StartCheckout(tenantID, planID, cycle, method string) (Checkout, error) {
+	if method == "" {
+		method = "razorpay"
 	}
 	t, err := s.Tenant(tenantID)
 	if err != nil {
 		return Checkout{}, err
 	}
 	oid := "ord_" + randHex(8)
-	pid, err := s.provider.CreateOrder(amount, p.Currency, oid, map[string]string{"tenant_id": tenantID, "plan": p.ID, "cycle": cycle})
+	var prov Provider
+	var currencies []string
+	switch {
+	case method == "upi" && s.upi != nil:
+		currencies = []string{"INR"}
+	case s.providers[method] != nil:
+		prov = s.providers[method]
+		currencies = prov.Currencies()
+	default:
+		return Checkout{}, bad(503, "payment method '%s' is not configured on this server", method)
+	}
+	p, amount, currency, err := s.price(planID, cycle, currencies)
 	if err != nil {
-		return Checkout{}, bad(502, "payment provider: %s", err)
+		return Checkout{}, err
+	}
+	desc := fmt.Sprintf("Securenetes %s (%s)", p.Name, cycle)
+	var created Created
+	if prov == nil { // direct UPI: our own order id is the reference
+		created = Created{ProviderOrderID: oid, Client: map[string]string{"uri": s.upi.URI(amount, "Securenetes "+oid),
+			"vpa": s.upi.VPA, "payee": s.upi.Payee, "amount": decimal(amount)}}
+	} else {
+		created, err = prov.CreateOrder(Order{ID: oid, TenantID: tenantID, Plan: p.ID, Cycle: cycle, Currency: currency,
+			Amount: amount, Description: desc, Email: t.Email,
+			ReturnURL: s.publicURL + "/pay/return?provider=" + method, CancelURL: s.publicURL + "/pay?cancelled=1"})
+		if err != nil {
+			return Checkout{}, bad(502, "payment provider: %s", err)
+		}
 	}
 	err = s.tx(func(tx *sql.Tx) error {
 		if _, err := tx.Exec("INSERT INTO orders (id,tenant_id,plan,cycle,amount,currency,provider,provider_order_id,created_at) VALUES (?,?,?,?,?,?,?,?,?)",
-			oid, tenantID, p.ID, cycle, amount, p.Currency, s.provider.Name(), pid, s.Now()); err != nil {
+			oid, tenantID, p.ID, cycle, amount, currency, method, created.ProviderOrderID, s.Now()); err != nil {
 			return err
 		}
-		return s.audit(tx, tenantID, "order.created", map[string]any{"order": oid, "plan": p.ID, "cycle": cycle, "amount": amount})
+		return s.audit(tx, tenantID, "order.created", map[string]any{"order": oid, "plan": p.ID, "cycle": cycle,
+			"amount": amount, "currency": currency, "provider": method})
 	})
-	return Checkout{oid, s.provider.Name(), pid, s.provider.KeyID(), amount, p.Currency, p.ID, cycle, t.Name, t.Email}, err
+	return Checkout{oid, method, created.ProviderOrderID, amount, currency, p.ID, cycle, t.Name, t.Email, created.Client}, err
 }
 
 func (s *Service) orderBy(where string, args ...any) (*order, error) {
 	var o order
-	err := s.db.QueryRow("SELECT id,tenant_id,plan,cycle,amount,currency,provider,provider_order_id FROM orders WHERE "+where, args...).
-		Scan(&o.ID, &o.TenantID, &o.Plan, &o.Cycle, &o.Amount, &o.Currency, &o.Provider, &o.ProviderOrderID)
+	err := s.db.QueryRow("SELECT id,tenant_id,plan,cycle,amount,currency,provider,status,provider_order_id,claim_ref FROM orders WHERE "+where, args...).
+		Scan(&o.ID, &o.TenantID, &o.Plan, &o.Cycle, &o.Amount, &o.Currency, &o.Provider, &o.Status, &o.ProviderOrderID, &o.ClaimRef)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -268,30 +388,32 @@ type Activation struct {
 	Tenant    Tenant  `json:"tenant"`
 }
 
-// ConfirmCheckout: browser callback. Signature checked, payment re-fetched and matched.
-func (s *Service) ConfirmCheckout(tenantID, providerOrderID, paymentID, signature string) (Activation, error) {
-	if s.provider == nil {
-		return Activation{}, bad(503, "online payments are not configured")
+// Confirm asks the provider about a payment for one of its orders and activates on a match. tenantID ""
+// is the provider's return page (the order decides the tenant; the provider vouches for the payment).
+func (s *Service) Confirm(method, providerOrderID, tenantID string, params map[string]string) (Activation, error) {
+	prov := s.providers[method]
+	if prov == nil {
+		return Activation{}, bad(503, "payment method '%s' is not configured on this server", method)
 	}
-	o, err := s.orderBy("provider_order_id=? AND provider=?", providerOrderID, s.provider.Name())
+	o, err := s.orderBy("provider_order_id=? AND provider=?", providerOrderID, method)
 	if err != nil {
 		return Activation{}, err
 	}
 	// same answer for "no such order" and "someone else's order": no order-id probing
-	if o == nil || o.TenantID != tenantID {
+	if o == nil || (tenantID != "" && o.TenantID != tenantID) {
 		return Activation{}, bad(404, "order not found")
 	}
-	if !s.provider.VerifyCheckout(providerOrderID, paymentID, signature) {
+	p, err := prov.Confirm(providerOrderID, params)
+	if errors.Is(err, ErrSignature) {
 		return Activation{}, bad(400, "payment signature does not match")
 	}
-	p, err := s.provider.FetchPayment(paymentID)
 	if err != nil {
 		return Activation{}, bad(502, "payment provider: %s", err)
 	}
-	if err := checkPayment(o, p, paymentID); err != nil {
+	if err := checkPayment(o, p, p.ID); err != nil {
 		return Activation{}, err
 	}
-	return s.activate(o, s.provider.Name(), paymentID, p.Amount, p.Currency, "checkout", "")
+	return s.activate(o, method, p.ID, p.Amount, p.Currency, "checkout", "")
 }
 
 func checkPayment(o *order, p Payment, paymentID string) error {
@@ -309,43 +431,42 @@ func checkPayment(o *order, p Payment, paymentID string) error {
 }
 
 // HandleWebhook: server-to-server, so a closed browser tab still unlocks. Whichever arrives first activates.
-func (s *Service) HandleWebhook(raw []byte, signature, eventID string) (string, error) {
-	if s.provider == nil {
-		return "", bad(503, "online payments are not configured")
+func (s *Service) HandleWebhook(method string, raw []byte, h map[string][]string) (string, error) {
+	prov := s.providers[method]
+	if prov == nil {
+		return "", bad(404, "not found")
 	}
-	if !s.provider.VerifyWebhook(raw, signature) {
+	ev, err := prov.Webhook(raw, h)
+	if errors.Is(err, ErrSignature) {
 		return "", bad(401, "webhook signature does not match")
 	}
-	var body any
-	if err := json.Unmarshal(raw, &body); err != nil {
-		return "", bad(400, "webhook body is not JSON")
+	if err != nil {
+		return "", bad(400, "%s", err)
 	}
-	bm, _ := body.(map[string]any)
-	ev := s.provider.ParseEvent(bm)
-	if eventID != "" {
+	if ev.ID != "" {
 		var x int
-		if s.db.QueryRow("SELECT 1 FROM webhook_events WHERE provider=? AND event_id=?", s.provider.Name(), eventID).Scan(&x) == nil {
+		if s.db.QueryRow("SELECT 1 FROM webhook_events WHERE provider=? AND event_id=?", method, ev.ID).Scan(&x) == nil {
 			return "duplicate", nil
 		}
 	}
-	res, err := s.applyEvent(ev)
+	res, err := s.applyEvent(method, ev)
 	if err != nil {
 		return "", err
 	}
 	// recorded only after success: a crash mid-way lets the provider's retry finish the job
-	if eventID != "" {
+	if ev.ID != "" {
 		err = s.tx(func(t *sql.Tx) error {
-			_, err := t.Exec("INSERT OR IGNORE INTO webhook_events VALUES (?,?,?)", s.provider.Name(), eventID, s.Now())
+			_, err := t.Exec("INSERT OR IGNORE INTO webhook_events VALUES (?,?,?)", method, ev.ID, s.Now())
 			return err
 		})
 	}
 	return res, err
 }
 
-func (s *Service) applyEvent(ev Event) (string, error) {
+func (s *Service) applyEvent(method string, ev Event) (string, error) {
 	switch ev.Type {
 	case "paid":
-		o, err := s.orderBy("provider_order_id=? AND provider=?", ev.OrderID, s.provider.Name())
+		o, err := s.orderBy("provider_order_id=? AND provider=?", ev.OrderID, method)
 		if err != nil {
 			return "", err
 		}
@@ -360,27 +481,103 @@ func (s *Service) applyEvent(ev Event) (string, error) {
 			})
 			return "rejected: " + err.Error(), nil
 		}
-		if _, err := s.activate(o, s.provider.Name(), ev.PaymentID, ev.Amount, ev.Currency, "webhook", ""); err != nil {
+		if _, err := s.activate(o, method, ev.PaymentID, ev.Amount, ev.Currency, "webhook", ""); err != nil {
 			return "", err
 		}
 		return "activated", nil
 	case "refund":
-		return s.refund(s.provider.Name(), ev.PaymentID)
+		return s.refund(method, ev.PaymentID)
 	}
 	return "ignored", nil
 }
 
-// RecordManualPayment: UPI / NEFT / RTGS straight to your account (admin only). Same amount checks; the
-// reference is usable once.
+var utrRe = regexp.MustCompile(`^[0-9]{12}$`)
+
+// ClaimUPI: the customer says they paid an order by UPI and gives the 12-digit UTR. Nothing unlocks yet.
+func (s *Service) ClaimUPI(tenantID, orderID, utr string) error {
+	utr = strings.TrimSpace(utr)
+	if !utrRe.MatchString(utr) {
+		return bad(400, "UTR / UPI reference is the 12-digit number in your UPI app's payment details")
+	}
+	o, err := s.orderBy("id=? AND provider='upi'", orderID)
+	if err != nil {
+		return err
+	}
+	if o == nil || o.TenantID != tenantID {
+		return bad(404, "order not found")
+	}
+	if o.Status != "created" {
+		return bad(409, "order is already %s", o.Status)
+	}
+	return s.tx(func(t *sql.Tx) error {
+		if _, err := t.Exec("UPDATE orders SET claim_ref=?, claimed_at=? WHERE id=? AND status='created'", utr, s.Now(), o.ID); err != nil {
+			return err
+		}
+		return s.audit(t, o.TenantID, "upi.claimed", map[string]any{"order": o.ID, "utr": utr})
+	})
+}
+
+// UPIClaim is an order waiting for the admin.
+type UPIClaim struct {
+	OrderID string `json:"order_id"`
+	Tenant  string `json:"tenant"`
+	Plan    string `json:"plan"`
+	Cycle   string `json:"cycle"`
+	Amount  string `json:"amount_inr"`
+	UTR     string `json:"utr"`
+	Claimed int64  `json:"claimed_at"`
+}
+
+// PendingUPI lists claimed UPI orders the admin has not confirmed yet.
+func (s *Service) PendingUPI() ([]UPIClaim, error) {
+	rows, err := s.db.Query(`SELECT o.id, t.name || ' <' || t.email || '>', o.plan, o.cycle, o.amount, o.claim_ref, o.claimed_at
+		FROM orders o JOIN tenants t ON t.id=o.tenant_id WHERE o.provider='upi' AND o.status='created' AND o.claim_ref IS NOT NULL
+		ORDER BY o.claimed_at`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []UPIClaim{}
+	for rows.Next() {
+		var c UPIClaim
+		var amt int64
+		if err := rows.Scan(&c.OrderID, &c.Tenant, &c.Plan, &c.Cycle, &amt, &c.UTR, &c.Claimed); err != nil {
+			return nil, err
+		}
+		c.Amount = decimal(amt)
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+// ConfirmUPI (admin only): you saw the money with this UTR in your bank app. The UTR must match the claim and
+// can unlock only once (it shares the "manual" namespace with bank transfers).
+func (s *Service) ConfirmUPI(orderID, utr, by string) (Activation, error) {
+	o, err := s.orderBy("id=? AND provider='upi'", orderID)
+	if err != nil {
+		return Activation{}, err
+	}
+	if o == nil {
+		return Activation{}, bad(404, "order not found")
+	}
+	utr = strings.TrimSpace(utr)
+	if !o.ClaimRef.Valid || o.ClaimRef.String != utr {
+		return Activation{}, bad(400, "UTR does not match what the customer submitted for this order")
+	}
+	return s.activate(o, "manual", utr, o.Amount, o.Currency, "upi", by)
+}
+
+// RecordManualPayment: UPI / NEFT / RTGS straight to your account without an order (admin only). Same amount
+// checks; the reference is usable once.
 func (s *Service) RecordManualPayment(tenantID, planID, cycle string, amount int64, reference, by string) (Activation, error) {
 	p, err := plans.Get(planID)
 	if err != nil {
 		return Activation{}, bad(400, "%s", err)
 	}
-	if err := cycleOK(cycle); err != nil {
-		return Activation{}, err
+	if _, ok := plans.Cycles[cycle]; !ok {
+		return Activation{}, bad(400, "cycle must be one of monthly, yearly, day")
 	}
-	price, err := p.Price(cycle)
+	price, err := p.Price(cycle, "INR")
 	if err != nil {
 		return Activation{}, bad(400, "%s", err)
 	}
@@ -397,7 +594,7 @@ func (s *Service) RecordManualPayment(tenantID, planID, cycle string, amount int
 	oid := "ord_" + randHex(8)
 	if err := s.tx(func(t *sql.Tx) error {
 		_, err := t.Exec("INSERT INTO orders (id,tenant_id,plan,cycle,amount,currency,provider,created_at) VALUES (?,?,?,?,?,?,?,?)",
-			oid, tenantID, p.ID, cycle, amount, p.Currency, "manual", s.Now())
+			oid, tenantID, p.ID, cycle, amount, "INR", "manual", s.Now())
 		return err
 	}); err != nil {
 		return Activation{}, err
@@ -406,7 +603,7 @@ func (s *Service) RecordManualPayment(tenantID, planID, cycle string, amount int
 	if err != nil {
 		return Activation{}, err
 	}
-	return s.activate(o, "manual", reference, amount, p.Currency, "manual", by)
+	return s.activate(o, "manual", reference, amount, "INR", "manual", by)
 }
 
 func (s *Service) activate(o *order, provider, paymentID string, amount int64, currency, source, by string) (Activation, error) {
@@ -452,7 +649,7 @@ func (s *Service) activate(o *order, provider, paymentID string, amount int64, c
 			return err
 		}
 		return s.audit(t, o.TenantID, "plan.activated", map[string]any{"order": o.ID, "plan": o.Plan, "payment": paymentID,
-			"source": source, "period_end": end, "by": by})
+			"provider": provider, "source": source, "period_end": end, "by": by})
 	})
 	if err != nil {
 		return Activation{}, err
@@ -528,6 +725,15 @@ func (s *Service) SetCustomLimits(tenantID string, limits map[string]int, by str
 	return s.Tenant(tenantID)
 }
 
+// grace after the paid period, by the cycle of the tenant's last paid order.
+func (s *Service) grace(tenantID string) int64 {
+	var cycle string
+	if s.db.QueryRow("SELECT cycle FROM orders WHERE tenant_id=? AND status='paid' ORDER BY paid_at DESC LIMIT 1", tenantID).Scan(&cycle) != nil {
+		return 7 * 86400
+	}
+	return int64(plans.GraceDays[cycle]) * 86400
+}
+
 // IssueLicense signs a fresh licence for an active paid tenant; nil if they are on Free / lapsed.
 func (s *Service) IssueLicense(tenantID string) (*string, error) {
 	t, err := s.Tenant(tenantID)
@@ -535,7 +741,8 @@ func (s *Service) IssueLicense(tenantID string) (*string, error) {
 		return nil, err
 	}
 	now := s.Now()
-	if t.Plan == "free" || t.Status != "active" || t.PeriodEnd+Grace <= now {
+	g := s.grace(tenantID)
+	if t.Plan == "free" || t.Status != "active" || t.PeriodEnd+g <= now {
 		return nil, nil
 	}
 	p, err := plans.Get(t.Plan)
@@ -555,7 +762,7 @@ func (s *Service) IssueLicense(tenantID string) (*string, error) {
 			limits[k] = v
 		}
 	}
-	exp := t.PeriodEnd + Grace
+	exp := t.PeriodEnd + g
 	if now+LicenseMaxTTL < exp {
 		exp = now + LicenseMaxTTL
 	}
@@ -568,13 +775,4 @@ func (s *Service) IssueLicense(tenantID string) (*string, error) {
 		return err
 	})
 	return &tok, err
-}
-
-// PublicPlans is the plan list for /v1/plans.
-func PublicPlans() []plans.Plan {
-	var out []plans.Plan
-	for _, id := range plans.Order {
-		out = append(out, plans.Plans[id])
-	}
-	return out
 }

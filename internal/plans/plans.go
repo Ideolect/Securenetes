@@ -1,7 +1,7 @@
 // Package plans holds the tenant plans: what each kind of company gets after it pays. The billing server
 // copies a plan's features and limits into the signed licence, so a custom deal is a licence change, not a code
 // change. Prices live only here, on the server side: a checkout never trusts an amount sent by the browser.
-// Prices are in paise (INR x 100).
+// Prices are in the currency's minor unit: paise for INR, cents for USD.
 package plans
 
 import (
@@ -12,25 +12,28 @@ import (
 // Features is every gated capability of the CLI. Free shows every hole; paid closes them and keeps them closed.
 var Features = []string{"scan", "viz", "json", "intel", "switch", "fix", "lock", "chokepoints", "gate", "mirror"}
 
-// Cycles: days of access one payment buys.
-var Cycles = map[string]int{"monthly": 30, "yearly": 365}
+// Cycles: days of access one payment buys. "day" is used only by the test plan.
+var Cycles = map[string]int{"monthly": 30, "yearly": 365, "day": 1}
+
+// GraceDays after a paid period ends, by cycle (the test plan gets none).
+var GraceDays = map[string]int{"monthly": 7, "yearly": 7, "day": 0}
 
 // Plan is one plan.
 type Plan struct {
-	ID         string           `json:"id"`
-	Name       string           `json:"name"`
-	TenantType string           `json:"for"`
-	Features   []string         `json:"features"`
-	Limits     map[string]int   `json:"limits"` // 0 = unlimited
-	Prices     map[string]int64 `json:"prices"` // cycle -> paise; empty = not sold online
-	Currency   string           `json:"currency"`
+	ID         string                      `json:"id"`
+	Name       string                      `json:"name"`
+	TenantType string                      `json:"for"`
+	Features   []string                    `json:"features"`
+	Limits     map[string]int              `json:"limits"` // 0 = unlimited
+	Prices     map[string]map[string]int64 `json:"prices"` // currency -> cycle -> minor units; missing = not sold
+	Hidden     bool                        `json:"-"`      // sold only when the server enables it (test plan)
 }
 
-// Price of one cycle.
-func (p Plan) Price(cycle string) (int64, error) {
-	v, ok := p.Prices[cycle]
+// Price of one cycle in one currency.
+func (p Plan) Price(cycle, currency string) (int64, error) {
+	v, ok := p.Prices[currency][cycle]
 	if !ok {
-		return 0, fmt.Errorf("plan '%s' has no '%s' price", p.ID, cycle)
+		return 0, fmt.Errorf("plan '%s' has no %s %s price", p.ID, cycle, currency)
 	}
 	return v, nil
 }
@@ -46,23 +49,30 @@ func (p Plan) Has(f string) bool {
 }
 
 // Order is the display order.
-var Order = []string{"free", "startup", "business", "infra"}
+var Order = []string{"free", "startup", "business", "infra", "test"}
 
-// Plans by id.
+var startup = []string{"scan", "viz", "json", "intel", "switch", "fix", "lock", "chokepoints"}
+
+// Plans by id. USD prices are added when the founder sets them; until then PayPal sells only what has a USD price.
 var Plans = map[string]Plan{
-	"free": {"free", "Free", "anyone trying it", []string{"scan", "viz", "json", "intel"},
-		map[string]int{"max_resources": 100, "max_clusters": 1, "max_repos": 1, "ask_per_day": 3}, map[string]int64{}, "INR"},
-	"startup": {"startup", "Startup", "small business",
-		[]string{"scan", "viz", "json", "intel", "switch", "fix", "lock", "chokepoints"},
-		map[string]int{"max_resources": 500, "max_clusters": 1},
-		map[string]int64{"monthly": 2_099_00, "yearly": 20_990_00}, "INR"},
-	"business": {"business", "Business", "growing company with production clusters",
-		[]string{"scan", "viz", "json", "intel", "switch", "fix", "lock", "chokepoints", "gate", "mirror"},
-		map[string]int{"max_resources": 5_000, "max_clusters": 5},
-		map[string]int64{"monthly": 10_999_00, "yearly": 1_09_990_00}, "INR"},
-	"infra": {"infra", "Infra", "infrastructure / platform business", Features,
-		map[string]int{"max_resources": 0, "max_clusters": 0},
-		map[string]int64{"monthly": 25_999_00, "yearly": 2_59_990_00}, "INR"},
+	"free": {ID: "free", Name: "Free", TenantType: "anyone trying it", Features: []string{"scan", "viz", "json", "intel"},
+		Limits: map[string]int{"max_resources": 100, "max_clusters": 1, "max_repos": 1, "ask_per_day": 3},
+		Prices: map[string]map[string]int64{}},
+	"startup": {ID: "startup", Name: "Startup", TenantType: "small business", Features: startup,
+		Limits: map[string]int{"max_resources": 500, "max_clusters": 1},
+		Prices: map[string]map[string]int64{"INR": {"monthly": 2_099_00, "yearly": 20_990_00}}},
+	"business": {ID: "business", Name: "Business", TenantType: "growing company with production clusters",
+		Features: []string{"scan", "viz", "json", "intel", "switch", "fix", "lock", "chokepoints", "gate", "mirror"},
+		Limits:   map[string]int{"max_resources": 5_000, "max_clusters": 5},
+		Prices:   map[string]map[string]int64{"INR": {"monthly": 10_999_00, "yearly": 1_09_990_00}}},
+	"infra": {ID: "infra", Name: "Infra", TenantType: "infrastructure / platform business", Features: Features,
+		Limits: map[string]int{"max_resources": 0, "max_clusters": 0},
+		Prices: map[string]map[string]int64{"INR": {"monthly": 25_999_00, "yearly": 2_59_990_00}}},
+	// test: a real ₹1 / $1 payment that unlocks Startup features for one day, to prove every payment path end
+	// to end. Sold only when the billing server runs with SN_ENABLE_TEST_PLAN=1.
+	"test": {ID: "test", Name: "Payment test (1 day)", TenantType: "founder: proves a payment path end to end",
+		Features: startup, Limits: map[string]int{"max_resources": 500, "max_clusters": 1},
+		Prices: map[string]map[string]int64{"INR": {"day": 100}, "USD": {"day": 100}}, Hidden: true},
 }
 
 // Get a plan by id.
@@ -74,13 +84,13 @@ func Get(id string) (Plan, error) {
 	return p, nil
 }
 
-// CheapestWith is the cheapest plan sold online that includes a feature ("" if none).
+// CheapestWith is the cheapest plan sold online (INR, monthly) that includes a feature ("" if none).
 func CheapestWith(feature string) string {
 	best, price := "", int64(-1)
 	for _, id := range Order {
 		p := Plans[id]
-		m, ok := p.Prices["monthly"]
-		if ok && p.Has(feature) && (price < 0 || m < price) {
+		m, ok := p.Prices["INR"]["monthly"]
+		if ok && !p.Hidden && p.Has(feature) && (price < 0 || m < price) {
 			best, price = p.Name, m
 		}
 	}

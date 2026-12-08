@@ -1,10 +1,11 @@
 // Package billing is the vendor-side billing server: payment verified -> tenant's plan unlocked -> signed licence.
 // It runs on YOUR server, never in a customer's cluster.
 //
-// Flow: start checkout (WE set the amount from plans) -> customer pays in Razorpay Checkout -> confirm (browser
-// callback) or webhook (server-to-server): signature checked, payment re-fetched, amount + currency + order +
-// tenant matched -> plan activated once -> licence signed. Bank transfer / UPI straight to your account:
-// RecordManualPayment (admin only), the UTR / reference is usable once.
+// Flow: start checkout (WE set the amount from plans, in the provider's currency) -> customer pays with the
+// provider (Razorpay, Stripe, PayPal) -> the payment is confirmed only by facts the provider gives us
+// server-to-server (a signed webhook, or an API re-fetch / capture), with amount + currency + order matched ->
+// plan activated once -> licence signed. Direct UPI to your own UPI ID has no provider to ask: the customer
+// submits the UTR, the order waits, and you confirm it after you see the money in your bank (admin only).
 package billing
 
 import (
@@ -21,17 +22,18 @@ import (
 	"time"
 )
 
-// Payment is what the provider says about a payment (only fetched or webhook-signed facts are trusted).
+// Payment is what the provider says about a payment (only server-side facts are trusted).
 type Payment struct {
-	ID       string `json:"id"`
-	OrderID  string `json:"order_id"`
-	Amount   int64  `json:"amount"`
+	ID       string `json:"id"`       // provider payment / capture id (used once)
+	OrderID  string `json:"order_id"` // provider order / session id
+	Amount   int64  `json:"amount"`   // minor units
 	Currency string `json:"currency"`
-	Status   string `json:"status"`
+	Status   string `json:"status"` // "captured" = the money is ours
 }
 
-// Event is a normalised webhook event: type paid | refund | ignored.
+// Event is a verified webhook, normalised: Type paid | refund | ignored.
 type Event struct {
+	ID        string // provider event id (de-duplication)
 	Type      string
 	PaymentID string
 	OrderID   string
@@ -40,16 +42,32 @@ type Event struct {
 	Status    string
 }
 
+// Order is what a provider needs to start a checkout.
+type Order struct {
+	ID, TenantID, Plan, Cycle, Currency, Description, Email string
+	Amount                                                  int64
+	ReturnURL, CancelURL                                    string
+}
+
+// Created is a provider order: its id and what the pay page needs (a key id, or a URL to send the buyer to).
+type Created struct {
+	ProviderOrderID string
+	Client          map[string]string
+}
+
 // Provider is a payment provider.
 type Provider interface {
 	Name() string
-	KeyID() string
-	CreateOrder(amount int64, currency, receipt string, notes map[string]string) (string, error)
-	VerifyCheckout(orderID, paymentID, signature string) bool
-	VerifyWebhook(raw []byte, signature string) bool
-	FetchPayment(paymentID string) (Payment, error)
-	ParseEvent(body map[string]any) Event
+	Currencies() []string
+	CreateOrder(o Order) (Created, error)
+	// Confirm asks the provider (never the browser) about a payment for one of its orders.
+	Confirm(providerOrderID string, params map[string]string) (Payment, error)
+	// Webhook verifies and normalises a webhook; an error means it was not signed by the provider.
+	Webhook(raw []byte, h http.Header) (Event, error)
 }
+
+// ErrSignature: a webhook or callback that the provider did not sign.
+var ErrSignature = errors.New("signature does not match")
 
 func hmacHex(key string, msg []byte) string {
 	m := hmac.New(sha256.New, []byte(key))
@@ -59,11 +77,46 @@ func hmacHex(key string, msg []byte) string {
 
 func equal(a, b string) bool { return hmac.Equal([]byte(a), []byte(b)) }
 
-// Razorpay (INR, UPI, cards, netbanking).
+func m(v any) map[string]any { x, _ := v.(map[string]any); return x }
+func s(v any) string         { x, _ := v.(string); return x }
+func n(v any) int64 {
+	if f, ok := v.(float64); ok && f == float64(int64(f)) {
+		return int64(f)
+	}
+	return -1 // missing or not a whole number: never equals a price
+}
+
+// httpJSON does one provider call and decodes a JSON answer (1 MiB max).
+func httpJSON(c *http.Client, req *http.Request, out any) (int, error) {
+	resp, err := c.Do(req)
+	if err != nil {
+		return 0, err
+	}
+	defer resp.Body.Close()
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return resp.StatusCode, err
+	}
+	if out != nil && len(raw) > 0 {
+		if err := json.Unmarshal(raw, out); err != nil {
+			return resp.StatusCode, fmt.Errorf("%s %s: HTTP %d, not JSON", req.Method, req.URL.Path, resp.StatusCode)
+		}
+	}
+	if resp.StatusCode/100 != 2 {
+		return resp.StatusCode, fmt.Errorf("%s %s: HTTP %d", req.Method, req.URL.Path, resp.StatusCode)
+	}
+	return resp.StatusCode, nil
+}
+
+// Razorpay (INR: UPI, cards, netbanking, wallets).
 type Razorpay struct {
 	keyID, keySecret, webhookSecret string
 	API                             string
 	Client                          *http.Client
+	// Fetch re-reads a payment (replaced in tests).
+	Fetch func(id string) (Payment, error)
+	// Create makes an order (replaced in tests).
+	Create func(amount int64, currency, receipt string, notes map[string]string) (string, error)
 }
 
 // NewRazorpay needs the key id, key secret and webhook secret.
@@ -71,14 +124,17 @@ func NewRazorpay(keyID, keySecret, webhookSecret string) (*Razorpay, error) {
 	if keyID == "" || keySecret == "" || webhookSecret == "" {
 		return nil, errors.New("Razorpay needs key id, key secret and webhook secret")
 	}
-	return &Razorpay{keyID, keySecret, webhookSecret, "https://api.razorpay.com/v1", &http.Client{Timeout: 20 * time.Second}}, nil
+	r := &Razorpay{keyID: keyID, keySecret: keySecret, webhookSecret: webhookSecret, API: "https://api.razorpay.com/v1",
+		Client: &http.Client{Timeout: 20 * time.Second}}
+	r.Fetch, r.Create = r.fetchPayment, r.createOrder
+	return r, nil
 }
 
 // Name of the provider.
 func (r *Razorpay) Name() string { return "razorpay" }
 
-// KeyID is public (the checkout page needs it).
-func (r *Razorpay) KeyID() string { return r.keyID }
+// Currencies sold through Razorpay.
+func (r *Razorpay) Currencies() []string { return []string{"INR"} }
 
 func (r *Razorpay) call(method, path string, body any, out any) error {
 	var rd io.Reader
@@ -92,23 +148,11 @@ func (r *Razorpay) call(method, path string, body any, out any) error {
 	}
 	req.Header.Set("Authorization", "Basic "+base64.StdEncoding.EncodeToString([]byte(r.keyID+":"+r.keySecret)))
 	req.Header.Set("Content-Type", "application/json")
-	resp, err := r.Client.Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-	if err != nil {
-		return err
-	}
-	if resp.StatusCode/100 != 2 {
-		return fmt.Errorf("razorpay %s %s: HTTP %d", method, path, resp.StatusCode)
-	}
-	return json.Unmarshal(raw, out)
+	_, err = httpJSON(r.Client, req, out)
+	return err
 }
 
-// CreateOrder creates a Razorpay order.
-func (r *Razorpay) CreateOrder(amount int64, currency, receipt string, notes map[string]string) (string, error) {
+func (r *Razorpay) createOrder(amount int64, currency, receipt string, notes map[string]string) (string, error) {
 	if len(receipt) > 40 {
 		receipt = receipt[:40]
 	}
@@ -123,48 +167,50 @@ func (r *Razorpay) CreateOrder(amount int64, currency, receipt string, notes map
 	return out.ID, nil
 }
 
-// VerifyCheckout checks the browser callback signature: HMAC(key secret, "order|payment").
-func (r *Razorpay) VerifyCheckout(orderID, paymentID, signature string) bool {
-	return equal(hmacHex(r.keySecret, []byte(orderID+"|"+paymentID)), signature)
+// CreateOrder creates a Razorpay order; the pay page opens Razorpay Checkout with the key id.
+func (r *Razorpay) CreateOrder(o Order) (Created, error) {
+	id, err := r.Create(o.Amount, o.Currency, o.ID, map[string]string{"tenant_id": o.TenantID, "plan": o.Plan, "cycle": o.Cycle})
+	return Created{id, map[string]string{"key_id": r.keyID}}, err
 }
 
-// VerifyWebhook checks the webhook signature over the raw body.
-func (r *Razorpay) VerifyWebhook(raw []byte, signature string) bool {
-	return equal(hmacHex(r.webhookSecret, raw), signature)
-}
-
-// FetchPayment re-reads a payment from Razorpay (never trust the browser).
-func (r *Razorpay) FetchPayment(id string) (Payment, error) {
+func (r *Razorpay) fetchPayment(id string) (Payment, error) {
 	var p Payment
 	err := r.call("GET", "/payments/"+id, nil, &p)
 	return p, err
 }
 
-func m(v any) map[string]any { x, _ := v.(map[string]any); return x }
-func s(v any) string         { x, _ := v.(string); return x }
-func n(v any) int64 {
-	if f, ok := v.(float64); ok && f == float64(int64(f)) {
-		return int64(f)
+// Confirm checks the browser callback signature HMAC(key secret, "order|payment"), then re-reads the payment.
+func (r *Razorpay) Confirm(orderID string, params map[string]string) (Payment, error) {
+	pid := params["razorpay_payment_id"]
+	if !equal(hmacHex(r.keySecret, []byte(orderID+"|"+pid)), params["razorpay_signature"]) {
+		return Payment{}, ErrSignature
 	}
-	return -1 // missing or not a whole number: never equals a price
+	return r.Fetch(pid)
 }
 
-// ParseEvent normalises a Razorpay webhook.
-func (r *Razorpay) ParseEvent(body map[string]any) Event {
+// Webhook verifies X-Razorpay-Signature over the raw body.
+func (r *Razorpay) Webhook(raw []byte, h http.Header) (Event, error) {
+	if !equal(hmacHex(r.webhookSecret, raw), h.Get("X-Razorpay-Signature")) {
+		return Event{}, ErrSignature
+	}
+	var body map[string]any
+	if json.Unmarshal(raw, &body) != nil {
+		return Event{}, errors.New("webhook body is not JSON")
+	}
 	ev := s(body["event"])
 	payload := m(body["payload"])
 	pay := m(m(payload["payment"])["entity"])
-	if len(ev) > 7 && ev[:7] == "refund." {
+	out := Event{ID: h.Get("X-Razorpay-Event-Id"), Type: "ignored"}
+	switch {
+	case len(ev) > 7 && ev[:7] == "refund.":
 		ref := m(m(payload["refund"])["entity"])
-		pid := s(ref["payment_id"])
-		if pid == "" {
-			pid = s(pay["id"])
+		out.Type, out.PaymentID, out.Amount, out.Currency = "refund", s(ref["payment_id"]), n(ref["amount"]), s(ref["currency"])
+		if out.PaymentID == "" {
+			out.PaymentID = s(pay["id"])
 		}
-		return Event{Type: "refund", PaymentID: pid, Amount: n(ref["amount"]), Currency: s(ref["currency"])}
+	case ev == "payment.captured" || ev == "order.paid":
+		out.Type, out.PaymentID, out.OrderID = "paid", s(pay["id"]), s(pay["order_id"])
+		out.Amount, out.Currency, out.Status = n(pay["amount"]), s(pay["currency"]), s(pay["status"])
 	}
-	if ev == "payment.captured" || ev == "order.paid" {
-		return Event{Type: "paid", PaymentID: s(pay["id"]), OrderID: s(pay["order_id"]), Amount: n(pay["amount"]),
-			Currency: s(pay["currency"]), Status: s(pay["status"])}
-	}
-	return Event{Type: "ignored"}
+	return out, nil
 }

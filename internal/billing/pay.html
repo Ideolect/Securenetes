@@ -7,13 +7,15 @@
 <style>
   body { font: 16px/1.5 system-ui, sans-serif; max-width: 860px; margin: 2rem auto; padding: 0 1rem; color: #1a1a1a; }
   h1 { margin-bottom: .25rem; } .sub { color: #555; margin-top: 0; }
-  .plans { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: .75rem; margin: 1.5rem 0; }
-  .plan { border: 1px solid #ccc; border-radius: 10px; padding: 1rem; cursor: pointer; }
-  .plan.sel { border: 2px solid #0b5; background: #f3fff7; }
-  .plan h3 { margin: 0; } .price { font-size: 1.3rem; font-weight: 600; } .for, .feat { font-size: .85rem; color: #555; }
+  .plans, .methods { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: .75rem; margin: 1rem 0; }
+  .card { border: 1px solid #ccc; border-radius: 10px; padding: 1rem; cursor: pointer; background: #fff; text-align: left; font: inherit; color: inherit; }
+  .card.sel { border: 2px solid #0b5; background: #f3fff7; }
+  .card h3 { margin: 0; } .price { font-size: 1.3rem; font-weight: 600; } .for, .feat, .note { font-size: .85rem; color: #555; }
   label { display: block; margin: .75rem 0 .25rem; font-weight: 600; }
   input, select { width: 100%; padding: .55rem; font: inherit; box-sizing: border-box; }
-  button { margin-top: 1rem; padding: .7rem 1.4rem; font: inherit; font-weight: 600; background: #0b5; color: #fff; border: 0; border-radius: 8px; cursor: pointer; }
+  .go { margin-top: 1rem; padding: .7rem 1.4rem; font: inherit; font-weight: 600; background: #0b5; color: #fff; border: 0; border-radius: 8px; cursor: pointer; }
+  #upi { display: none; border: 1px dashed #0b5; border-radius: 10px; padding: 1rem; margin-top: 1rem; }
+  #upi a.paylink { display: inline-block; margin: .5rem 0; padding: .6rem 1rem; background: #222; color: #fff; border-radius: 8px; text-decoration: none; }
   #out { margin-top: 1.5rem; white-space: pre-wrap; word-break: break-all; font-family: ui-monospace, monospace; font-size: .85rem; }
   .err { color: #b00; } .ok { color: #070; }
 </style>
@@ -22,37 +24,68 @@
 <h1>Unlock Securenetes for your company</h1>
 <p class="sub">Pay once per cycle; every machine and cluster with your licence unlocks.</p>
 
+<label for="cycle">Billing cycle</label>
+<select id="cycle"></select>
 <div class="plans" id="plans"></div>
 
-<label for="cycle">Billing cycle</label>
-<select id="cycle"><option value="monthly">Monthly</option><option value="yearly">Yearly</option></select>
+<label>Pay with</label>
+<div class="methods" id="methods"></div>
 
 <label for="key">Company API key (snk_…)</label>
 <input id="key" type="password" autocomplete="off" placeholder="snk_...">
 
-<button id="pay">Pay and unlock</button>
+<button class="go" id="pay">Pay and unlock</button>
+
+<div id="upi">
+  <div><b>Pay <span id="upiamt"></span> by UPI</b></div>
+  <a class="paylink" id="upilink" href="#">Open UPI app</a>
+  <div class="note">or pay to UPI ID <b id="upivpa"></b> (<span id="upipayee"></span>) from any UPI app, exact amount.</div>
+  <label for="utr">After paying: 12-digit UTR / UPI reference</label>
+  <input id="utr" inputmode="numeric" maxlength="12" placeholder="123456789012">
+  <button class="go" id="claim">I have paid</button>
+  <div class="note">Access unlocks as soon as the payment is seen in the bank (manual check).</div>
+</div>
 <div id="out"></div>
 
 <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
 <script>
-let plans = [], chosen = null;
+let plans = [], methods = [], chosen = null, method = null, upiOrder = null;
 const $ = id => document.getElementById(id);
 const out = (text, cls) => { $("out").className = cls || ""; $("out").textContent = text; };
-const rupees = p => "₹" + (p / 100).toLocaleString("en-IN");
+const money = (minor, cur) => (cur === "USD" ? "$" : "₹") + (minor / 100).toLocaleString(cur === "USD" ? "en-US" : "en-IN", { minimumFractionDigits: minor % 100 ? 2 : 0 });
+const label = { razorpay: "Razorpay (UPI, cards, netbanking)", upi: "UPI direct", stripe: "Stripe (cards)", paypal: "PayPal (outside India, USD)" };
+const per = { monthly: "/mo", yearly: "/yr", day: " / 1 day" };
+
+function currencies() { const m = methods.find(x => x.id === method); return m ? m.currencies : ["INR"]; }
+function priceOf(p) {
+  const cyc = $("cycle").value;
+  for (const c of currencies()) { if (p.prices[c] && p.prices[c][cyc] !== undefined) return [p.prices[c][cyc], c]; }
+  return null;
+}
 
 function draw() {
-  const cyc = $("cycle").value, box = $("plans");
-  box.replaceChildren();
-  plans.filter(p => p.prices[cyc]).forEach(p => {
-    const d = document.createElement("div");
-    d.className = "plan" + (chosen === p.id ? " sel" : "");
+  const box = $("plans"); box.replaceChildren();
+  plans.forEach(p => {
+    const pr = priceOf(p); if (!pr) return;
+    const d = document.createElement("button");
+    d.type = "button"; d.className = "card" + (chosen === p.id ? " sel" : "");
     const h = document.createElement("h3"); h.textContent = p.name;
-    const pr = document.createElement("div"); pr.className = "price"; pr.textContent = rupees(p.prices[cyc]) + (cyc === "monthly" ? "/mo" : "/yr");
+    const v = document.createElement("div"); v.className = "price"; v.textContent = money(pr[0], pr[1]) + per[$("cycle").value];
     const f = document.createElement("div"); f.className = "for"; f.textContent = "For: " + p.for;
     const ft = document.createElement("div"); ft.className = "feat"; ft.textContent = p.features.join(" · ");
-    d.append(h, pr, f, ft);
+    d.append(h, v, f, ft);
     d.onclick = () => { chosen = p.id; draw(); };
     box.append(d);
+  });
+  const mb = $("methods"); mb.replaceChildren();
+  methods.forEach(m => {
+    const d = document.createElement("button");
+    d.type = "button"; d.className = "card" + (method === m.id ? " sel" : "");
+    const h = document.createElement("h3"); h.textContent = label[m.id] || m.id;
+    const n = document.createElement("div"); n.className = "note"; n.textContent = m.currencies.join(", ") + (m.manual_confirmation ? " · confirmed by us" : "");
+    d.append(h, n);
+    d.onclick = () => { method = m.id; chosen = null; draw(); };
+    mb.append(d);
   });
 }
 
@@ -64,35 +97,62 @@ async function api(path, body) {
   return j;
 }
 
-$("cycle").onchange = draw;
+function unlocked(res) {
+  out("Unlocked: " + res.tenant.plan + " plan until " + new Date(res.tenant.period_end * 1000).toISOString().slice(0, 10) +
+      "\n\nOn each machine run:\n  securenetes license activate '" + res.license + "'" +
+      "\n\nor set SECURENETES_BILLING_URL + SECURENETES_API_KEY and run: securenetes license pull", "ok");
+}
+
+$("cycle").onchange = () => { chosen = null; draw(); };
 $("pay").onclick = async () => {
-  if (!chosen) return out("Choose a plan first.", "err");
+  if (!method) return out("Choose how to pay.", "err");
+  if (!chosen) return out("Choose a plan.", "err");
   if (!$("key").value.trim().startsWith("snk_")) return out("Enter your company API key.", "err");
   try {
-    const o = await api("/v1/checkout", { plan: chosen, cycle: $("cycle").value });
+    const o = await api("/v1/checkout", { plan: chosen, cycle: $("cycle").value, method });
+    if (method === "upi") {
+      upiOrder = o.order_id;
+      $("upiamt").textContent = "₹" + o.client.amount;
+      $("upivpa").textContent = o.client.vpa;
+      $("upipayee").textContent = o.client.payee;
+      $("upilink").href = o.client.uri;
+      $("upi").style.display = "block";
+      return out("Order " + o.order_id + ": pay the exact amount, then enter the UTR.");
+    }
+    if (o.client.url) { out("Taking you to " + (label[method] || method) + "…"); window.location.href = o.client.url; return; }
     new Razorpay({
-      key: o.key_id, amount: o.amount, currency: o.currency, order_id: o.provider_order_id,
+      key: o.client.key_id, amount: o.amount, currency: o.currency, order_id: o.provider_order_id,
       name: "Securenetes", description: o.plan + " (" + o.cycle + ")",
       prefill: { name: o.name, email: o.email },
       handler: async resp => {
         out("Verifying payment…");
-        try {
-          const res = await api("/v1/checkout/confirm", resp);
-          out("Unlocked: " + res.tenant.plan + " plan until " +
-              new Date(res.tenant.period_end * 1000).toISOString().slice(0, 10) +
-              "\n\nOn each machine run:\n  securenetes license activate '" + res.license + "'" +
-              "\n\nor set SECURENETES_BILLING_URL + SECURENETES_API_KEY and run: securenetes license pull", "ok");
-        } catch (e) {
-          out("Payment received but not confirmed yet: " + e.message +
-              "\nIt will unlock automatically within a few minutes (server webhook). Then run: securenetes license pull", "err");
-        }
+        try { unlocked(await api("/v1/checkout/confirm", resp)); }
+        catch (e) { out("Payment received but not confirmed yet: " + e.message + "\nIt unlocks automatically within a few minutes (server webhook). Then run: securenetes license pull", "err"); }
       },
       modal: { ondismiss: () => out("Payment cancelled.", "err") }
     }).open();
   } catch (e) { out(e.message, "err"); }
 };
 
-fetch("/v1/plans").then(r => r.json()).then(j => { plans = j.plans; draw(); });
+$("claim").onclick = async () => {
+  const utr = $("utr").value.trim();
+  if (!/^[0-9]{12}$/.test(utr)) return out("UTR is the 12-digit number in your UPI app's payment details.", "err");
+  try { const r = await api("/v1/checkout/upi-claim", { order_id: upiOrder, utr }); out(r.status + ": " + r.next, "ok"); }
+  catch (e) { out(e.message, "err"); }
+};
+
+if (new URLSearchParams(location.search).get("cancelled")) out("Payment cancelled.", "err");
+fetch("/v1/plans").then(r => r.json()).then(j => {
+  plans = j.plans; methods = j.methods || [];
+  method = methods.length ? methods[0].id : null;
+  const cycles = new Set(); plans.forEach(p => Object.values(p.prices).forEach(c => Object.keys(c).forEach(k => cycles.add(k))));
+  ["day", "monthly", "yearly"].filter(c => cycles.has(c)).forEach(c => {
+    const o = document.createElement("option"); o.value = c; o.textContent = { day: "1 day (payment test)", monthly: "Monthly", yearly: "Yearly" }[c];
+    $("cycle").append(o);
+  });
+  if (!methods.length) out("No payment method is configured on this server yet.", "err");
+  draw();
+});
 </script>
 </body>
 </html>

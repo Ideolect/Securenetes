@@ -29,6 +29,17 @@ var PublicKeys = map[string]string{
 	// "sn-2026-12": "PASTE_PUBLIC_KEY_FROM_KEYGEN",
 }
 
+// BuildKID and BuildPublicKey add one more trusted key at build time (the release build, not the environment):
+//
+//	go build -ldflags "-X .../internal/license.BuildKID=sn-2026-12 -X .../internal/license.BuildPublicKey=BASE64"
+var BuildKID, BuildPublicKey string
+
+func init() {
+	if BuildKID != "" && BuildPublicKey != "" {
+		PublicKeys[BuildKID] = BuildPublicKey
+	}
+}
+
 // FreeFeatures are what every user gets.
 var FreeFeatures = []string{"scan", "viz", "json", "intel"}
 
