@@ -1,0 +1,57 @@
+# Linux hosts pack: how attackers get onto a server and become root there.
+# Read with `securenetes collect host` (read-only); every heal below is tested on a same-OS mirror of the host
+# (`securenetes prove HOST.snhost.json`) before the heal script reaches the real host.
+# Rules: HOST001 (T1021.004), HOST002 (T1078.003), HOST003 (T1548.003), HOST004 (T1548.001), HOST005 (T1222.002).
+pack: hosts
+domain: hosts
+collector: "host snapshot (`securenetes collect host` on each Linux host)"
+
+techniques:
+  - {id: T1021.004, name: "Remote Services: SSH (root with a password)", tactic: "Lateral Movement",
+     approach: "Logs in to SSH as root with a guessed, sprayed or leaked password and owns the host at once.",
+     detect: "sshd auth logs (failed and accepted root logins)"}
+  - {id: T1078.003, name: "Valid Accounts: Local Accounts (no password)", tactic: "Initial Access",
+     approach: "Logs in to a local account that has an empty password, over SSH or at the console.",
+     detect: "auth logs: logins without a password"}
+  - {id: T1548.003, name: "Abuse Elevation Control: Sudo (NOPASSWD ALL)", tactic: "Privilege Escalation",
+     approach: "From any foothold in the account, runs sudo without a password and gets root.",
+     detect: "sudo logs (auth.log / journal) for root commands"}
+  - {id: T1548.001, name: "Abuse Elevation Control: Setuid binary (GTFOBins)", tactic: "Privilege Escalation",
+     approach: "Runs a setuid-root find, env, python, perl or shell to start a root shell (GTFOBins).",
+     detect: "auditd: execve with euid 0 from a user session"}
+  - {id: T1222.002, name: "File Permissions Modification: world-writable system file", tactic: "Privilege Escalation",
+     approach: "Appends a uid-0 account to a world-writable /etc/passwd, or rewrites sudoers, crontab or sshd_config.",
+     detect: "file integrity monitoring on /etc"}
+
+heal_tools:
+  "Securenetes host heal": {layer: host, url: "https://github.com/mzpworkspace/securenetes",
+    note: "heal script per host, proven on a same-OS mirror first; dry run by default, --apply with approval"}
+  auditd: {layer: kernel, url: "https://github.com/linux-audit/audit-userspace",
+    note: "kernel audit of execve, setuid and changes to /etc"}
+  fail2ban: {layer: host, url: "https://github.com/fail2ban/fail2ban", note: "bans sources that fail SSH logins"}
+
+attack_tools:
+  GTFOBins: {tactic: Privilege Escalation, techniques: [T1548.001, T1548.003], url: "https://gtfobins.github.io"}
+  traitor: {tactic: Privilege Escalation, techniques: [T1548.001, T1548.003, T1222.002], url: "https://github.com/liamg/traitor"}
+  SUDO_KILLER: {tactic: Privilege Escalation, techniques: [T1548.003], url: "https://github.com/TH3xACE/SUDO_KILLER"}
+  ncrack: {tactic: Credential Access, techniques: [T1021.004, T1110], url: "https://nmap.org/ncrack/"}
+  Patator: {tactic: Credential Access, techniques: [T1021.004, T1078.003, T1110], url: "https://github.com/lanjelot/patator"}
+
+heal:
+  T1021.004:
+    - ["Securenetes host heal", prevent, approval, "PermitRootLogin prohibit-password at the top of sshd_config, checked with sshd -t"]
+    - ["fail2ban", prevent, auto, "ban sources that keep failing SSH logins"]
+    - ["Wazuh", detect, auto, "alert on root SSH logins and password spraying"]
+  T1078.003:
+    - ["Securenetes host heal", prevent, approval, "lock accounts without a password and set PermitEmptyPasswords no"]
+    - ["Wazuh", detect, auto, "alert on logins to accounts without a password"]
+  T1548.003:
+    - ["Securenetes host heal", prevent, approval, "remove NOPASSWD from ALL rules (visudo -c checked); sudo asks for the password"]
+    - ["auditd", detect, auto, "log every command run through sudo"]
+  T1548.001:
+    - ["Securenetes host heal", prevent, approval, "chmod u-s on binaries that start a root shell"]
+    - ["auditd", detect, auto, "alert on execve with euid 0 from user sessions"]
+    - ["osquery", detect, auto, "list setuid binaries fleet-wide; alert on new ones"]
+  T1222.002:
+    - ["Securenetes host heal", prevent, approval, "chmod o-w on /etc/passwd, shadow, group, sudoers, crontab, sshd_config"]
+    - ["File integrity monitoring", detect, auto, "alert on changes to account and sudo files"]

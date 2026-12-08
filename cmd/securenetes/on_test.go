@@ -170,3 +170,51 @@ func TestRealMirrorThenApplyHealsTheRealFiles(t *testing.T) {
 		t.Fatalf("real files must have fewer holes: %d -> %d", before, after)
 	}
 }
+
+func TestHostsPackHealsWithAScriptAndKeepsTheHost(t *testing.T) {
+	tok := businessLicence(t)
+	out := t.TempDir()
+	src := "../../examples/hosts/web-01.snhost.json"
+	before, _ := os.ReadFile(src)
+	// no Docker here on purpose: the mirror stage must say so, never pass
+	r := runOn(t, "--license", tok, "--out", out, "--docker", "/nonexistent/docker", "../../examples/hosts")
+	st := status(r)
+	if r.Packs["hosts"]["status"] != "on" || st["scan"] != "done" || st["heal"] != "done" || st["mirror"] != "skipped" {
+		t.Fatalf("got %+v %+v", r.Packs, r.Stages)
+	}
+	var scan, heal string
+	for _, s := range r.Stages {
+		switch s.Name {
+		case "scan":
+			scan = s.Summary
+		case "heal":
+			heal = s.Summary
+		}
+	}
+	if !strings.Contains(scan, "5 Linux host holes") || !strings.Contains(heal, "5 Linux host holes healed by a script") {
+		t.Fatalf("scan %q heal %q", scan, heal)
+	}
+	script, err := os.ReadFile(filepath.Join(out, "hosts", "heal-web-01.sh"))
+	if err != nil || !strings.Contains(string(script), "PermitRootLogin prohibit-password") {
+		t.Fatalf("heal script: %v", err)
+	}
+	r = runOn(t, "--license", tok, "--out", out, "--docker", "/nonexistent/docker", "--apply", "../../examples/hosts")
+	if status(r)["apply"] != "failed" {
+		t.Fatal("without a passed mirror nothing may be applied")
+	}
+	after, _ := os.ReadFile(src)
+	if !bytes.Equal(before, after) {
+		t.Fatal("the snapshot is evidence: it never changes")
+	}
+}
+
+func TestHostEvidenceWithoutSnapshotWaitsForTheCollector(t *testing.T) {
+	tok := businessLicence(t)
+	dir := t.TempDir()
+	_ = os.MkdirAll(filepath.Join(dir, "ssh"), 0o755)
+	_ = os.WriteFile(filepath.Join(dir, "ssh", "sshd_config"), []byte("PermitRootLogin yes\n"), 0o644)
+	r := runOn(t, "--license", tok, "--out", t.TempDir(), dir)
+	if r.Packs["hosts"]["status"] != "collector needed" {
+		t.Fatalf("a config file alone is not a read host: %+v", r.Packs["hosts"])
+	}
+}

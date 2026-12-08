@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/mzpworkspace/securenetes/internal/heal"
+	"github.com/mzpworkspace/securenetes/internal/host"
 	"github.com/mzpworkspace/securenetes/internal/intel"
 	"github.com/mzpworkspace/securenetes/internal/k8s"
 	"github.com/mzpworkspace/securenetes/internal/license"
@@ -125,7 +126,7 @@ func cmdOn(c *ctx, args []string, lockGiven bool) (int, error) {
 			ev = ev[:3]
 		}
 		info := map[string]any{"status": "on", "evidence": ev}
-		if p.Status() == pack.Ready {
+		if pack.StatusOf(p, prof.Evidence[p.Name()]) == pack.Ready {
 			ready = append(ready, p.Name())
 			readyPack[p.Name()] = p
 		} else {
@@ -165,8 +166,12 @@ func cmdOn(c *ctx, args []string, lockGiven bool) (int, error) {
 	if readyPack["deps"] != nil && !o.b["online"] {
 		note = " (advisories not checked: add --online)"
 	}
-	r.add("scan", "done", fmt.Sprintf("%d Kubernetes, %d CI/CD, %d dependency holes%s", len(before["kubernetes"]),
-		len(before["cicd"]), len(before["deps"]), note))
+	hostNote := ""
+	if readyPack["hosts"] != nil {
+		hostNote = fmt.Sprintf(", %d Linux host holes", len(before["hosts"]))
+	}
+	r.add("scan", "done", fmt.Sprintf("%d Kubernetes, %d CI/CD, %d dependency holes%s%s", len(before["kubernetes"]),
+		len(before["cicd"]), len(before["deps"]), hostNote, note))
 
 	// 4 HEAL (to a copy; the originals are untouched)
 	if !c.ent.Allows("fix") {
@@ -207,8 +212,15 @@ func cmdOn(c *ctx, args []string, lockGiven bool) (int, error) {
 		}
 		return len(heals[n].Healed)
 	}
-	r.add("heal", "done", fmt.Sprintf("healed %d Kubernetes and %d CI/CD holes in %s; %d need a person",
-		count("kubernetes"), count("cicd"), out, nManual), manual...)
+	hostSum := ""
+	if hh := heals["hosts"]; hh != nil {
+		for _, w := range hh.Written {
+			manual = append(manual, "host heal script: "+w)
+		}
+		hostSum = fmt.Sprintf("; %d Linux host holes healed by a script a person runs on the host", len(hh.Manual))
+	}
+	r.add("heal", "done", fmt.Sprintf("healed %d Kubernetes and %d CI/CD holes in %s; %d need a person%s",
+		count("kubernetes"), count("cicd"), out, nManual, hostSum), manual...)
 
 	// 4b DEFEND: runtime defences fight the attack while the fix is reviewed
 	var docs, fixedDocs []k8s.Doc
@@ -315,6 +327,13 @@ func cmdOn(c *ctx, args []string, lockGiven bool) (int, error) {
 				results = append(results, all)
 			}
 		}
+		if heals["hosts"] != nil && len(heals["hosts"].Written) > 0 {
+			ok, d := proveHosts(roots, o.str("docker"))
+			detail = append(detail, d...)
+			if ok != nil {
+				results = append(results, *ok)
+			}
+		}
 		if len(results) == 0 {
 			r.add("mirror", "skipped", "no mirror on this machine: run tools/mirror-plane.sh start and/or install "+
 				"Docker, then run again", detail...)
@@ -361,7 +380,11 @@ func cmdOn(c *ctx, args []string, lockGiven bool) (int, error) {
 				ids = append(ids, k)
 			}
 			sort.Strings(ids)
-			r.add("lock", "done", fmt.Sprintf("locked %d rules in %s: a new change that brings one back fails", len(ids), lp), ids...)
+			msg := fmt.Sprintf("locked %d rules in %s: a new change that brings one back fails", len(ids), lp)
+			if heals["hosts"] != nil {
+				msg += "; host holes are not locked yet: after the script runs, `collect host` again and they must be gone"
+			}
+			r.add("lock", "done", msg, ids...)
 		}
 	}
 
@@ -384,9 +407,65 @@ func cmdOn(c *ctx, args []string, lockGiven bool) (int, error) {
 			}
 		}
 		r.Applied = true
-		r.add("apply", "done", fmt.Sprintf("healed %d real files (proven in the mirror first)", len(written)), written...)
+		nFiles := len(written)
+		if hh := heals["hosts"]; hh != nil {
+			for _, w := range hh.Written {
+				written = append(written, "run on its host, with your approval: sudo sh "+filepath.Base(w)+" --apply ("+w+")")
+			}
+		}
+		r.add("apply", "done", fmt.Sprintf("healed %d real files (proven in the mirror first)", nFiles), written...)
 	}
 	return finishOn(c, r, o), nil
+}
+
+// proveHosts rebuilds every snapshotted host in Docker and proves its heal script there. ok is nil when
+// there is no Docker to run the mirror on.
+func proveHosts(roots []string, docker string) (*bool, []string) {
+	var detail []string
+	files := host.Find(roots)
+	m, err := prove.New(docker)
+	if err != nil {
+		return nil, []string{"host mirror: docker not installed"}
+	}
+	if !m.Available() {
+		return nil, []string{"host mirror: docker daemon not reachable"}
+	}
+	if err := m.Open(); err != nil {
+		f := false
+		return &f, []string{"host mirror: " + err.Error()}
+	}
+	defer m.Close()
+	all := true
+	for _, f := range files {
+		s, err := host.Load(f)
+		if err != nil {
+			all = false
+			detail = append(detail, "host mirror: "+err.Error())
+			continue
+		}
+		proofs, h, err := prove.ProveHost(m, s, host.Script(s))
+		m.CloseHost(h)
+		if err != nil {
+			all = false
+			detail = append(detail, "host mirror "+s.Hostname+": "+err.Error())
+			continue
+		}
+		for _, p := range proofs {
+			all = all && p.Proven
+			word := "HOLD"
+			if p.Proven {
+				word = "PROVEN"
+			}
+			detail = append(detail, fmt.Sprintf("%s %s %s: attack %s -> %s, health %s", word, p.Target, p.Hole,
+				p.AttackBefore, p.AttackAfter, p.HealthAfter))
+		}
+		if h != nil {
+			for _, d := range h.Differences {
+				detail = append(detail, "host mirror "+s.Hostname+" differs: "+d)
+			}
+		}
+	}
+	return &all, detail
 }
 
 func finishOn(c *ctx, r onResult, o opts) int {
@@ -464,6 +543,16 @@ func cmdAuto(c *ctx, args []string) (int, error) {
 			}
 		case "databases":
 			// shown from the evidence; their rules run in the Kubernetes pack
+		case "hosts":
+			if pack.StatusOf(p, prof.Evidence["hosts"]) == pack.Ready {
+				f, err := p.Scan(o.pos, po)
+				if err != nil {
+					return 0, err
+				}
+				packs["hosts"] = map[string]any{"holes": len(f)}
+				break
+			}
+			fallthrough
 		default:
 			n, steps := 0, 0
 			for _, t := range intel.Techniques {
@@ -592,10 +681,11 @@ func cmdRespond(c *ctx, args []string) (int, error) {
 	return exitOK, nil
 }
 
-// cmdProve duplicates databases and internet-facing apps in Docker: attack, heal, attack again, check health.
+// cmdProve duplicates databases, internet-facing apps and Linux hosts (from snapshots) in Docker:
+// attack, heal, attack again, check health.
 func cmdProve(c *ctx, args []string) (int, error) {
-	o, err := parse(spec{bools: []string{"json", "no-waf"}, strs: map[string]string{"docker": ""}, minPos: 1,
-		usage: "securenetes prove PATH... [--docker 'sudo docker'] [--no-waf] [--json]"}, args, nil)
+	o, err := parse(spec{bools: []string{"json", "no-waf"}, strs: map[string]string{"docker": "", "out": "securenetes-healed"},
+		minPos: 1, usage: "securenetes prove PATH|HOST.snhost.json... [--docker 'sudo docker'] [--out DIR] [--no-waf] [--json]"}, args, nil)
 	if err != nil {
 		return 0, err
 	}
@@ -606,6 +696,7 @@ func cmdProve(c *ctx, args []string) (int, error) {
 	if err != nil {
 		return 0, err
 	}
+	snapFiles := host.Find(o.pos)
 	m, err := prove.New(o.str("docker"))
 	if err != nil {
 		return 0, refuse("install Docker (or pass --docker 'sudo docker') to run the mirror.", err.Error())
@@ -617,10 +708,40 @@ func cmdProve(c *ctx, args []string) (int, error) {
 		return 0, err
 	}
 	proofs, err := prove.Run(docs, m, !o.b["no-waf"])
-	m.Close()
 	if err != nil {
+		m.Close()
 		return 0, err
 	}
+	var scripts, diffs []string
+	for _, f := range snapFiles {
+		s, err := host.Load(f)
+		if err != nil {
+			m.Close()
+			return 0, err
+		}
+		script := host.Script(s)
+		ps, h, err := prove.ProveHost(m, s, script)
+		m.CloseHost(h)
+		if err != nil {
+			m.Close()
+			return 0, err
+		}
+		proofs = append(proofs, ps...)
+		for _, d := range h.Differences {
+			diffs = append(diffs, s.Hostname+": "+d)
+		}
+		dest := filepath.Join(o.str("out"), "hosts", "heal-"+strings.ReplaceAll(s.Hostname, "/", "_")+".sh")
+		if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+			m.Close()
+			return 0, err
+		}
+		if err := os.WriteFile(dest, []byte(script), 0o700); err != nil {
+			m.Close()
+			return 0, err
+		}
+		scripts = append(scripts, dest)
+	}
+	m.Close()
 	good := 0
 	for _, p := range proofs {
 		if p.Proven {
@@ -636,7 +757,8 @@ func cmdProve(c *ctx, args []string) (int, error) {
 		return code, nil
 	}
 	if len(proofs) == 0 {
-		fmt.Fprintln(c.stdout, "SOLUTION: nothing to prove here: no database without auth and no internet-facing web workload.")
+		fmt.Fprintln(c.stdout, "SOLUTION: nothing to prove here: no database without auth, no internet-facing web workload "+
+			"and no host hole (collect hosts with `securenetes collect host`).")
 		return exitOK, nil
 	}
 	fmt.Fprintf(c.stdout, "SOLUTION: ship the %d proven heal(s); hold the rest. Mirror: real containers, canary passwords, "+
@@ -648,6 +770,12 @@ func cmdProve(c *ctx, args []string) (int, error) {
 		}
 		fmt.Fprintf(c.stdout, "  %s %-28s %-38s attack %s -> %s, health %s  | heal: %s\n", mark, p.Target, p.Hole,
 			p.AttackBefore, p.AttackAfter, p.HealthAfter, p.Heal)
+	}
+	for _, d := range diffs {
+		fmt.Fprintf(c.stdout, "  mirror differs from the host: %s\n", d)
+	}
+	for _, sc := range scripts {
+		fmt.Fprintf(c.stdout, "  host heal (proven above; changes the live host only with your approval): sudo sh %s --apply\n", sc)
 	}
 	return code, nil
 }

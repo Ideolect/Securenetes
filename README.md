@@ -26,8 +26,8 @@ flowchart LR
     L --> AP[apply real files, only if the mirror passed]
   end
   subgraph packs
-    K[kubernetes] --- DB[databases] --- CI[cicd] --- DP[deps]
-    C[containers / cloud / hosts / windows-ad / iot: collector needed]
+    K[kubernetes] --- DB[databases] --- CI[cicd] --- DP[deps] --- HO[Linux hosts]
+    C[containers / cloud / windows-ad / iot: collector needed]
   end
   S -.-> packs
   plugin --> G[admission gate]
@@ -46,6 +46,7 @@ flowchart LR
 | Dependencies: npm, composer, pip, poetry, pipenv via OSV; same-major safe bumps | `deps PATH [--fix]` |
 | ATT&CK intel: 133 red-team tools + growing YAML catalog (IoT pack), heal plan per tool / many tools | `intel PATH`, `intel --tool A B C` |
 | Mirror: real API server judges heals and runtime defences; Docker attack → heal → re-attack | `verify`, `prove`, `mirror` |
+| Linux hosts: read-only snapshot (no hashes or keys), 5 rules (root SSH password, empty passwords, sudo NOPASSWD, GTFOBins setuid, world-writable system files); a same-OS mirror (Ubuntu, Debian, Amazon Linux, Rocky/RHEL, Alma, Fedora, Alpine) is attacked, healed by the real heal script, attacked again | `collect host`, `prove HOST.snhost.json`, `on` |
 | Fight back live: KubeArmor / Tetragon / NetworkPolicy quarantine / OWASP CRS WAF / respawn | `respond PATH [--compromised W]` |
 | Admission gate (ValidatingWebhook) | `gate --cert --key` |
 | Knowledge index (SQLite FTS5, Hinglish words), answers fixes first | `knowledge build`, `ask "..."` |
@@ -63,6 +64,8 @@ CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o securenetes ./cmd/securenet
 ./securenetes scan examples/vulnerable --json
 tools/mirror-plane.sh start                     # real API-server mirror (context sn-mirror)
 ./securenetes --license TOKEN on . --apply      # paid: heal passes the mirror, then the real files
+sudo ./securenetes collect host                 # on a Linux host: read-only snapshot <hostname>.snhost.json
+./securenetes --license TOKEN prove web-01.snhost.json   # same-OS mirror: attack, heal script, re-attack, health
 docker build -t securenetes .                   # 24 MB distroless image, non-root
 ```
 
@@ -76,6 +79,7 @@ Exit codes: `0` ok, `1` a heal or the mirror failed, `2` `--fail-on` hit, `3` a 
 | `SECURENETES_LICENSE` / `SECURENETES_LICENSE_FILE` | CLI, gate | licence token / file (default `~/.config/securenetes/license`) |
 | `SECURENETES_BILLING_URL`, `SECURENETES_API_KEY` | `license pull` | where to fetch this tenant's licence |
 | `SN_DOCKER` | `prove`, `on` | docker command, e.g. `sudo docker` |
+| `SN_MIRROR_BUILD_NETWORK`, `SN_MIRROR_CA` (+ standard `HTTPS_PROXY`) | host mirror builds | build network (e.g. `host` for a proxy on localhost) and a proxy CA certificate to trust |
 | `SN_SIGNING_KEY`, `SN_SIGNING_KID`, `SN_ADMIN_TOKEN`, `SN_DB` | `billing` | licence signing key (from `billing keygen`), admin token (32+), database |
 | `SN_PUBLIC_URL`, `SN_UPI_VPA`, `SN_UPI_NAME`, `SN_ENABLE_TEST_PLAN` | `billing` | return URL for Stripe/PayPal; direct UPI to your UPI ID; hidden ₹1/$1 test plan |
 | `RAZORPAY_*`, `STRIPE_SECRET_KEY` + `STRIPE_WEBHOOK_SECRET`, `PAYPAL_CLIENT_ID` + `PAYPAL_CLIENT_SECRET` + `PAYPAL_WEBHOOK_ID` (+ `PAYPAL_LIVE=1`) | `billing` | each payment provider is on only when its keys are set; see [deploy/billing](deploy/billing/README.md) |
@@ -114,7 +118,8 @@ internal/pack/       the plugin: packs say from the files whether they fit
 internal/rules/      Kubernetes rules + fixes          internal/cicd/  internal/deps/
 internal/graph/      attack graph, choke points        internal/intel/ ATT&CK, tools, heal layers, catalog
 internal/heal/       heal a copy, switch, lock         internal/mirror/ API-server twin, canaries, CRDs
-internal/prove/      Docker attack/heal mirror         internal/respond/ runtime defences
+internal/prove/      Docker attack/heal mirror (apps, databases, Linux hosts)   internal/respond/ runtime defences
+internal/host/       Linux host snapshot (read-only), rules, heal script
 internal/gate/       admission webhook                 internal/report/ PR Markdown
 internal/knowledge/  SQLite FTS5 index                 internal/visualize/ HTML attack graph
 internal/license/    Ed25519 licences, plans gating    internal/plans/  prices (paise)

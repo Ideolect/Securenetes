@@ -1,0 +1,116 @@
+{
+  "kind": "securenetes.host/v1",
+  "hostname": "web-01",
+  "taken": "2026-12-08T00:00:00Z",
+  "os": {
+    "id": "ubuntu",
+    "version_id": "24.04",
+    "name": "Ubuntu 24.04.1 LTS"
+  },
+  "users": [
+    {
+      "name": "root",
+      "uid": 0,
+      "gid": 0,
+      "home": "/root",
+      "shell": "/bin/bash",
+      "password": "set",
+      "groups": [
+        "root"
+      ]
+    },
+    {
+      "name": "daemon",
+      "uid": 1,
+      "gid": 1,
+      "home": "/usr/sbin",
+      "shell": "/usr/sbin/nologin",
+      "password": "locked",
+      "groups": [
+        "daemon"
+      ]
+    },
+    {
+      "name": "alice",
+      "uid": 1000,
+      "gid": 1000,
+      "home": "/home/alice",
+      "shell": "/bin/bash",
+      "password": "set",
+      "groups": [
+        "alice",
+        "sudo"
+      ]
+    },
+    {
+      "name": "bob",
+      "uid": 1001,
+      "gid": 1001,
+      "home": "/home/bob",
+      "shell": "/bin/bash",
+      "password": "set",
+      "groups": [
+        "bob",
+        "devs"
+      ]
+    },
+    {
+      "name": "guest",
+      "uid": 1002,
+      "gid": 1002,
+      "home": "/home/guest",
+      "shell": "/bin/bash",
+      "password": "empty",
+      "groups": [
+        "guest"
+      ]
+    },
+    {
+      "name": "svc",
+      "uid": 998,
+      "gid": 998,
+      "home": "/var/lib/svc",
+      "shell": "/usr/sbin/nologin",
+      "password": "locked",
+      "groups": [
+        "svc"
+      ]
+    }
+  ],
+  "sshd": [
+    {
+      "path": "/etc/ssh/sshd_config",
+      "content": "Include /etc/ssh/sshd_config.d/*.conf\nPermitRootLogin no\nPasswordAuthentication yes\nKbdInteractiveAuthentication no\nUsePAM yes\nSubsystem sftp /usr/lib/openssh/sftp-server\n"
+    },
+    {
+      "path": "/etc/ssh/sshd_config.d/50-cloud.conf",
+      "content": "PermitRootLogin yes\nPermitEmptyPasswords yes\n"
+    }
+  ],
+  "sshd_options": {
+    "kbdinteractiveauthentication": "no",
+    "passwordauthentication": "yes",
+    "permitemptypasswords": "yes",
+    "permitrootlogin": "yes",
+    "subsystem": "sftp",
+    "usepam": "yes"
+  },
+  "sudoers": [
+    {
+      "path": "/etc/sudoers",
+      "content": "Defaults env_reset\nDefaults secure_path=\"/usr/sbin:/usr/bin:/sbin:/bin\"\nroot ALL=(ALL:ALL) ALL\n%sudo ALL=(ALL:ALL) ALL\n@includedir /etc/sudoers.d\n"
+    },
+    {
+      "path": "/etc/sudoers.d/devs",
+      "content": "%devs ALL=(ALL) NOPASSWD: ALL\n"
+    }
+  ],
+  "sudo_readable": true,
+  "suid": [
+    "/usr/bin/find",
+    "/usr/bin/passwd"
+  ],
+  "world_writable": [
+    "/etc/passwd"
+  ]
+}

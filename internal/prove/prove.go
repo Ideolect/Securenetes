@@ -141,8 +141,14 @@ func (m *Mirror) EnsureImage(image string) bool {
 }
 
 func (m *Mirror) start(name, image string, env map[string]string, cmd ...string) (string, error) {
+	return m.startWith(name, image, nil, env, cmd...)
+}
+
+// startWith runs a container on the mirror network with extra `docker run` flags (e.g. --hostname).
+func (m *Mirror) startWith(name, image string, extra []string, env map[string]string, cmd ...string) (string, error) {
 	full := m.Net + "-" + name
 	args := []string{"run", "-d", "--name", full, "--network", m.Net, "--network-alias", name, "--label", label}
+	args = append(args, extra...)
 	for k, v := range env {
 		args = append(args, "-e", k+"="+v)
 	}
