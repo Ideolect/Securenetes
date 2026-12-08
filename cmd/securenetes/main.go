@@ -45,6 +45,8 @@ usage: securenetes [--license TOKEN|FILE] [--lock FILE] COMMAND ...
   verify   PATH... [--twin-context C]   dual-gate check of the heal before it ships
   prove    PATH...                      attack, heal and re-attack real duplicates in Docker
   respond  PATH... [--compromised W]    fight back live: runtime defences, quarantine, respawn
+  certify  PATH...                      Mirror Proof Certificate: proven heals, signed by Securenetes, public link
+  certificate verify FILE               check a certificate offline
   gate     [--port --cert --key]        admission webhook server
   license  status|activate|pull         plan this machine is on
   comment  REPORT.md                    create / update the one Securenetes PR comment (GitHub Action)
@@ -157,6 +159,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 		code, err = cmdLicense(c, rest, lic)
 	case "billing":
 		code, err = cmdBilling(c, rest)
+	case "certify":
+		code, err = cmdCertify(c, rest)
+	case "certificate":
+		code, err = cmdCertificate(c, rest)
 	case "api":
 		code, err = cmdAPI(c, rest)
 	case "comment":

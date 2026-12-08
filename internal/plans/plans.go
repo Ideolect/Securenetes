@@ -76,6 +76,16 @@ var Plans = map[string]Plan{
 		Prices: map[string]map[string]int64{"INR": {"day": 100}, "USD": {"day": 100}}, Hidden: true},
 }
 
+// Every paid plan comes with one gift: the Mirror Proof Certificate (`securenetes certify`).
+
+// Sharing: a company that brings another company gets
+var (
+	// ReferralCapacityPercent extra on every limit for its current billing period, when the shared company joins;
+	ReferralCapacityPercent = 50
+	// ReferralDays added to its paid period when the shared company pays for the first time.
+	ReferralDays = 15
+)
+
 // Get a plan by id.
 func Get(id string) (Plan, error) {
 	p, ok := Plans[id]

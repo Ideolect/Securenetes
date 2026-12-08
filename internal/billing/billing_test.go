@@ -802,3 +802,90 @@ func TestYearlyIsAlwaysTwentyPercentOff(t *testing.T) {
 		}
 	}
 }
+
+func TestSharingRewards(t *testing.T) {
+	e := setup(t) // e.t is the sharer
+	if _, err := e.svc.RecordManualPayment(e.t.ID, "pro", "monthly", price("pro", "monthly"), "UTR111111", "admin"); err != nil {
+		t.Fatal(err)
+	}
+	sharer, _ := e.svc.Tenant(e.t.ID)
+	ref, _ := e.svc.ReferralOf(e.t.ID)
+	if !strings.HasPrefix(ref.Code, "ref_") {
+		t.Fatal(ref)
+	}
+	if _, _, err := e.svc.CreateTenantReferred("X", "x@x.example", "", "ref_nope"); err == nil {
+		t.Fatal("unknown share code must be refused")
+	}
+	// the shared company joins: +50% capacity for the sharer's current billing period
+	joined, _, err := e.svc.CreateTenantReferred("Beta", "b@beta.example", "", ref.Code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tok, _ := e.svc.IssueLicense(e.t.ID)
+	if l := e.verify(t, tok)["limits"].(map[string]any); l["max_resources"].(float64) != 7_500 || l["max_clusters"].(float64) != 7 {
+		t.Fatal("+50% for sharing", l)
+	}
+	// it buys any plan: +15 days for the sharer, once
+	if _, err := e.svc.RecordManualPayment(joined.ID, "starter", "monthly", price("starter", "monthly"), "UTR222222", "admin"); err != nil {
+		t.Fatal(err)
+	}
+	if tn, _ := e.svc.Tenant(e.t.ID); tn.PeriodEnd != sharer.PeriodEnd+15*day {
+		t.Fatal("+15 days when the shared company buys", tn.PeriodEnd-sharer.PeriodEnd)
+	}
+	if _, err := e.svc.RecordManualPayment(joined.ID, "starter", "monthly", price("starter", "monthly"), "UTR333333", "admin"); err != nil {
+		t.Fatal(err)
+	}
+	if tn, _ := e.svc.Tenant(e.t.ID); tn.PeriodEnd != sharer.PeriodEnd+15*day {
+		t.Fatal("the reward is once per shared company, not per renewal")
+	}
+	if r, _ := e.svc.ReferralOf(e.t.ID); r.Joined != 1 || r.Paid != 1 {
+		t.Fatal(r)
+	}
+	// the bonus ends with the billing period
+	*e.clock = sharer.PeriodEnd + 16*day - 1
+	tok, _ = e.svc.IssueLicense(e.t.ID)
+	if l := e.verify(t, tok)["limits"].(map[string]any); l["max_resources"].(float64) != 5_000 {
+		t.Fatal("bonus capacity ends with the period it was given for", l)
+	}
+}
+
+func TestMirrorProofCertificate(t *testing.T) {
+	e := setup(t)
+	claim := CertClaim{Version: "dev", Resources: 9, Findings: 108, Healed: 52, Twin: "accepted",
+		Evidence: strings.Repeat("ab", 32), Proofs: []CertProof{{"Deployment/shop/cache", "SN040 Redis without a password",
+			"requirepass from a Secret", "WORKED", "BLOCKED", "PASS"}}}
+	if _, _, err := e.svc.IssueCertificate(e.t.ID, claim); status(err) != 402 {
+		t.Fatal("free companies get no certificate", err)
+	}
+	_, _ = e.svc.RecordManualPayment(e.t.ID, "starter", "monthly", price("starter", "monthly"), "UTR444444", "admin")
+	bad := claim
+	bad.Proofs = []CertProof{{"x", "y", "z", "WORKED", "WORKED", "PASS"}}
+	if _, _, err := e.svc.IssueCertificate(e.t.ID, bad); status(err) != 422 {
+		t.Fatal("an unproven heal is never certified", err)
+	}
+	id, tok, err := e.svc.IssueCertificate(e.t.ID, claim)
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, err := license.VerifyDoc(CertPrefix, tok, e.pubs)
+	if err != nil || doc["id"] != id || doc["tenant"] != e.t.ID {
+		t.Fatal(doc, err)
+	}
+	if _, err := license.VerifyDoc(CertPrefix, strings.Replace(tok, ".", ".x", 1), e.pubs); err == nil {
+		t.Fatal("an edited certificate must fail")
+	}
+	if _, err := license.VerifyDoc("SN1", tok, e.pubs); err == nil {
+		t.Fatal("a certificate is not a licence")
+	}
+	h, _ := Handler(e.svc, adminToken)
+	srv := httptest.NewServer(h)
+	defer srv.Close()
+	resp, _ := http.Get(srv.URL + "/c/" + id)
+	page, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != 200 || !strings.Contains(string(page), "Verified: signed by Securenetes") || !strings.Contains(string(page), "SN040") {
+		t.Fatal(resp.StatusCode, string(page))
+	}
+	if resp, _ := http.Get(srv.URL + "/c/snc_0000000000000000"); resp.StatusCode != 404 {
+		t.Fatal("unknown certificate", resp.StatusCode)
+	}
+}

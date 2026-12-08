@@ -136,6 +136,10 @@ func route(svc *Service, admin string, w http.ResponseWriter, r *http.Request) (
 		}
 		return nil
 	}
+	if m := certRe.FindStringSubmatch(path); m != nil && r.Method == http.MethodGet {
+		certificatePage(svc, w, m[1])
+		return nil, 200, nil
+	}
 	switch r.Method {
 	case http.MethodGet:
 		switch path {
@@ -161,6 +165,15 @@ func route(svc *Service, admin string, w http.ResponseWriter, r *http.Request) (
 			w.WriteHeader(200)
 			_, _ = w.Write(payPage)
 			return nil, 200, nil
+		case "/v1/certificates/public-key":
+			return map[string]string{"kid": svc.signer.Kid, "public_key": svc.signer.PublicKey()}, 200, nil
+		case "/v1/referral":
+			t, err := tenant()
+			if err != nil {
+				return nil, 0, err
+			}
+			ref, err := svc.ReferralOf(t.ID)
+			return ref, 200, err
 		case "/v1/offer":
 			t, err := tenant()
 			if err != nil {
@@ -206,6 +219,21 @@ func route(svc *Service, admin string, w http.ResponseWriter, r *http.Request) (
 			// any amount the client sends is ignored: the price comes from plans
 			c, err := svc.StartCheckout(t.ID, str(b, "plan", ""), str(b, "cycle", "monthly"), str(b, "method", "razorpay"))
 			return c, 201, err
+		case "/v1/certificates":
+			t, err := tenant()
+			if err != nil {
+				return nil, 0, err
+			}
+			b, err := raw(r)
+			if err != nil {
+				return nil, 0, err
+			}
+			c, err := decodeClaim(b)
+			if err != nil {
+				return nil, 0, err
+			}
+			id, tok, err := svc.IssueCertificate(t.ID, c)
+			return map[string]string{"id": id, "certificate": tok, "url": svc.CertURL(id)}, 201, err
 		case "/v1/checkout/upi-claim":
 			t, err := tenant()
 			if err != nil {
@@ -250,7 +278,7 @@ func route(svc *Service, admin string, w http.ResponseWriter, r *http.Request) (
 			if err != nil {
 				return nil, 0, err
 			}
-			t, key, err := svc.CreateTenant(str(b, "name", ""), str(b, "email", ""), str(b, "tenant_type", ""))
+			t, key, err := svc.CreateTenantReferred(str(b, "name", ""), str(b, "email", ""), str(b, "tenant_type", ""), str(b, "ref", ""))
 			return map[string]any{"tenant": t, "api_key": key,
 				"note": "give this API key to the customer now; it is not shown again"}, 201, err
 		case "/v1/admin/payments":
