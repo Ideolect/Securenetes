@@ -61,23 +61,43 @@ func cmdCertify(c *ctx, args []string) (int, error) {
 
 	// the API-server twin judges the healed manifests and the runtime defences
 	if ctxName := twinContext(o.str("twin-context")); ctxName != "" {
+		explicit := o.str("twin-context") != ""
 		twin, err := mirror.NewTwin(ctxName)
 		if err != nil {
 			return 0, refuse("pass the mirror's kube context (tools/mirror-plane.sh start gives sn-mirror).", err.Error())
 		}
-		ok, msg := twin.Prepare(docs, "restricted")
-		if ok {
-			ok, msg = twin.DryRun(fixed)
-		}
-		if ok {
-			claim.Twin = "healed manifests accepted by a real Kubernetes API server (Pod Security restricted)"
+		if ok, msg := twin.Prepare(docs, "restricted"); !ok {
+			if explicit {
+				return 0, refuse("start the mirror (tools/mirror-plane.sh start), or certify without --twin-context.",
+					"the API-server twin is not reachable: "+tailStr(strings.TrimSpace(msg), 200))
+			}
+			fmt.Fprintln(c.stderr, "note: the API-server twin is not running; the certificate will not mention it")
 		} else {
-			claim.Twin = "healed manifests refused for holes a person must fix: " + tailStr(strings.TrimSpace(msg), 200)
-		}
-		if p, err := respond.Build(docs, nil); err == nil && len(p.Objects) > 0 {
-			twin.InstallEmbeddedCRDs()
-			if ok, _ := twin.DryRun(respond.AsDocs(p.Objects)); ok {
-				claim.Defences = len(p.Objects)
+			ok, msg := twin.DryRun(fixed)
+			var bad []string
+			for _, ln := range strings.Split(msg, "\n") {
+				if strings.Contains(ln, "Error") || strings.Contains(ln, "would violate") {
+					bad = append(bad, ln)
+				}
+			}
+			manualOnly := len(bad) > 0
+			for _, ln := range bad {
+				manualOnly = manualOnly && strings.Contains(ln, "hostPath")
+			}
+			switch {
+			case ok:
+				claim.Twin = "healed manifests accepted by a real Kubernetes API server (Pod Security restricted)"
+			case manualOnly:
+				claim.Twin = "healed manifests accepted by a real Kubernetes API server, except hostPath volumes a person must replace"
+			default:
+				return 0, refuse("fix what the twin refused, then certify again (a refused heal is never certified).",
+					"the API-server twin refused the healed manifests: "+tailStr(strings.TrimSpace(msg), 300))
+			}
+			if p, err := respond.Build(docs, nil); err == nil && len(p.Objects) > 0 {
+				twin.InstallEmbeddedCRDs()
+				if ok, _ := twin.DryRun(respond.AsDocs(p.Objects)); ok {
+					claim.Defences = len(p.Objects)
+				}
 			}
 		}
 	}
