@@ -20,6 +20,12 @@ const MaxBody = 64 * 1024
 //go:embed pay.html
 var payPage []byte
 
+// payFont is the pay page's typeface (Schibsted Grotesk, SIL OFL 1.1, assets/schibsted-grotesk-OFL.txt), served
+// from this binary so the page loads no third-party font.
+//
+//go:embed assets/schibsted-grotesk.woff2
+var payFont []byte
+
 var securityHeaders = map[string]string{"X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer",
 	"Cache-Control": "no-store"}
 
@@ -136,11 +142,15 @@ func route(svc *Service, admin string, w http.ResponseWriter, r *http.Request) (
 		}
 		return nil
 	}
-	if m := certRe.FindStringSubmatch(path); m != nil && r.Method == http.MethodGet {
+	method := r.Method
+	if method == http.MethodHead { // a HEAD (uptime monitors) is a GET without the body; net/http drops the body
+		method = http.MethodGet
+	}
+	if m := certRe.FindStringSubmatch(path); m != nil && method == http.MethodGet {
 		certificatePage(svc, w, m[1])
 		return nil, 200, nil
 	}
-	switch r.Method {
+	switch method {
 	case http.MethodGet:
 		switch path {
 		case "/healthz":
@@ -164,6 +174,13 @@ func route(svc *Service, admin string, w http.ResponseWriter, r *http.Request) (
 			w.Header().Set("Content-Security-Policy", payCSP)
 			w.WriteHeader(200)
 			_, _ = w.Write(payPage)
+			return nil, 200, nil
+		case "/pay/font.woff2":
+			w.Header().Set("X-Content-Type-Options", "nosniff")
+			w.Header().Set("Content-Type", "font/woff2")
+			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+			w.WriteHeader(200)
+			_, _ = w.Write(payFont)
 			return nil, 200, nil
 		case "/v1/certificates/public-key":
 			return map[string]string{"kid": svc.signer.Kid, "public_key": svc.signer.PublicKey()}, 200, nil

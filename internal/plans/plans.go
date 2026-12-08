@@ -54,21 +54,24 @@ var Order = []string{"free", "starter", "pro", "enterprise", "test"}
 // Every paid plan gets the whole core: heal (fix, lock), the mirror (test attack and heal on a duplicate), the
 // gate and live fight-back. Paid plans differ only in how much infrastructure they cover.
 
-// Plans by id. Yearly = 12 months with 20% off, always (rounded down to whole rupees). USD prices are added when the founder sets them; until then PayPal sells only
-// what has a USD price.
+// Plans by id. Yearly = 12 months with 20% off, always (rounded down to whole rupees or dollars). INR is shown in
+// India, USD everywhere else ($59 / $129 / $349 a month, set by the founder).
 var Plans = map[string]Plan{
 	"free": {ID: "free", Name: "Free", TenantType: "anyone trying it", Features: []string{"scan", "viz", "json", "intel"},
 		Limits: map[string]int{"max_resources": 100, "max_clusters": 1, "max_repos": 1, "ask_per_day": 3},
 		Prices: map[string]map[string]int64{}},
 	"starter": {ID: "starter", Name: "Starter", TenantType: "small business", Features: Features,
 		Limits: map[string]int{"max_resources": 500, "max_clusters": 1, "max_repos": 5},
-		Prices: map[string]map[string]int64{"INR": {"monthly": 4_999_00, "yearly": 47_990_00}}},
+		Prices: map[string]map[string]int64{"INR": {"monthly": 4_999_00, "yearly": 47_990_00},
+			"USD": {"monthly": 59_00, "yearly": 566_00}}},
 	"pro": {ID: "pro", Name: "Pro", TenantType: "growing company with production clusters", Features: Features,
 		Limits: map[string]int{"max_resources": 5_000, "max_clusters": 5, "max_repos": 50},
-		Prices: map[string]map[string]int64{"INR": {"monthly": 10_999_00, "yearly": 1_05_590_00}}},
+		Prices: map[string]map[string]int64{"INR": {"monthly": 10_999_00, "yearly": 1_05_590_00},
+			"USD": {"monthly": 129_00, "yearly": 1_238_00}}},
 	"enterprise": {ID: "enterprise", Name: "Enterprise", TenantType: "large and infrastructure companies", Features: Features,
 		Limits: map[string]int{"max_resources": 0, "max_clusters": 0, "max_repos": 0},
-		Prices: map[string]map[string]int64{"INR": {"monthly": 29_999_00, "yearly": 2_87_990_00}}},
+		Prices: map[string]map[string]int64{"INR": {"monthly": 29_999_00, "yearly": 2_87_990_00},
+			"USD": {"monthly": 349_00, "yearly": 3_350_00}}},
 	// test: a real ₹1 / $1 payment that unlocks the Starter plan for one day, to prove every payment path end
 	// to end. Sold only when the billing server runs with SN_ENABLE_TEST_PLAN=1.
 	"test": {ID: "test", Name: "Payment test (1 day)", TenantType: "founder: proves a payment path end to end",

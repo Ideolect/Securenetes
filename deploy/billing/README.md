@@ -14,8 +14,12 @@ What each method needs:
 | PayPal | USD only | server-side capture + webhook verified by PayPal's API | PayPal Business REST app; buyers **outside India** |
 
 PayPal ended India-to-India payments on 1 April 2021, so a buyer in India cannot pay an Indian PayPal
-account. Test PayPal with a non-India PayPal account (or a sandbox buyer). Plans are sold through PayPal only
-once they have a USD price in `internal/plans/plans.go` (today only the test plan: $1).
+account. Test PayPal with a non-India PayPal account (or a sandbox buyer). USD prices live in
+`internal/plans/plans.go`: Starter $59, Pro $129, Enterprise $349 a month (yearly 20% off).
+
+The pay page (`/pay`) shows rupees to visitors in India and dollars everywhere else (from the browser's time zone;
+the visitor can switch, and `?currency=inr|usd` forces one). Until a USD method (PayPal) is configured, a visitor
+outside India sees the dollar prices and is told that paying in dollars is not switched on yet.
 
 ## 1. Build and copy (from your laptop)
 

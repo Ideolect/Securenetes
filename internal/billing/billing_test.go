@@ -577,8 +577,9 @@ func TestPayPalUSDCaptureOnServerAndWebhook(t *testing.T) {
 	}
 	pp.API = fp.srv.URL
 	e := setupWith(t, Options{TestPlan: true, Providers: []Provider{pp}})
-	if _, err := e.svc.StartCheckout(e.t.ID, "starter", "monthly", "paypal"); err == nil {
-		t.Fatal("no USD price for startup yet: PayPal must refuse it, never guess a price")
+	if o, err := e.svc.StartCheckout(e.t.ID, "starter", "monthly", "paypal"); err != nil || o.Currency != "USD" || o.Amount != 59_00 ||
+		fp.orders[o.ProviderOrderID]["value"] != "59.00" {
+		t.Fatal("Starter outside India is $59 a month", o, err)
 	}
 	o, err := e.svc.StartCheckout(e.t.ID, "test", "day", "paypal")
 	if err != nil || o.Currency != "USD" || o.Amount != 100 || fp.orders[o.ProviderOrderID]["value"] != "1.00" {
@@ -727,6 +728,14 @@ func TestHTTPAPIEndToEnd(t *testing.T) {
 	if resp.StatusCode != 200 || !strings.Contains(resp.Header.Get("Content-Security-Policy"), "frame-ancestors 'none'") {
 		t.Fatal("pay page")
 	}
+	for _, p := range []string{"/pay", "/healthz", "/v1/plans"} { // uptime monitors send HEAD
+		if h, err := http.Head(srv.URL + p); err != nil || h.StatusCode != 200 {
+			t.Fatal("HEAD "+p, h, err)
+		}
+	}
+	if h, err := http.Head(srv.URL + "/v1/me"); err != nil || h.StatusCode != 401 {
+		t.Fatal("HEAD keeps the same auth as GET", h, err)
+	}
 	resp, _ = http.Get(srv.URL + "/pay/return?provider=stripe&session_id=%3Cscript%3E")
 	b, _ := io.ReadAll(resp.Body)
 	if resp.StatusCode != 200 || strings.Contains(string(b), "<script>") {
@@ -795,10 +804,15 @@ func TestComebackOfferExpires(t *testing.T) {
 func TestYearlyIsAlwaysTwentyPercentOff(t *testing.T) {
 	for _, id := range []string{"starter", "pro", "enterprise"} {
 		p := plans.Plans[id]
-		m, _ := p.Price("monthly", "INR")
-		y, _ := p.Price("yearly", "INR")
-		if want := m * 12 * 80 / 100 / 100 * 100; y != want {
-			t.Errorf("%s yearly %d, want %d (20%% off 12 months)", id, y, want)
+		for _, cur := range []string{"INR", "USD"} {
+			m, err1 := p.Price("monthly", cur)
+			y, err2 := p.Price("yearly", cur)
+			if err1 != nil || err2 != nil {
+				t.Fatalf("%s has no %s price: %v %v", id, cur, err1, err2)
+			}
+			if want := m * 12 * 80 / 100 / 100 * 100; y != want {
+				t.Errorf("%s %s yearly %d, want %d (20%% off 12 months)", id, cur, y, want)
+			}
 		}
 	}
 }
