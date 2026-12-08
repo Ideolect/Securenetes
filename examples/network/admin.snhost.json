@@ -1,0 +1,80 @@
+{
+  "kind": "securenetes.host/v1",
+  "hostname": "admin",
+  "taken": "2026-12-08T00:00:00Z",
+  "os": {
+    "id": "ubuntu",
+    "version_id": "24.04",
+    "name": "Ubuntu 24.04.1 LTS"
+  },
+  "users": [
+    {
+      "name": "root",
+      "uid": 0,
+      "gid": 0,
+      "home": "/root",
+      "shell": "/bin/bash",
+      "password": "locked",
+      "groups": [
+        "root"
+      ]
+    },
+    {
+      "name": "ops",
+      "uid": 1000,
+      "gid": 1000,
+      "home": "/home/ops",
+      "shell": "/bin/bash",
+      "password": "set",
+      "groups": [
+        "ops"
+      ]
+    }
+  ],
+  "sshd": [
+    {
+      "path": "/etc/ssh/sshd_config",
+      "content": "PasswordAuthentication yes\nKbdInteractiveAuthentication no\nUsePAM yes\n"
+    }
+  ],
+  "sshd_options": {
+    "kbdinteractiveauthentication": "no",
+    "passwordauthentication": "yes",
+    "usepam": "yes"
+  },
+  "sudoers": [
+    {
+      "path": "/etc/sudoers",
+      "content": "Defaults env_reset\nroot ALL=(ALL:ALL) ALL\n"
+    }
+  ],
+  "sudo_readable": true,
+  "suid": null,
+  "world_writable": null,
+  "role": "admin",
+  "addrs": [
+    {
+      "iface": "eth0",
+      "cidr": "10.77.3.30/24"
+    }
+  ],
+  "gateway": "10.77.3.1",
+  "listens": [
+    {
+      "addr": "0.0.0.0",
+      "port": 22
+    }
+  ],
+  "conns": [
+    {
+      "local": "10.77.3.30:50000",
+      "remote": "10.77.2.20:22"
+    }
+  ],
+  "firewall": {
+    "readable": true,
+    "tools": [
+      "nft"
+    ]
+  }
+}

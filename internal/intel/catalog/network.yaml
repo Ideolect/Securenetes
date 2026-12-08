@@ -1,0 +1,35 @@
+# Network pack: how attackers move between the company's segments once they are in one.
+# Read with `securenetes collect host` on every host (addresses, listening sockets, live flows, host firewall);
+# the snapshots together are the network. Every heal is tested on a mirror with the same subnets and addresses
+# (`securenetes prove DIR`) before the firewall heal script reaches a real host.
+# Rules: NET001 management port across segments (T1021), NET002 database port across segments (T1021),
+# NET003 no default-deny inbound (T1599).
+pack: network
+domain: network
+collector: "host snapshots of every host (`securenetes collect host`, collected into one folder)"
+
+techniques:
+  - {id: T1021, name: "Remote Services (across segments)", tactic: "Lateral Movement",
+     approach: "From one compromised segment, logs in to SSH, RDP, WinRM or the Docker API, or straight into a database, on hosts in other segments.",
+     detect: "flow logs and auth logs: connections between segments that the business never uses"}
+  - {id: T1599, name: "Network Boundary Bridging (no default deny)", tactic: "Defense Evasion",
+     approach: "Uses hosts that accept every inbound connection to cross from one segment into the next.",
+     detect: "firewall and flow logs"}
+
+heal_tools:
+  "Securenetes network heal": {layer: network, url: "https://github.com/mzpworkspace/securenetes",
+    note: "per-host firewall allow-list (nftables or iptables) built from the flows the business really uses, proven on a mirror of the network first"}
+
+attack_tools:
+  chisel: {tactic: Lateral Movement, techniques: [T1599], url: "https://github.com/jpillora/chisel"}
+  sshuttle: {tactic: Lateral Movement, techniques: [T1599, T1021], url: "https://github.com/sshuttle/sshuttle"}
+  masscan: {tactic: Discovery, techniques: [T1021], url: "https://github.com/robertdavidgraham/masscan"}
+
+heal:
+  T1021:
+    - ["Securenetes network heal", prevent, approval, "allow management and database ports only from their own segment, the hosts that use them and the admin hosts"]
+    - ["Network segmentation (VLAN)", prevent, audit, "a router or firewall between segments that drops what the business does not use"]
+    - ["Wazuh", detect, auto, "alert on logins from segments that never log in"]
+  T1599:
+    - ["Securenetes network heal", prevent, approval, "per-port allow-lists on every host that answers other segments"]
+    - ["Host firewall", prevent, audit, "a default-deny inbound policy that lists the services meant to be public"]

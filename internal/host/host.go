@@ -83,6 +83,13 @@ type Snapshot struct {
 	SudoReadable  bool     `json:"sudo_readable"` // false: collect as root to see sudo rules
 	SUID          []string `json:"suid"`          // setuid-root files
 	WorldWritable []string `json:"world_writable"`
+	// network (optional: snapshots from before the network mirror still load)
+	Role     string    `json:"role,omitempty"`    // foothold | admin, set with `collect host --role`
+	Addrs    []Addr    `json:"addrs,omitempty"`   // IPv4 addresses with their connected prefix
+	Gateway  string    `json:"gateway,omitempty"` // default gateway
+	Listens  []Listen  `json:"listens,omitempty"` // listening TCP sockets
+	Conns    []Conn    `json:"conns,omitempty"`   // established TCP flows (the ones the business uses)
+	Firewall *Firewall `json:"firewall,omitempty"`
 }
 
 // Options are sshd keywords (lower case) and their first value.
@@ -152,6 +159,7 @@ func Collect(root string) (*Snapshot, error) {
 			s.WorldWritable = append(s.WorldWritable, p)
 		}
 	}
+	collectNet(root, s)
 	return s, nil
 }
 
@@ -519,6 +527,7 @@ var (
 	reOSField = regexp.MustCompile(`^[A-Za-z0-9._-]{0,32}$`)
 	reSafe    = regexp.MustCompile(`^/[A-Za-z0-9._/+-]{1,255}$`)
 	reSudoD   = regexp.MustCompile(`^/etc/sudoers\.d/[A-Za-z0-9_-]{1,64}$`)
+	reIface   = regexp.MustCompile(`^[A-Za-z0-9_.@-]{1,15}$`)
 )
 
 func absClean(p string) bool {
@@ -581,5 +590,5 @@ func Validate(s *Snapshot) error {
 			return bad("system file", p)
 		}
 	}
-	return nil
+	return validateNet(s)
 }
