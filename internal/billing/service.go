@@ -107,10 +107,12 @@ type Options struct {
 	UPI       *UPI       // nil = no direct UPI
 	PublicURL string     // https://... of this server (return URLs for Stripe / PayPal)
 	TestPlan  bool       // sell the hidden ₹1 / $1 test plan
+	AI        *AI        // Securenetes AI gateway; nil = off
 }
 
 // Service is the billing logic.
 type Service struct {
+	ai        *AI // Securenetes AI gateway (nil = off)
 	db        *sql.DB
 	signer    *license.Signer
 	providers map[string]Provider
@@ -135,7 +137,7 @@ func Open(path string, signer *license.Signer, o Options) (*Service, error) {
 	if err != nil {
 		return nil, err
 	}
-	if _, err := db.Exec(schema + ";" + certSchema); err != nil {
+	if _, err := db.Exec(schema + ";" + certSchema + ";" + aiSchema); err != nil {
 		db.Close()
 		return nil, err
 	}
@@ -146,7 +148,7 @@ func Open(path string, signer *license.Signer, o Options) (*Service, error) {
 		}
 	}
 	s := &Service{db: db, signer: signer, providers: map[string]Provider{}, upi: o.UPI,
-		publicURL: strings.TrimRight(o.PublicURL, "/"), testPlan: o.TestPlan, Now: func() int64 { return time.Now().Unix() }}
+		publicURL: strings.TrimRight(o.PublicURL, "/"), testPlan: o.TestPlan, ai: o.AI, Now: func() int64 { return time.Now().Unix() }}
 	for _, p := range o.Providers {
 		if p.Name() == "upi" || p.Name() == "manual" {
 			return nil, errors.New("provider name is reserved")

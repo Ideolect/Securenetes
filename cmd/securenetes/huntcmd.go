@@ -26,7 +26,7 @@ func cmdHunt(c *ctx, args []string) (int, error) {
 	}
 	model, ok := agent.FromEnv()
 	if !ok {
-		return 0, refuse("set ANTHROPIC_API_KEY (and optionally SN_AGENT_MODEL) where Securenetes runs; the hunters then run on their own.",
+		return 0, refuse("set SECURENETES_API_KEY and SECURENETES_BILLING_URL (Securenetes AI, in your plan), or your own ANTHROPIC_API_KEY / AWS_BEARER_TOKEN_BEDROCK; the hunters then run on their own.",
 			"no model API key")
 	}
 	workers, err1 := strconv.Atoi(o.str("workers"))

@@ -62,9 +62,9 @@ Do not ask him to repeat these points.
   Ubuntu 24.04, Debian 12, Amazon Linux 2023, Rocky 9, Alpine 3.20, a 3-segment network. Scripts reach live hosts only
   with `--apply`. Not read: routers/network firewalls between segments (the mirror says so). Not yet: Windows hosts,
   cloud, AD. A heal may change only the files it declares (integrity gate).
-- AI hunters (`hunt`; `on` with ANTHROPIC_API_KEY): parallel LLM attackers, alone, mirror only; a claim counts only if
-  re-run by Securenetes shows the canary; then heal, re-attack, replay every run without a model (`internal/agent`).
-  Tested on a real mirror with a scripted model; live-model run NOT RUN yet (needs a key).
+- AI hunters (`hunt`, `on`): parallel LLM attackers, alone, mirror only; a claim counts only if Securenetes re-runs it
+  and sees the canary; then heal, re-attack, replay every run without a model (`internal/agent`). The model runs behind
+  our gateway (Securenetes AI, per-plan monthly budget). Scripted-model mirror test only; live model NOT RUN yet.
 - `verify`/`respond --twin-context sn-mirror`: a real API server (`tools/mirror-plane.sh`, Pod Security "restricted",
   Tetragon/KubeArmor CRDs) judges every fix and runtime policy. `respond`: KubeArmor, Tetragon, NetworkPolicy
   quarantine, OWASP CRS WAF, respawn plan (auto/audit/approval).
@@ -75,7 +75,7 @@ Do not ask him to repeat these points.
 - Free: impressive but limited (scan, viz, json, intel; small limits).
 - Starter ₹4,999 / Pro ₹10,999 / Enterprise ₹29,999 per month; yearly is always 20% off 12 months. Every paid plan gets the
   whole core: the mirror (duplicate test), full real heal + lock, the gate (guard) and live fight-back. The mirror
-  is core, never sold or metered separately. Plans differ only in limits (resources, clusters, repos).
+  is core, never sold or metered separately. Plans differ only in limits (resources, clusters, repos, AI budget).
   Prices live in `internal/plans/plans.go`. Never name other companies or compare with them in product or docs.
 - Comeback offer: a new company that left without paying and came back gets 50% off its first monthly payment
   (₹2,499 / ₹5,499 / ₹14,999) for 48 hours; existing customers never get it (`internal/billing/offer.go`).
