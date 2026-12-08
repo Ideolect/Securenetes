@@ -439,7 +439,7 @@ func proveHosts(learnedRoots, roots []string, docker, outDir string) (*bool, []s
 	}
 	model, hunters := agent.FromEnv()
 	if !hunters {
-		detail = append(detail, "AI hunters: off (set ANTHROPIC_API_KEY or an Amazon Bedrock key in AWS_BEARER_TOKEN_BEDROCK and they hunt the mirror on their own every run)")
+		detail = append(detail, "AI hunters: off (set SECURENETES_API_KEY and SECURENETES_BILLING_URL for Securenetes AI, part of every paid plan, and they hunt the mirror on their own every run)")
 	}
 	if err := m.Open(); err != nil {
 		f := false

@@ -223,9 +223,10 @@ func TestHuntWithoutAModelKeySaysHow(t *testing.T) {
 	tok := businessLicence(t)
 	t.Setenv("ANTHROPIC_API_KEY", "")
 	t.Setenv("AWS_BEARER_TOKEN_BEDROCK", "")
+	t.Setenv("SECURENETES_API_KEY", "")
 	var out, errb bytes.Buffer
 	code := run([]string{"hunt", "--license", tok, "../../examples/hosts"}, &out, &errb)
-	if code == 0 || !strings.Contains(errb.String(), "ANTHROPIC_API_KEY") {
+	if code == 0 || !strings.Contains(errb.String(), "SECURENETES_API_KEY") {
 		t.Fatalf("code %d: %s", code, errb.String())
 	}
 }

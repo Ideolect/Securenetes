@@ -2,9 +2,11 @@ package main
 
 import (
 	"fmt"
+	"github.com/mzpworkspace/securenetes/internal/agent"
 	"net/http"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/mzpworkspace/securenetes/internal/billing"
@@ -76,6 +78,11 @@ func billingService() (*billing.Service, error) {
 		}
 		opts.Providers = append(opts.Providers, pp)
 	}
+	ai, err := aiGateway()
+	if err != nil {
+		return nil, err
+	}
+	opts.AI = ai
 	if vpa := os.Getenv("SN_UPI_VPA"); vpa != "" {
 		name := os.Getenv("SN_UPI_NAME")
 		if name == "" {
@@ -240,4 +247,26 @@ func cmdBilling(c *ctx, args []string) (int, error) {
 		return 0, usageErr("unknown billing command " + sub)
 	}
 	return exitOK, nil
+}
+
+// aiGateway turns on Securenetes AI when this server has a model key (Anthropic or Amazon Bedrock). Prices are in
+// US dollars per million tokens: Opus 5.5's $4 / $20 by default; a different model must set its own prices, so a
+// budget is never counted at the wrong rate.
+func aiGateway() (*billing.AI, error) {
+	up, ok := agent.UpstreamFromEnv()
+	if !ok {
+		return nil, nil
+	}
+	in, out := os.Getenv("SN_AI_USD_PER_MTOK_IN"), os.Getenv("SN_AI_USD_PER_MTOK_OUT")
+	opus := strings.Contains(up.Model, "claude-opus-5-5")
+	if in == "" && out == "" && opus {
+		in, out = "4", "20"
+	}
+	pi, err1 := strconv.ParseFloat(in, 64)
+	po, err2 := strconv.ParseFloat(out, 64)
+	if err1 != nil || err2 != nil || pi <= 0 || po <= 0 {
+		return nil, refuse("set SN_AI_USD_PER_MTOK_IN and SN_AI_USD_PER_MTOK_OUT (US dollars per million tokens) for "+
+			up.Model+", or leave the model at Claude Opus 5.5.", "AI prices are not set")
+	}
+	return &billing.AI{Upstream: up, Model: up.Model, InPerM: pi, OutPerM: po}, nil
 }

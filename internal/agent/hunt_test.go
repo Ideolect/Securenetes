@@ -192,3 +192,31 @@ func TestBedrockUsesItsMessagesEndpointWithABearerKey(t *testing.T) {
 		t.Fatal("an Anthropic key wins when both are set")
 	}
 }
+
+func TestSecurenetesAIUsesTheCustomersOwnKey(t *testing.T) {
+	var auth, path string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		auth, path = r.Header.Get("Authorization"), r.URL.Path
+		w.WriteHeader(402)
+		_, _ = w.Write([]byte(`{"error":"SOLUTION: this month's Securenetes AI budget for the Starter plan ($10.00) is used up"}`))
+	}))
+	defer srv.Close()
+	for _, k := range []string{"ANTHROPIC_API_KEY", "AWS_BEARER_TOKEN_BEDROCK", "SN_AGENT_MODEL", "ANTHROPIC_BASE_URL"} {
+		t.Setenv(k, "")
+	}
+	t.Setenv("SECURENETES_API_KEY", "snk_customer")
+	t.Setenv("SECURENETES_BILLING_URL", srv.URL+"/")
+	a, ok := FromEnv()
+	if !ok || !a.Gateway || a.Name() != "Securenetes AI" {
+		t.Fatalf("%+v", a)
+	}
+	if _, up := UpstreamFromEnv(); up {
+		t.Fatal("the gateway never calls another gateway")
+	}
+	a.HTTP = srv.Client()
+	_, err := a.Next(context.Background(), "s", []Message{{Role: "user", Content: []Block{{Type: "text", Text: "hi"}}}}, nil)
+	if err == nil || !strings.HasPrefix(err.Error(), "SOLUTION: this month") || auth != "Bearer snk_customer" ||
+		path != "/v1/agent/v1/messages" {
+		t.Fatalf("err %v auth %q path %q", err, auth, path)
+	}
+}

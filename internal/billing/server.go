@@ -151,6 +151,13 @@ func route(svc *Service, admin string, w http.ResponseWriter, r *http.Request) (
 	if method == http.MethodHead { // a HEAD (uptime monitors) is a GET without the body; net/http drops the body
 		method = http.MethodGet
 	}
+	if (path == "/v1/agent/v1/messages" && method == http.MethodPost) || (path == "/v1/agent/usage" && method == http.MethodGet) {
+		t, err := tenant()
+		if err != nil {
+			return nil, 0, err
+		}
+		return aiRoute(svc, w, r, t)
+	}
 	if m := certRe.FindStringSubmatch(path); m != nil && method == http.MethodGet {
 		certificatePage(svc, w, m[1])
 		return nil, 200, nil
