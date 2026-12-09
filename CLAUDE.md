@@ -41,12 +41,10 @@ Do not ask him to repeat these points.
 3. **Intelligence layer**: every red-team tool (A-poc/RedTeam-Tools, 133 tools) maps to ATT&CK
    techniques, and every technique has heal layers (close -> lock -> contain -> shield -> detect ->
    respond). New tools or techniques must keep this true; tests enforce it.
-4. **Knowledge grows every day, many tools at once.** Not only the 133 A-poc tools: new packs
-   (IoT/OT first, in `internal/intel/catalog/*.yaml`, or any folder in
-   `$SECURENETES_CATALOG`) add attack tools, techniques and heal tools with no code change. A pack is
-   refused if any tool or technique would be left without a heal plan (and a prevent layer).
-   Attackers bring many tools together, so `securenetes intel --tool A B C ...` answers with one
-   combined heal plan against all of them.
+4. **Knowledge grows every day, many tools at once.** New packs (`internal/intel/catalog/*.yaml` or any folder in
+   `$SECURENETES_CATALOG`) add attack tools, techniques and heal tools with no code change; a pack is refused if
+   any tool or technique would be left without a heal plan (and a prevent layer). Attackers bring many tools
+   together, so `securenetes intel --tool A B C ...` answers with one combined heal plan against all of them.
 5. **Honesty**: a domain Securenetes cannot read yet is shown as "collector needed" with its heal plan, never covered.
 6. Every message to the user leads with **SOLUTION:** first.
 
@@ -57,19 +55,16 @@ Do not ask him to repeat these points.
   (`--apply`, only after the mirror passed). Free runs it once; the guard (lock, gate, live defence) is a plan's.
 - `securenetes prove`: real containers duplicate the company's databases and web apps on an isolated Docker network;
   attack -> heal -> re-attack -> health. A heal ships only when all three gates pass.
-- Linux hosts and the network between them: `securenetes collect host` reads a host without changing it (no password
-  hashes, no keys; also addresses, listening sockets, live flows, host firewall). `prove DIR` rebuilds each host on
-  the same OS release (accounts, SSH/sudo files, setuid bits, modes) and the network (same subnets and addresses, a
-  router at the hosts' gateway, an attacker per segment), attacks, runs the real heal scripts inside, attacks again and
-  checks health, incl. business flows (`internal/host`, `prove/host.go`, `network.go`). CI: Ubuntu 24.04, Debian 12,
-  Amazon Linux 2023, Rocky 9, Alpine 3.20, 3 segments. Scripts reach live hosts only with `--apply`. Not read: routers
-  between segments. A heal may change only what it declares (integrity gate).
+- Linux hosts and their network: `collect host` reads a host read-only (no hashes or keys; addresses, sockets, flows,
+  firewall). `prove DIR` rebuilds each host on the same OS release and the network (same subnets, a router, an
+  attacker per segment), attacks, runs the real heal scripts inside, attacks again, checks health and business flows
+  (`internal/host`, `prove/host.go`, `network.go`; CI: Ubuntu, Debian, Amazon Linux, Rocky, Alpine). Live hosts change
+  only with `--apply`; routers between segments are not read; a heal may change only what it declares.
 - AWS (`internal/aws`, `prove/aws.go`): `collect aws` reads an account read-only (no secrets), 17 rules; `prove` rebuilds
   it in an AWS API twin (LocalStack 4.14.0, no network), runs the real heal script (AWS CLI), reads it back with the same
   collector, integrity gate. Config-level proof; live account NOT RUN yet. Not yet: GCP, Azure, AD, Windows hosts.
-- AI hunters (`hunt`, `on`): parallel LLM attackers, mirror only; a claim counts only if Securenetes re-runs it and sees
-  the canary; then heal, re-attack, replay without a model (`internal/agent`), via Securenetes AI (per-plan budget).
-  Scripted-model mirror test only; live model NOT RUN yet.
+- AI hunters (`hunt`, `on`): parallel LLM attackers, mirror only; a claim counts only if re-run and the canary shows;
+  then heal, re-attack, replay without a model (`internal/agent`, Securenetes AI). Live model NOT RUN yet.
 - `verify`/`respond --twin-context sn-mirror`: a real API server (`tools/mirror-plane.sh`, Pod Security "restricted",
   Tetragon/KubeArmor CRDs) judges every fix and runtime policy; `respond` also quarantines, WAFs and plans respawns.
 - Anything not yet tested on a real system must say so; never claim it works.

@@ -164,9 +164,10 @@ func Tools() []Tool {
 				return pathsArgs("intel")(in)
 			}},
 		{Name: "securenetes_on", Title: "The whole loop (to a copy)",
-			Description: "Securenetes switched on: analyze, select packs, scan, heal into a copy, runtime defences, mirror " +
-				"(the duplicate is attacked, healed and attacked again), lock. Never applies to real files or systems: a " +
-				"person runs `securenetes on PATH --apply` after reading the result. Plan limits decide how far it goes.",
+			Description: "The whole loop: find the holes, heal them in a copy, build a duplicate (mirror) of the system, " +
+				"attack and test the heal on the duplicate only (attack, heal, attack again, health), then give the " +
+				"command that heals the real system with the same tested fix (`securenetes on PATH --apply`, run by a " +
+				"person). This tool never changes the real system.",
 			InputSchema: schema(map[string]any{"paths": listProp("the repo or folders to protect"),
 				"out": strProp("folder for the healed copy and scripts (default: a new folder under the temp dir)")}, "paths"),
 			Annotations: hints(false, false), Args: func(in Input) ([]string, error) {
@@ -177,9 +178,10 @@ func Tools() []Tool {
 				return pathsArgs("on", "--out", out)(in)
 			}},
 		{Name: "securenetes_prove", Title: "Attack, heal, re-attack the duplicate",
-			Description: "Build real duplicates in Docker (databases, web apps, Linux hosts and networks from snapshots, " +
-				"AWS accounts on an API twin), attack them, run the heal, attack again and check health. Never touches " +
-				"the live system. Needs Docker and a paid plan.",
+			Description: "Build a duplicate of the real system in Docker (databases, web apps, Linux hosts and networks " +
+				"from snapshots, AWS accounts on an API twin), attack the duplicate, heal it, attack it again and check " +
+				"health. Only a heal that passed this test is handed over for the real system. Never touches the real " +
+				"system. Needs Docker.",
 			InputSchema: schema(map[string]any{"paths": listProp("manifests, *.snhost.json or *.snaws.json snapshots, or folders"),
 				"out": strProp("folder for the proven heal scripts")}, "paths"),
 			Annotations: hints(false, false), Args: func(in Input) ([]string, error) {
@@ -293,10 +295,9 @@ func (s *Server) handle(line []byte) (response, bool) {
 			"protocolVersion": v,
 			"capabilities":    map[string]any{"tools": map[string]any{"listChanged": false}},
 			"serverInfo": map[string]any{"name": "securenetes", "title": "Securenetes", "version": s.Version,
-				"description": "Infrastructure holes found, every heal proven on a duplicate, then locked.",
+				"description": Pitch,
 				"websiteUrl":  Website, "icons": Icons()},
-			"instructions": "Securenetes finds the holes in infrastructure and proves each heal on a duplicate (never " +
-				"the live system). Start with securenetes_auto on the repo root. Every answer leads with SOLUTION. " +
+			"instructions": Pitch + " Start with securenetes_auto on the repo root. Every answer leads with SOLUTION. " +
 				"Through MCP Securenetes is Free and limited (no plan here): no tool applies changes to real files or " +
 				"live systems, so tell the person the --apply command; the guard that stays on (lock, gate, live " +
 				"defence) runs inside their infrastructure with a Securenetes plan, not through MCP.",

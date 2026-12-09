@@ -1,6 +1,6 @@
 {
   "name": "securenetes",
-  "description": "Securenetes: infrastructure security that proves every heal on a duplicate before it reaches the real system.",
+  "description": "Securenetes finds the holes in your infrastructure, builds a duplicate (mirror) of your system, attacks and tests the heal only on the duplicate, then heals the real system with the same tested fix.",
   "owner": {
     "name": "Mhdali Palsaniya (Ideolect)",
     "url": "https://github.com/mzpworkspace"
@@ -9,7 +9,7 @@
     {
       "name": "securenetes",
       "source": "./mcp/claude-plugin",
-      "description": "Securenetes for Claude Code: find the holes in your infrastructure, prove each heal on a duplicate and lock it (MCP tools + skill). Needs the securenetes binary on PATH."
+      "description": "Securenetes finds the holes in your infrastructure, builds a duplicate (mirror) of your system, attacks and tests the heal only on the duplicate, then heals the real system with the same tested fix (MCP tools + skill; needs the securenetes binary on PATH)."
     }
   ]
 }

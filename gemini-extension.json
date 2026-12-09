@@ -1,7 +1,7 @@
 {
   "name": "securenetes",
   "version": "0.1.0",
-  "description": "Find the holes in your infrastructure, prove each heal on a duplicate (never the live system) and lock it. Needs the securenetes binary on PATH.",
+  "description": "Securenetes finds the holes in your infrastructure, builds a duplicate (mirror) of your system, attacks and tests the heal only on the duplicate, then heals the real system with the same tested fix (needs the securenetes binary on PATH).",
   "mcpServers": {
     "securenetes": {
       "args": [
