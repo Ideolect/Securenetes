@@ -17,7 +17,7 @@ fit run: scan -> heal (a copy) -> defend -> mirror (test attack and heal on a du
  │ apply   ─▶ real files only after the mirror passed                       │
  └──────────────────────────────────────────────────────────────────────────┘
    same binary: gate (admission) · api (GitHub App) · billing (licences) · comment (Action)
-   frontend: Next.js (web/)
+   dashboard: /app on the billing server (internal/billing/app, embedded)
 
  securenetes mcp                               (the MCP group, beside the core)
  ┌──────────────────────────────────────────────────────────────────────────┐
@@ -58,7 +58,7 @@ MCP group, or the MCP group imports any of them. `cmd/securenetes/mcpcmd.go` is 
 | CI integration | `action/` (builds the binary, `securenetes report` + `securenetes comment`) |
 | MCP group: server for AI agents, and how each agent adds it | `internal/mcp/`, `mcp/`, `.claude-plugin/marketplace.json`, `gemini-extension.json` |
 | Real mirror control plane | `tools/mirror-plane.sh` (etcd + kube-apiserver); CRDs embedded in the binary |
-| Frontend | `web/` (Next.js) |
+| Team dashboard (embedded pages, served at `/app` by the billing server) | `internal/billing/app/`, `internal/dash/` |
 | Contracts | `schemas/` |
 
 ## Port record (Python -> Go, finished)
