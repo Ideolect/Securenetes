@@ -77,23 +77,21 @@ func Manifest(goos, version string) (map[string]any, error) {
 		"description": "Find the holes in your infrastructure, prove each heal on a duplicate (never the live system) " +
 			"and lock it.",
 		"long_description": "Securenetes reads Kubernetes, CI/CD pipelines, dependencies, Linux hosts and AWS " +
-			"accounts, finds the holes with the solution first, heals them in a copy, proves every heal on a " +
-			"duplicate (attack, heal, attack again, health) and locks it so it never comes back. No tool applies " +
-			"anything to real files or live systems: you run the --apply command yourself after the mirror passed.",
+			"accounts, finds the holes with the solution first, heals them in a copy and proves every heal on a " +
+			"duplicate (attack, heal, attack again, health). Free and limited, with no account or licence. No tool " +
+			"applies anything to real files or live systems: you run the --apply command yourself after the mirror " +
+			"passed. The guard that stays on (lock, gate, live defence) comes with a Securenetes plan, inside your " +
+			"infrastructure.",
 		"author":     map[string]string{"name": "Mhdali Palsaniya (Ideolect)", "url": "https://github.com/mzpworkspace"},
 		"repository": map[string]string{"type": "git", "url": Website},
 		"homepage":   Website,
 		"icon":       "icon.png",
 		"server": map[string]any{"type": "binary", "entry_point": exe,
-			"mcp_config": map[string]any{"command": "${__dirname}/" + exe, "args": []string{"mcp"},
-				"env": map[string]string{"SECURENETES_LICENSE": "${user_config.license}"}}},
+			"mcp_config": map[string]any{"command": "${__dirname}/" + exe, "args": []string{"mcp"}}},
 		"tools":         tools,
 		"keywords":      []string{"security", "kubernetes", "ci-cd", "aws", "linux", "mirror", "heal"},
 		"license":       "Proprietary",
 		"compatibility": map[string]any{"platforms": []string{plat}},
-		"user_config": map[string]any{"license": map[string]any{"type": "string", "title": "Securenetes licence",
-			"description": "Your paid plan's licence token; leave empty for the Free plan.", "sensitive": true,
-			"required": false}},
 	}, nil
 }
 

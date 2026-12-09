@@ -13,12 +13,15 @@ import (
 
 // cmdMCP is the MCP group's one door into the core:
 //
-//	securenetes mcp                     serve every core command as tools to AI agents over stdio
+//	securenetes mcp                     serve the core's Free loop as tools to AI agents over stdio
 //	securenetes mcp config [CLIENT]     how to add it to Claude Code, Claude Desktop, Cursor, Gemini CLI, ... (prints only)
 //	securenetes mcp bundle [--binary P --os O --version V --out DIR]   the one-click .mcpb for Claude Desktop
-func cmdMCP(c *ctx, args []string, lic string) (int, error) {
+//
+// MCP is Free and limited, with no plan behind it: every tool runs on the Free plan even on a machine that holds
+// a licence. A plan's guard (lock, gate, live defence) runs inside the company's infrastructure, not through MCP.
+func cmdMCP(c *ctx, args []string) (int, error) {
 	if len(args) == 0 {
-		s := &mcp.Server{Run: run, Licence: lic, Version: version}
+		s := &mcp.Server{Run: runFree, Version: version}
 		return exitOK, s.Serve(os.Stdin, c.stdout)
 	}
 	switch args[0] {
@@ -47,8 +50,9 @@ func mcpConfig(c *ctx, args []string) (int, error) {
 		}
 		clients = []mcp.Client{cl}
 	}
-	fmt.Fprintln(c.stdout, "SOLUTION: add Securenetes to your agent as below; it then runs every Securenetes tool "+
-		"(the licence is read from ~/.config/securenetes/license, never put in these files).")
+	fmt.Fprintln(c.stdout, "SOLUTION: add Securenetes to your agent as below. Through MCP it is Free and limited "+
+		"(no account, no licence, no secret in these files); the guard that stays on comes with a plan, inside "+
+		"your infrastructure.")
 	for _, cl := range clients {
 		fmt.Fprintf(c.stdout, "\n== %s (%s)\n   where: %s\n\n%s", cl.Name, cl.ID, cl.Where, cl.Text)
 	}

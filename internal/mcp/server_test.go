@@ -124,8 +124,8 @@ func TestEachToolRunsItsCoreCommand(t *testing.T) {
 		if name == "securenetes_coverage" {
 			args = map[string]any{}
 		}
-		Exchange(t, &Server{Run: f.run, Licence: "TOKEN"}, Call(3, name, args))
-		if len(f.got) != 1 || strings.Join(f.got[0], " ") != "--license TOKEN "+cmd {
+		Exchange(t, &Server{Run: f.run}, Call(3, name, args))
+		if len(f.got) != 1 || strings.Join(f.got[0], " ") != cmd {
 			t.Errorf("%s ran %v, want %q", name, f.got, cmd)
 		}
 	}
@@ -163,13 +163,19 @@ func TestRefusesWhatCouldBecomeAnOption(t *testing.T) {
 	}
 }
 
-func TestAnswersKeepTheLicenceSecretAndStaySmall(t *testing.T) {
-	f := &fake{code: 4, out: "SOLUTION: upgrade (licence TOKEN-123 seen)\n" + strings.Repeat("x", MaxOutput)}
-	got := Exchange(t, &Server{Run: f.run, Licence: "TOKEN-123"}, Call(7, "securenetes_scan", map[string]any{"paths": []string{"."}}))
-	text, isErr := Text(t, got[0])
-	if strings.Contains(text, "TOKEN-123") || !strings.Contains(text, "--license ***") {
-		t.Fatal("the licence must never be echoed")
+// MCP is Free and limited: no licence ever goes through it, and answers stay small.
+func TestNoLicenceGoesThroughMCPAndAnswersStaySmall(t *testing.T) {
+	for _, tool := range Tools() {
+		a, _ := tool.Args(Input{Paths: []string{"."}, Kind: "aws", Tools: []string{"Pacu"}})
+		for _, x := range a {
+			if strings.HasPrefix(x, "--license") {
+				t.Errorf("%s passes a licence: %v", tool.Name, a)
+			}
+		}
 	}
+	f := &fake{code: 4, out: "SOLUTION: upgrade\n" + strings.Repeat("x", MaxOutput)}
+	got := Exchange(t, &Server{Run: f.run}, Call(7, "securenetes_scan", map[string]any{"paths": []string{"."}}))
+	text, isErr := Text(t, got[0])
 	if isErr || len(text) > MaxOutput+500 || !strings.Contains(text, "cut at 256 KB") || !strings.Contains(text, "exit code 4") {
 		t.Fatalf("isError %v, len %d", isErr, len(text))
 	}

@@ -227,10 +227,10 @@ func Tools() []Tool {
 	}
 }
 
-// Server answers one client over one stream.
+// Server answers one client over one stream. MCP is Free and limited: the Runner it is given runs every command
+// on the Free plan, and no licence ever passes through MCP.
 type Server struct {
 	Run     Runner
-	Licence string // passed to every command; never echoed back
 	Version string
 	tools   map[string]Tool
 	list    []Tool
@@ -295,9 +295,11 @@ func (s *Server) handle(line []byte) (response, bool) {
 			"serverInfo": map[string]any{"name": "securenetes", "title": "Securenetes", "version": s.Version,
 				"description": "Infrastructure holes found, every heal proven on a duplicate, then locked.",
 				"websiteUrl":  Website, "icons": Icons()},
-			"instructions": "Securenetes finds the holes in infrastructure, proves each heal on a duplicate (never the " +
-				"live system) and locks it. Start with securenetes_auto on the repo root. Every answer leads with " +
-				"SOLUTION. No tool applies changes to real files or live systems: tell the person the --apply command.",
+			"instructions": "Securenetes finds the holes in infrastructure and proves each heal on a duplicate (never " +
+				"the live system). Start with securenetes_auto on the repo root. Every answer leads with SOLUTION. " +
+				"Through MCP Securenetes is Free and limited (no plan here): no tool applies changes to real files or " +
+				"live systems, so tell the person the --apply command; the guard that stays on (lock, gate, live " +
+				"defence) runs inside their infrastructure with a Securenetes plan, not through MCP.",
 		}
 	case "ping":
 		r.Result = map[string]any{}
@@ -342,9 +344,6 @@ func (s *Server) call(t Tool, raw json.RawMessage) map[string]any {
 	if err != nil {
 		return toolText(err.Error(), true)
 	}
-	if s.Licence != "" {
-		args = append([]string{"--license", s.Licence}, args...)
-	}
 	var stdout, stderr bytes.Buffer
 	code := s.Run(args, &stdout, &stderr)
 	text := strings.TrimSpace(stdout.String())
@@ -360,21 +359,7 @@ func (s *Server) call(t Tool, raw json.RawMessage) map[string]any {
 	// a non-zero code with an answer is a result (e.g. a heal held by the mirror); with no answer it is an error
 	isErr := code != 0 && strings.TrimSpace(stdout.String()) == ""
 	if code != 0 {
-		text += fmt.Sprintf("\n\n(exit code %d: securenetes %s)", code, strings.Join(Redact(args), " "))
-	}
-	if s.Licence != "" {
-		text = strings.ReplaceAll(text, s.Licence, "***")
+		text += fmt.Sprintf("\n\n(exit code %d: securenetes %s)", code, strings.Join(args, " "))
 	}
 	return toolText(text, isErr)
-}
-
-// Redact hides the licence token when a command is echoed back.
-func Redact(args []string) []string {
-	out := append([]string(nil), args...)
-	for i := range out {
-		if i > 0 && out[i-1] == "--license" {
-			out[i] = "***"
-		}
-	}
-	return out
 }

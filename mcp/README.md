@@ -13,8 +13,9 @@ tool is one core command, and no tool can apply anything to real files or live s
 
 Download it for your platform from the [latest release](https://github.com/mzpworkspace/Securenetes/releases/latest)
 and put it on your PATH, or build it: `CGO_ENABLED=0 go build -o securenetes ./cmd/securenetes`.
-Paid plan: `securenetes license pull` (or put the token in `~/.config/securenetes/license`). No agent config ever
-holds the licence.
+Through MCP Securenetes is **Free and limited**: no account, no licence, nothing secret in any agent config. The
+guard that stays on (lock, gate, live defence) comes with a Securenetes plan and runs inside your infrastructure,
+not through MCP.
 
 ## 2. Add it to your agent
 
@@ -46,7 +47,8 @@ holds the licence.
 
 - No tool can `--apply`, `--fix` or `--in-place`; the agent hands the person the exact `--apply` command.
 - Values that start with `-`, and arguments outside a tool's schema, are refused before anything runs.
-- The licence is never echoed; answers are capped at 256 KB; only protocol messages go to stdout.
+- MCP always runs on the Free plan, even on a machine that holds a licence; answers are capped at 256 KB; only
+  protocol messages go to stdout.
 - Plans and limits are the CLI's: the tools are the same commands.
 
 ## Files in this group

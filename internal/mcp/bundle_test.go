@@ -83,8 +83,8 @@ func TestBundleHoldsManifestIconAndBinary(t *testing.T) {
 		"${__dirname}/server/securenetes" || strings.Join(m.Server.MCPConfig.Args, " ") != "mcp" {
 		t.Fatalf("server: %+v", m.Server)
 	}
-	if m.Server.MCPConfig.Env["SECURENETES_LICENSE"] != "${user_config.license}" || !m.UserConfig["license"].Sensitive {
-		t.Fatal("the licence comes from a sensitive user setting, never from the bundle")
+	if len(m.Server.MCPConfig.Env) != 0 || len(m.UserConfig) != 0 {
+		t.Fatal("MCP is Free and limited: the bundle asks for no licence and sets no environment")
 	}
 	if len(m.Tools) != len(Tools()) || strings.Join(m.Compatibility.Platforms, ",") != "linux" {
 		t.Fatalf("tools %d, platforms %v", len(m.Tools), m.Compatibility.Platforms)

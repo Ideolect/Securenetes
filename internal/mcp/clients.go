@@ -7,8 +7,8 @@ import (
 	"strings"
 )
 
-// Command is how every agent starts the server: the one Securenetes binary, `securenetes mcp`. The licence is read
-// from the usual place (~/.config/securenetes/license or SECURENETES_LICENSE), so no config carries a secret.
+// Command is how every agent starts the server: the one Securenetes binary, `securenetes mcp`. MCP is Free and
+// limited, so no config carries a licence or any other secret.
 var Command = struct {
 	Command string   `json:"command"`
 	Args    []string `json:"args"`

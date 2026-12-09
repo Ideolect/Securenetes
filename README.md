@@ -120,8 +120,8 @@ The code never leaves the customer's CI: the runner sends only findings to the A
 ## Use it from an AI agent (MCP)
 
 The MCP group sits beside the core: `securenetes mcp` serves every core command as tools over the Model Context
-Protocol (stdio), so any MCP agent runs Securenetes. Install the `securenetes` binary on PATH first; the licence is
-read from `~/.config/securenetes/license`, so no agent config carries a secret.
+Protocol (stdio), so any MCP agent runs Securenetes. Install the `securenetes` binary on PATH first. MCP is the open door:
+Free and limited, nothing to sign in to; the guard that stays on comes with a plan, inside your infrastructure.
 
 ```bash
 /plugin install securenetes --marketplace mzpworkspace/securenetes          # Claude Code: MCP tools + skill

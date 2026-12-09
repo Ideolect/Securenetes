@@ -88,6 +88,16 @@ func globals(args []string) (rest []string, lic, lock string, lockGiven bool, er
 }
 
 func run(args []string, stdout, stderr io.Writer) int {
+	return runWith(args, stdout, stderr, license.Load)
+}
+
+// runFree runs a command on the Free plan whatever licence this machine holds: the MCP group's runner. A plan's
+// guard lives inside the company's infrastructure, never behind MCP.
+func runFree(args []string, stdout, stderr io.Writer) int {
+	return runWith(args, stdout, stderr, func(string) license.Entitlement { return license.Free("") })
+}
+
+func runWith(args []string, stdout, stderr io.Writer, entitle func(lic string) license.Entitlement) int {
 	args, lic, lock, lockGiven, err := globals(args)
 	if err != nil {
 		return exitFor(err, stderr)
@@ -102,7 +112,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if lock == "" {
 		lock = heal.LockFile
 	}
-	c := &ctx{ent: license.Load(lic), lock: lock, stdout: stdout, stderr: stderr}
+	c := &ctx{ent: entitle(lic), lock: lock, stdout: stdout, stderr: stderr}
 	cmd, rest := args[0], args[1:]
 	var code int
 	switch cmd {
@@ -175,7 +185,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case "comment":
 		code, err = cmdComment(c, rest)
 	case "mcp":
-		code, err = cmdMCP(c, rest, lic)
+		code, err = cmdMCP(c, rest)
 	default:
 		fmt.Fprintf(stderr, "SOLUTION: run `securenetes help` for the commands.\n    problem:  unknown command %q\n", cmd)
 		return exitFailOn
