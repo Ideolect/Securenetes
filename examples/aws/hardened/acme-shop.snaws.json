@@ -1,0 +1,259 @@
+{
+  "kind": "securenetes.aws/v1",
+  "taken": "2026-12-08T12:00:00Z",
+  "account": "123456789012",
+  "partition": "aws",
+  "regions": [
+    "ap-south-1"
+  ],
+  "root": {
+    "mfa": true,
+    "access_keys": false
+  },
+  "password_policy": {
+    "min_length": 14,
+    "symbols": true,
+    "numbers": true,
+    "uppercase": true,
+    "lowercase": true,
+    "max_age": 0,
+    "reuse_prevention": 24,
+    "allow_users_to_change": true,
+    "hard_expiry": false
+  },
+  "users": [
+    {
+      "name": "alice",
+      "console": true,
+      "mfa": true,
+      "keys": [
+        {
+          "id": "AKIAEXAMPLEALICE002",
+          "status": "Active",
+          "created": "2026-11-20T09:00:00Z",
+          "last_used": "2026-12-07T18:30:00Z"
+        }
+      ],
+      "groups": [],
+      "attached": [],
+      "inline": []
+    },
+    {
+      "name": "bob",
+      "console": true,
+      "mfa": true,
+      "keys": [],
+      "groups": [
+        "readers"
+      ],
+      "attached": [],
+      "inline": []
+    },
+    {
+      "name": "ci-bot",
+      "console": false,
+      "mfa": false,
+      "keys": [
+        {
+          "id": "AKIAEXAMPLECIBOT001",
+          "status": "Inactive",
+          "created": "2025-12-01T10:00:00Z",
+          "last_used": ""
+        }
+      ],
+      "groups": [],
+      "attached": [],
+      "inline": []
+    }
+  ],
+  "groups": [
+    {
+      "name": "deployers",
+      "attached": [],
+      "inline": []
+    },
+    {
+      "name": "readers",
+      "attached": [],
+      "inline": [
+        {
+          "name": "read-assets",
+          "document": "{\"Version\": \"2012-10-17\", \"Statement\": [{\"Effect\": \"Allow\", \"Action\": [\"s3:GetObject\", \"s3:ListBucket\"], \"Resource\": [\"arn:aws:s3:::acme-shop-assets\", \"arn:aws:s3:::acme-shop-assets/*\"]}]}"
+        }
+      ]
+    }
+  ],
+  "roles": [
+    {
+      "name": "app-role",
+      "path": "/",
+      "trust": "{\"Version\": \"2012-10-17\", \"Statement\": [{\"Effect\": \"Allow\", \"Principal\": {\"Service\": \"ec2.amazonaws.com\"}, \"Action\": \"sts:AssumeRole\"}]}",
+      "attached": [],
+      "inline": [
+        {
+          "name": "read-assets",
+          "document": "{\"Version\": \"2012-10-17\", \"Statement\": [{\"Effect\": \"Allow\", \"Action\": [\"s3:GetObject\", \"s3:ListBucket\"], \"Resource\": [\"arn:aws:s3:::acme-shop-assets\", \"arn:aws:s3:::acme-shop-assets/*\"]}]}"
+        }
+      ]
+    },
+    {
+      "name": "github-deploy",
+      "path": "/",
+      "trust": "{\"Version\": \"2012-10-17\", \"Statement\": [{\"Effect\": \"Allow\", \"Principal\": {\"Federated\": \"arn:aws:iam::123456789012:oidc-provider/token.actions.githubusercontent.com\"}, \"Action\": \"sts:AssumeRoleWithWebIdentity\", \"Condition\": {\"StringEquals\": {\"token.actions.githubusercontent.com:aud\": \"sts.amazonaws.com\", \"token.actions.githubusercontent.com:sub\": \"repo:acme/shop:ref:refs/heads/main\"}}}]}",
+      "attached": [
+        "arn:aws:iam::123456789012:policy/deploy-all"
+      ],
+      "inline": []
+    },
+    {
+      "name": "partner-access",
+      "path": "/",
+      "trust": "{\"Version\": \"2012-10-17\", \"Statement\": [{\"Effect\": \"Allow\", \"Principal\": {\"AWS\": \"arn:aws:iam::210987654321:root\"}, \"Action\": \"sts:AssumeRole\", \"Condition\": {\"StringEquals\": {\"sts:ExternalId\": \"acme-partner-7f3a\"}}}]}",
+      "attached": [],
+      "inline": [
+        {
+          "name": "read-assets",
+          "document": "{\"Version\": \"2012-10-17\", \"Statement\": [{\"Effect\": \"Allow\", \"Action\": [\"s3:GetObject\", \"s3:ListBucket\"], \"Resource\": [\"arn:aws:s3:::acme-shop-assets\", \"arn:aws:s3:::acme-shop-assets/*\"]}]}"
+        }
+      ]
+    }
+  ],
+  "policies": [
+    {
+      "arn": "arn:aws:iam::123456789012:policy/deploy-all",
+      "name": "deploy-all",
+      "document": "{\"Version\": \"2012-10-17\", \"Statement\": [{\"Effect\": \"Allow\", \"Action\": \"*\", \"Resource\": \"*\"}]}"
+    }
+  ],
+  "account_public_access_block": {
+    "block_public_acls": true,
+    "ignore_public_acls": true,
+    "block_public_policy": true,
+    "restrict_public_buckets": true
+  },
+  "buckets": [
+    {
+      "name": "acme-shop-assets",
+      "region": "ap-south-1",
+      "public_access_block": {
+        "block_public_acls": true,
+        "ignore_public_acls": true,
+        "block_public_policy": true,
+        "restrict_public_buckets": true
+      },
+      "policy": "{\"Version\": \"2012-10-17\", \"Statement\": [{\"Sid\": \"PublicRead\", \"Effect\": \"Allow\", \"Principal\": \"*\", \"Action\": \"s3:GetObject\", \"Resource\": \"arn:aws:s3:::acme-shop-assets/*\"}]}",
+      "acl_public": [],
+      "aws_public": null
+    },
+    {
+      "name": "acme-shop-backups",
+      "region": "ap-south-1",
+      "public_access_block": {
+        "block_public_acls": true,
+        "ignore_public_acls": true,
+        "block_public_policy": true,
+        "restrict_public_buckets": true
+      },
+      "policy": "",
+      "acl_public": [
+        "AllUsers:READ"
+      ],
+      "aws_public": null
+    },
+    {
+      "name": "acme-shop-logs",
+      "region": "ap-south-1",
+      "public_access_block": {
+        "block_public_acls": true,
+        "ignore_public_acls": true,
+        "block_public_policy": true,
+        "restrict_public_buckets": true
+      },
+      "policy": "{\"Version\": \"2012-10-17\", \"Statement\": [{\"Effect\": \"Allow\", \"Principal\": \"*\", \"Action\": \"s3:GetObject\", \"Resource\": \"arn:aws:s3:::acme-shop-logs/*\"}]}",
+      "acl_public": [],
+      "aws_public": null
+    }
+  ],
+  "regional": [
+    {
+      "name": "ap-south-1",
+      "ebs_encryption_by_default": true,
+      "security_groups": [
+        {
+          "id": "sg-0a1b2c3d4e5f60718",
+          "name": "web",
+          "vpc": "vpc-0123456789abcdef0",
+          "ingress": [
+            {
+              "protocol": "tcp",
+              "from": 443,
+              "to": 443,
+              "cidr": "0.0.0.0/0"
+            },
+            {
+              "protocol": "tcp",
+              "from": 22,
+              "to": 22,
+              "cidr": "203.0.113.0/24"
+            }
+          ],
+          "group_refs": 0
+        },
+        {
+          "id": "sg-0b1c2d3e4f5a60719",
+          "name": "cache",
+          "vpc": "vpc-0123456789abcdef0",
+          "ingress": [
+            {
+              "protocol": "tcp",
+              "from": 6379,
+              "to": 6379,
+              "cidr": "10.0.0.0/16"
+            },
+            {
+              "protocol": "tcp",
+              "from": 5432,
+              "to": 5432,
+              "cidr": "10.0.0.0/16"
+            }
+          ],
+          "group_refs": 1
+        }
+      ],
+      "instances": [
+        {
+          "id": "i-0123456789abcdef0",
+          "imds_tokens": "required",
+          "imds_endpoint": "enabled",
+          "imds_hop_limit": 2,
+          "public_ip": true,
+          "security_groups": [
+            "sg-0a1b2c3d4e5f60718"
+          ],
+          "state": "running"
+        },
+        {
+          "id": "i-0fedcba9876543210",
+          "imds_tokens": "required",
+          "imds_endpoint": "enabled",
+          "imds_hop_limit": 1,
+          "public_ip": false,
+          "security_groups": [
+            "sg-0b1c2d3e4f5a60719"
+          ],
+          "state": "running"
+        }
+      ],
+      "trails": [
+        {
+          "name": "org-trail",
+          "home_region": "ap-south-1",
+          "multi_region": true,
+          "logging": true
+        }
+      ],
+      "trails_read": true
+    }
+  ],
+  "unread": []
+}

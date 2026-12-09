@@ -30,6 +30,8 @@ heal:
     - ["Securenetes network heal", prevent, approval, "allow management and database ports only from their own segment, the hosts that use them and the admin hosts"]
     - ["Network segmentation (VLAN)", prevent, audit, "a router or firewall between segments that drops what the business does not use"]
     - ["Wazuh", detect, auto, "alert on logins from segments that never log in"]
+    - ["Securenetes AWS heal", prevent, approval, "AWS: report an open default security group; each workload gets its own group, the default group is emptied"]
+    - ["VPC Flow Logs", detect, auto, "AWS: flag traffic between instances that share only the default group"]
   T1599:
     - ["Securenetes network heal", prevent, approval, "per-port allow-lists on every host that answers other segments"]
     - ["Host firewall", prevent, audit, "a default-deny inbound policy that lists the services meant to be public"]

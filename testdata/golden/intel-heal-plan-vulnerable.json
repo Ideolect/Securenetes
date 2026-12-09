@@ -407,6 +407,36 @@
    "technique": "T1110"
   },
   {
+   "autonomy": "approval",
+   "how": "IAM password policy: 14+ characters, all classes, no reuse of the last 24",
+   "layer": "cloud",
+   "mode": "prevent",
+   "stage": "shield",
+   "technique": "T1110",
+   "tool": "Securenetes AWS heal",
+   "url": "https://github.com/mzpworkspace/securenetes"
+  },
+  {
+   "autonomy": "approval",
+   "how": "a sprayed password alone no longer signs in",
+   "layer": "identity",
+   "mode": "prevent",
+   "stage": "shield",
+   "technique": "T1110",
+   "tool": "MFA",
+   "url": ""
+  },
+  {
+   "autonomy": "approval",
+   "how": "revoke world-open rules on admin and database ports",
+   "layer": "cloud",
+   "mode": "prevent",
+   "stage": "shield",
+   "technique": "T1133",
+   "tool": "Securenetes AWS heal",
+   "url": "https://github.com/mzpworkspace/securenetes"
+  },
+  {
    "stage": "shield",
    "tool": "KubeArmor",
    "layer": "kernel",
@@ -525,6 +555,26 @@
    "how": "rate limits and slow-request protection",
    "url": "https://coraza.io",
    "technique": "T1499"
+  },
+  {
+   "autonomy": "approval",
+   "how": "Block Public Access on every public bucket and on the account",
+   "layer": "cloud",
+   "mode": "prevent",
+   "stage": "shield",
+   "technique": "T1530",
+   "tool": "Securenetes AWS heal",
+   "url": "https://github.com/mzpworkspace/securenetes"
+  },
+  {
+   "autonomy": "approval",
+   "how": "require IMDSv2 tokens on every instance (hop limit kept)",
+   "layer": "cloud",
+   "mode": "prevent",
+   "stage": "shield",
+   "technique": "T1552.005",
+   "tool": "Securenetes AWS heal",
+   "url": "https://github.com/mzpworkspace/securenetes"
   }
  ],
  "detect": [
@@ -557,6 +607,26 @@
    "how": "alert on RBAC changes",
    "url": "",
    "technique": "T1098.006"
+  },
+  {
+   "autonomy": "auto",
+   "how": "record inbound connections to admin ports",
+   "layer": "network",
+   "mode": "detect",
+   "stage": "detect",
+   "technique": "T1133",
+   "tool": "VPC Flow Logs",
+   "url": "https://docs.aws.amazon.com/vpc/latest/userguide/flow-logs.html"
+  },
+  {
+   "autonomy": "auto",
+   "how": "alert on port probes and brute force against instances",
+   "layer": "cloud",
+   "mode": "detect",
+   "stage": "detect",
+   "technique": "T1133",
+   "tool": "GuardDuty",
+   "url": "https://docs.aws.amazon.com/guardduty/latest/ug/what-is-guardduty.html"
   },
   {
    "stage": "detect",
@@ -709,6 +779,16 @@
    "technique": "T1071"
   },
   {
+   "autonomy": "auto",
+   "how": "alert on buckets shared publicly or outside the account",
+   "layer": "cloud",
+   "mode": "detect",
+   "stage": "detect",
+   "technique": "T1530",
+   "tool": "IAM Access Analyzer",
+   "url": "https://docs.aws.amazon.com/IAM/latest/UserGuide/what-is-access-analyzer.html"
+  },
+  {
    "stage": "detect",
    "tool": "Tetragon",
    "layer": "kernel",
@@ -717,6 +797,16 @@
    "how": "flag connections to the metadata IP",
    "url": "https://tetragon.io",
    "technique": "T1552.005"
+  },
+  {
+   "autonomy": "auto",
+   "how": "InstanceCredentialExfiltration: instance keys used outside the instance",
+   "layer": "cloud",
+   "mode": "detect",
+   "stage": "detect",
+   "technique": "T1552.005",
+   "tool": "GuardDuty",
+   "url": "https://docs.aws.amazon.com/guardduty/latest/ug/what-is-guardduty.html"
   },
   {
    "stage": "detect",

@@ -288,6 +288,24 @@
     "autonomy": "approval",
     "how": "sprayed passwords alone do not log in",
     "url": ""
+   },
+   {
+    "autonomy": "approval",
+    "how": "IAM password policy: 14+ characters, all classes, no reuse of the last 24",
+    "layer": "cloud",
+    "mode": "prevent",
+    "stage": "shield",
+    "tool": "Securenetes AWS heal",
+    "url": "https://github.com/mzpworkspace/securenetes"
+   },
+   {
+    "autonomy": "approval",
+    "how": "a sprayed password alone no longer signs in",
+    "layer": "identity",
+    "mode": "prevent",
+    "stage": "shield",
+    "tool": "MFA",
+    "url": ""
    }
   ]
  },
@@ -387,6 +405,33 @@
     "autonomy": "audit",
     "how": "only named sources reach admin ports",
     "url": "https://kubernetes.io/docs/concepts/services-networking/network-policies/"
+   },
+   {
+    "autonomy": "approval",
+    "how": "revoke world-open rules on admin and database ports",
+    "layer": "cloud",
+    "mode": "prevent",
+    "stage": "shield",
+    "tool": "Securenetes AWS heal",
+    "url": "https://github.com/mzpworkspace/securenetes"
+   },
+   {
+    "autonomy": "auto",
+    "how": "record inbound connections to admin ports",
+    "layer": "network",
+    "mode": "detect",
+    "stage": "detect",
+    "tool": "VPC Flow Logs",
+    "url": "https://docs.aws.amazon.com/vpc/latest/userguide/flow-logs.html"
+   },
+   {
+    "autonomy": "auto",
+    "how": "alert on port probes and brute force against instances",
+    "layer": "cloud",
+    "mode": "detect",
+    "stage": "detect",
+    "tool": "GuardDuty",
+    "url": "https://docs.aws.amazon.com/guardduty/latest/ug/what-is-guardduty.html"
    }
   ]
  },
@@ -2759,7 +2804,9 @@
    "AWSBucketDump",
    "CloudBrute",
    "GD-Thief",
-   "PowerZure"
+   "Pacu",
+   "PowerZure",
+   "S3Scanner"
   ],
   "heal_layers": [
    {
@@ -2770,6 +2817,24 @@
     "autonomy": "auto",
     "how": "block metadata egress so node credentials cannot be stolen",
     "url": "https://kubernetes.io/docs/concepts/services-networking/network-policies/"
+   },
+   {
+    "autonomy": "approval",
+    "how": "Block Public Access on every public bucket and on the account",
+    "layer": "cloud",
+    "mode": "prevent",
+    "stage": "shield",
+    "tool": "Securenetes AWS heal",
+    "url": "https://github.com/mzpworkspace/securenetes"
+   },
+   {
+    "autonomy": "auto",
+    "how": "alert on buckets shared publicly or outside the account",
+    "layer": "cloud",
+    "mode": "detect",
+    "stage": "detect",
+    "tool": "IAM Access Analyzer",
+    "url": "https://docs.aws.amazon.com/IAM/latest/UserGuide/what-is-access-analyzer.html"
    },
    {
     "stage": "respond",
@@ -2829,7 +2894,10 @@
   "detect": "egress flow logs",
   "gap": "cloud IAM blast radius (Phase 4)",
   "max_severity": "medium",
-  "tools": [],
+  "tools": [
+   "CloudFox",
+   "Pacu"
+  ],
   "heal_layers": [
    {
     "stage": "contain",
@@ -2841,6 +2909,15 @@
     "url": "https://kubernetes.io/docs/concepts/services-networking/network-policies/"
    },
    {
+    "autonomy": "approval",
+    "how": "require IMDSv2 tokens on every instance (hop limit kept)",
+    "layer": "cloud",
+    "mode": "prevent",
+    "stage": "shield",
+    "tool": "Securenetes AWS heal",
+    "url": "https://github.com/mzpworkspace/securenetes"
+   },
+   {
     "stage": "detect",
     "tool": "Tetragon",
     "layer": "kernel",
@@ -2848,6 +2925,15 @@
     "autonomy": "auto",
     "how": "flag connections to the metadata IP",
     "url": "https://tetragon.io"
+   },
+   {
+    "autonomy": "auto",
+    "how": "InstanceCredentialExfiltration: instance keys used outside the instance",
+    "layer": "cloud",
+    "mode": "detect",
+    "stage": "detect",
+    "tool": "GuardDuty",
+    "url": "https://docs.aws.amazon.com/guardduty/latest/ug/what-is-guardduty.html"
    }
   ]
  },
@@ -3598,6 +3684,15 @@
     "url": "https://github.com/mzpworkspace/securenetes"
    },
    {
+    "autonomy": "approval",
+    "how": "AWS: report an open default security group; each workload gets its own group, the default group is emptied",
+    "layer": "cloud",
+    "mode": "prevent",
+    "stage": "shield",
+    "tool": "Securenetes AWS heal",
+    "url": "https://github.com/mzpworkspace/securenetes"
+   },
+   {
     "stage": "detect",
     "tool": "Wazuh",
     "layer": "host",
@@ -3605,6 +3700,15 @@
     "autonomy": "auto",
     "how": "alert on logins from segments that never log in",
     "url": "https://wazuh.com"
+   },
+   {
+    "autonomy": "auto",
+    "how": "AWS: flag traffic between instances that share only the default group",
+    "layer": "network",
+    "mode": "detect",
+    "stage": "detect",
+    "tool": "VPC Flow Logs",
+    "url": "https://docs.aws.amazon.com/vpc/latest/userguide/flow-logs.html"
    }
   ]
  },
@@ -4160,6 +4264,8 @@
   "max_severity": "",
   "tools": [
    "CloudBrute",
+   "CloudFox",
+   "Pacu",
    "PowerZure"
   ],
   "heal_layers": [
@@ -4180,6 +4286,33 @@
     "autonomy": "approval",
     "how": "on every cloud console login",
     "url": ""
+   },
+   {
+    "autonomy": "approval",
+    "how": "deactivate access keys unused for 90 days (reversible); report root keys, users without MFA and admin users",
+    "layer": "cloud",
+    "mode": "prevent",
+    "stage": "shield",
+    "tool": "Securenetes AWS heal",
+    "url": "https://github.com/mzpworkspace/securenetes"
+   },
+   {
+    "autonomy": "approval",
+    "how": "on root and every console user; deny all without aws:MultiFactorAuthPresent",
+    "layer": "identity",
+    "mode": "prevent",
+    "stage": "shield",
+    "tool": "MFA",
+    "url": ""
+   },
+   {
+    "autonomy": "auto",
+    "how": "alert on credential use from unusual places",
+    "layer": "cloud",
+    "mode": "detect",
+    "stage": "detect",
+    "tool": "GuardDuty",
+    "url": "https://docs.aws.amazon.com/guardduty/latest/ug/what-is-guardduty.html"
    }
   ]
  },
@@ -4224,6 +4357,43 @@
     "how": "alert on mass LDAP enumeration",
     "url": "https://wazuh.com"
    }
+  ]
+ },
+ {
+  "approach": "Uses IAM write rights (put or attach a policy, new policy version, PassRole) to make itself admin.",
+  "detect": "CloudTrail AttachUserPolicy, PutUserPolicy, CreatePolicyVersion, PassRole by non-admins",
+  "enabled_by": [],
+  "gap": "needs the AWS snapshot (`securenetes collect aws`, read-only)",
+  "heal_auto": [],
+  "heal_layers": [
+   {
+    "autonomy": "approval",
+    "how": "cap every non-admin user and role so IAM write rights cannot reach admin",
+    "layer": "cloud",
+    "mode": "prevent",
+    "stage": "shield",
+    "tool": "IAM permissions boundary",
+    "url": "https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_boundaries.html"
+   },
+   {
+    "autonomy": "auto",
+    "how": "alarm on policy attach, put and new versions by non-admins",
+    "layer": "cloud",
+    "mode": "detect",
+    "stage": "detect",
+    "tool": "CloudTrail alarms",
+    "url": "https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudwatch-alarms-for-cloudtrail.html"
+   }
+  ],
+  "heal_manual": [],
+  "id": "T1098.003",
+  "max_severity": "",
+  "name": "Account Manipulation: Additional Cloud Roles",
+  "status": "gap",
+  "tactic": "Privilege Escalation",
+  "tools": [
+   "Pacu",
+   "PMapper"
   ]
  },
  {
@@ -4426,6 +4596,43 @@
   ]
  },
  {
+  "approach": "Assumes a role whose trust policy names Principal \"*\" or any GitHub repository through OIDC.",
+  "detect": "CloudTrail AssumeRole / AssumeRoleWithWebIdentity from unknown accounts or repositories",
+  "enabled_by": [],
+  "gap": "needs the AWS snapshot (`securenetes collect aws`, read-only)",
+  "heal_auto": [],
+  "heal_layers": [
+   {
+    "autonomy": "approval",
+    "how": "deny sts:AssumeRole* unless aws:PrincipalOrgID is yours; GitHub OIDC must pin sub to the repo and branch",
+    "layer": "cloud",
+    "mode": "prevent",
+    "stage": "shield",
+    "tool": "Service control policies",
+    "url": "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps.html"
+   },
+   {
+    "autonomy": "auto",
+    "how": "alert on roles anyone outside the organization can assume",
+    "layer": "cloud",
+    "mode": "detect",
+    "stage": "detect",
+    "tool": "IAM Access Analyzer",
+    "url": "https://docs.aws.amazon.com/IAM/latest/UserGuide/what-is-access-analyzer.html"
+   }
+  ],
+  "heal_manual": [],
+  "id": "T1199",
+  "max_severity": "",
+  "name": "Trusted Relationship (open role trust)",
+  "status": "gap",
+  "tactic": "Initial Access",
+  "tools": [
+   "CloudFox",
+   "PMapper"
+  ]
+ },
+ {
   "id": "T1200",
   "name": "Hardware Additions",
   "tactic": "Initial Access",
@@ -4606,6 +4813,42 @@
     "how": "alert on changes to account and sudo files",
     "url": ""
    }
+  ]
+ },
+ {
+  "approach": "Shares an unencrypted EBS snapshot with an account the attacker owns and reads the disk there.",
+  "detect": "CloudTrail ModifySnapshotAttribute with createVolumePermission to outside accounts",
+  "enabled_by": [],
+  "gap": "needs the AWS snapshot (`securenetes collect aws`, read-only)",
+  "heal_auto": [],
+  "heal_layers": [
+   {
+    "autonomy": "approval",
+    "how": "EBS encryption by default in every region read",
+    "layer": "cloud",
+    "mode": "prevent",
+    "stage": "shield",
+    "tool": "Securenetes AWS heal",
+    "url": "https://github.com/mzpworkspace/securenetes"
+   },
+   {
+    "autonomy": "auto",
+    "how": "alarm on snapshot sharing to outside accounts",
+    "layer": "cloud",
+    "mode": "detect",
+    "stage": "detect",
+    "tool": "CloudTrail alarms",
+    "url": "https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudwatch-alarms-for-cloudtrail.html"
+   }
+  ],
+  "heal_manual": [],
+  "id": "T1537",
+  "max_severity": "",
+  "name": "Transfer Data to Cloud Account (unencrypted snapshot)",
+  "status": "gap",
+  "tactic": "Exfiltration",
+  "tools": [
+   "CloudFox"
   ]
  },
  {
@@ -4941,6 +5184,42 @@
     "how": "alert on bursts of service-ticket requests",
     "url": "https://wazuh.com"
    }
+  ]
+ },
+ {
+  "approach": "Works in a region or account where no multi-region trail records API calls, or stops the trail.",
+  "detect": "CloudTrail StopLogging / DeleteTrail events; GuardDuty Stealth findings",
+  "enabled_by": [],
+  "gap": "needs the AWS snapshot (`securenetes collect aws`, read-only)",
+  "heal_auto": [],
+  "heal_layers": [
+   {
+    "autonomy": "approval",
+    "how": "deny cloudtrail:StopLogging, DeleteTrail and UpdateTrail to everyone but the security role",
+    "layer": "cloud",
+    "mode": "prevent",
+    "stage": "shield",
+    "tool": "Service control policies",
+    "url": "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps.html"
+   },
+   {
+    "autonomy": "auto",
+    "how": "alarm when a trail stops or changes",
+    "layer": "cloud",
+    "mode": "detect",
+    "stage": "detect",
+    "tool": "CloudTrail alarms",
+    "url": "https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudwatch-alarms-for-cloudtrail.html"
+   }
+  ],
+  "heal_manual": [],
+  "id": "T1562.008",
+  "max_severity": "",
+  "name": "Impair Defenses: Disable or Modify Cloud Logs",
+  "status": "gap",
+  "tactic": "Defense Evasion",
+  "tools": [
+   "Pacu"
   ]
  },
  {

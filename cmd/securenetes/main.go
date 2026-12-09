@@ -43,8 +43,9 @@ usage: securenetes [--license TOKEN|FILE] [--lock FILE] COMMAND ...
   report   --k8s P --cicd P --deps P    Markdown PR report, solution first
   mirror   PATH... [-o OUT]             canaried copy of the manifests for the twin
   verify   PATH... [--twin-context C]   dual-gate check of the heal before it ships
-  prove    PATH...                      attack, heal and re-attack real duplicates in Docker (apps, databases, hosts)
+  prove    PATH...                      attack, heal and re-attack real duplicates in Docker (apps, databases, hosts, AWS)
   collect  host [--out DIR] [--role R]  read this Linux host (and its network) into a snapshot, read-only
+  collect  aws [--region R|all] [--profile P] [--out DIR]   read one AWS account into a snapshot, read-only
   hunt     HOST.snhost.json...          parallel LLM hunters attack the mirror on their own (Anthropic or Bedrock key)
   respond  PATH... [--compromised W]    fight back live: runtime defences, quarantine, respawn
   certify  PATH...                      Mirror Proof Certificate: proven heals, signed by Securenetes, public link

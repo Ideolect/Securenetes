@@ -741,6 +741,33 @@
       "autonomy": "audit",
       "how": "only named sources reach admin ports",
       "url": "https://kubernetes.io/docs/concepts/services-networking/network-policies/"
+     },
+     {
+      "autonomy": "approval",
+      "how": "revoke world-open rules on admin and database ports",
+      "layer": "cloud",
+      "mode": "prevent",
+      "stage": "shield",
+      "tool": "Securenetes AWS heal",
+      "url": "https://github.com/mzpworkspace/securenetes"
+     },
+     {
+      "autonomy": "auto",
+      "how": "record inbound connections to admin ports",
+      "layer": "network",
+      "mode": "detect",
+      "stage": "detect",
+      "tool": "VPC Flow Logs",
+      "url": "https://docs.aws.amazon.com/vpc/latest/userguide/flow-logs.html"
+     },
+     {
+      "autonomy": "auto",
+      "how": "alert on port probes and brute force against instances",
+      "layer": "cloud",
+      "mode": "detect",
+      "stage": "detect",
+      "tool": "GuardDuty",
+      "url": "https://docs.aws.amazon.com/guardduty/latest/ug/what-is-guardduty.html"
      }
     ]
    }

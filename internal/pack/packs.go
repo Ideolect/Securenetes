@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/mzpworkspace/securenetes/internal/aws"
 	"github.com/mzpworkspace/securenetes/internal/cicd"
 	"github.com/mzpworkspace/securenetes/internal/deps"
 	"github.com/mzpworkspace/securenetes/internal/heal"
@@ -199,6 +200,8 @@ func Needs(p Pack) string {
 		return c.needs
 	case linuxHosts:
 		return hostCollector
+	case cloud:
+		return cloudCollector
 	}
 	return ""
 }
@@ -313,6 +316,82 @@ func (linuxHosts) Heal(roots []string, out string, _ Opts) (*Heal, error) {
 	return h, nil
 }
 
+// ---------- cloud: AWS read with `securenetes collect aws`, proven on an AWS API twin ----------
+
+const cloudCollector = "an AWS snapshot: run `securenetes collect aws` with read-only credentials (SecurityAudit); " +
+	"GCP and Azure have no collector yet"
+
+type cloud struct{}
+
+func (cloud) Name() string   { return "cloud" }
+func (cloud) Status() string { return Ready }
+
+// StatusFor: ready with an AWS snapshot; infrastructure code alone only shows that a cloud exists.
+func (cloud) StatusFor(ev []string) string {
+	for _, e := range ev {
+		if strings.HasSuffix(e, aws.Suffix) {
+			return Ready
+		}
+	}
+	return Collector
+}
+
+func (cloud) Match(p string, head func() string) bool {
+	b, e := filepath.Base(p), ext(p)
+	return strings.HasSuffix(b, aws.Suffix) || e == ".tf" || e == ".bicep" || b == "Pulumi.yaml" || b == "cdk.json" ||
+		((e == ".yaml" || e == ".yml" || e == ".json") && !isCI(p) && !strings.HasSuffix(b, aws.Suffix) &&
+			strings.Contains(head(), "AWSTemplateFormatVersion"))
+}
+
+func awsSnapshots(roots []string) ([]*aws.Snapshot, []string, error) {
+	var snaps []*aws.Snapshot
+	files := aws.Find(roots)
+	for _, f := range files {
+		s, err := aws.Load(f)
+		if err != nil {
+			return nil, nil, err
+		}
+		snaps = append(snaps, s)
+	}
+	return snaps, files, nil
+}
+
+func (cloud) Scan(roots []string, _ Opts) ([]rules.Finding, error) {
+	snaps, files, err := awsSnapshots(roots)
+	var out []rules.Finding
+	for i, s := range snaps {
+		out = append(out, aws.Scan(s, files[i])...)
+	}
+	return out, err
+}
+
+// Heal writes one heal script per account. It is never applied here: the account changes only when a person
+// runs it with --apply, after the twin proved it.
+func (cloud) Heal(roots []string, out string, _ Opts) (*Heal, error) {
+	snaps, files, err := awsSnapshots(roots)
+	if err != nil {
+		return nil, err
+	}
+	h := &Heal{}
+	for i, s := range snaps {
+		f := aws.Scan(s, files[i])
+		h.Manual = append(h.Manual, f...)
+		h.After = append(h.After, f...)
+		if len(aws.Steps(s)) == 0 {
+			continue
+		}
+		dest := filepath.Join(out, "cloud", "heal-aws-"+safeName(s.Account)+".sh")
+		if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+			return h, err
+		}
+		if err := os.WriteFile(dest, []byte(aws.Script(s)), 0o700); err != nil {
+			return h, err
+		}
+		h.Written = append(h.Written, dest)
+	}
+	return h, nil
+}
+
 func safeName(s string) string {
 	b := []byte(s)
 	for i, c := range b {
@@ -335,11 +414,7 @@ func init() {
 		b := filepath.Base(p)
 		return b == "Dockerfile" || strings.HasPrefix(b, "Dockerfile.") || b == "docker-compose.yml" || b == "compose.yaml"
 	}}, "Trivy on PATH: image CVEs and baked-in keys are checked with `securenetes scan --cve`"})
-	Register(collector{base{"cloud", func(p string, head func() string) bool {
-		b, e := filepath.Base(p), ext(p)
-		return e == ".tf" || e == ".bicep" || b == "Pulumi.yaml" || b == "cdk.json" ||
-			((e == ".yaml" || e == ".yml") && !isCI(p) && strings.Contains(head(), "AWSTemplateFormatVersion"))
-	}}, "Cartography import (AWS/GCP/Azure IAM, storage, network)"})
+	Register(cloud{})
 	Register(linuxHosts{})
 	Register(collector{base{"windows-ad", func(p string, head func() string) bool {
 		b, e := filepath.Base(p), ext(p)
