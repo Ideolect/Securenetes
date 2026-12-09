@@ -40,8 +40,9 @@ func init() {
 	}
 }
 
-// FreeFeatures are what every user gets.
-var FreeFeatures = []string{"scan", "viz", "json", "intel"}
+// FreeFeatures are what every user gets: the whole loop once, on their own machine (find, detail, heal, prove
+// on the mirror, apply, report). Staying on guard is a plan's: lock, gate, live defence, AI hunters, certificate.
+var FreeFeatures = []string{"scan", "viz", "json", "intel", "switch", "chokepoints", "fix", "mirror"}
 
 // Entitlement is what this run may do.
 type Entitlement struct {

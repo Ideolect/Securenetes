@@ -51,7 +51,7 @@ Do not ask him to repeat these points.
 
 - **`securenetes on <path>`: the core in one switch** (one Go binary, full loop incl. the real mirror): analyze ->
   select packs -> scan -> heal (to a copy) -> defend -> mirror (API-server twin + Docker attack/heal) -> lock -> apply
-  (`--apply`, only after the mirror passed). Plan limits decide how far it goes (Free stops after scan).
+  (`--apply`, only after the mirror passed). Free runs it once; the guard (lock, gate, live defence) is a plan's.
 - `securenetes prove`: real containers duplicate the company's databases and web apps on an isolated Docker network;
   attack -> heal -> re-attack -> health. A heal ships only when all three gates pass.
 - Linux hosts and the network between them: `securenetes collect host` reads a host without changing it (no password
@@ -72,10 +72,11 @@ Do not ask him to repeat these points.
 
 ## Plans
 
-- Free: impressive but limited (scan, viz, json, intel; small limits).
-- Starter ₹4,999 / Pro ₹10,999 / Enterprise ₹29,999 per month; yearly is always 20% off 12 months. Every paid plan gets the
-  whole core: the mirror (duplicate test), full real heal + lock, the gate (guard) and live fight-back. The mirror
-  is core, never sold or metered separately. Plans differ only in limits (resources, clusters, repos, AI budget).
+- Free = the whole loop once, on the company's own machine: find every hole with its detail, heal, prove on the
+  mirror (attack -> heal -> re-attack), apply, report; small limits. The mirror is never sold or metered.
+- Starter ₹4,999 / Pro ₹10,999 / Enterprise ₹29,999 per month; yearly is always 20% off 12 months. A plan keeps
+  Securenetes on guard inside the company while it pays: lock, gate (pehra), live defence and fight-back for
+  availability, integrity, consistency, AI hunters, certificate. Plans differ only in limits (resources, clusters, repos, AI budget).
   Prices live in `internal/plans/plans.go`. Never name other companies or compare with them in product or docs.
 - Comeback offer: a new company that left without paying and came back gets 50% off its first monthly payment
   (₹2,499 / ₹5,499 / ₹14,999) for 48 hours; existing customers never get it (`internal/billing/offer.go`).

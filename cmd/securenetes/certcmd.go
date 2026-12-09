@@ -44,7 +44,7 @@ func cmdCertify(c *ctx, args []string) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	if err := c.ent.Require("mirror"); err != nil {
+	if err := c.ent.Require("gate"); err != nil { // the certificate is a plan's gift
 		return 0, err
 	}
 	server, key, err := billingEndpoint()
