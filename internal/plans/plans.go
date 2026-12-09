@@ -9,8 +9,19 @@ import (
 	"strings"
 )
 
-// Features is every gated capability of the CLI. Free shows every hole; paid closes them and keeps them closed.
+// Features is every gated capability of the CLI.
+//
+// Free is the whole loop once, run on the company's own machine: find every hole with its detail, heal it in a
+// copy, prove the heal on the mirror (attack, heal, attack again), apply it, report it. It costs us nothing to
+// run and lets anyone see Securenetes work end to end.
+//
+// A plan keeps Securenetes on guard inside the company for as long as it pays, because holes come back with
+// every change and attacks happen live: "lock" (a closed hole that comes back fails the change) and "gate"
+// (the admission guard, live defence and fight-back with respond, the AI hunters, the certificate).
 var Features = []string{"scan", "viz", "json", "intel", "switch", "fix", "lock", "chokepoints", "gate", "mirror"}
+
+// FreeFeatures are Free's share of Features (the licence package grants the same without a licence).
+var FreeFeatures = []string{"scan", "viz", "json", "intel", "switch", "chokepoints", "fix", "mirror"}
 
 // Cycles: days of access one payment buys. "day" is used only by the test plan.
 var Cycles = map[string]int{"monthly": 30, "yearly": 365, "day": 1}
@@ -54,14 +65,14 @@ func (p Plan) Has(f string) bool {
 // Order is the display order.
 var Order = []string{"free", "starter", "pro", "enterprise", "test"}
 
-// Every paid plan gets the whole core: heal (fix, lock), the mirror (test attack and heal on a duplicate), the
-// gate and live fight-back. Paid plans differ only in how much infrastructure they cover, and in their monthly
+// Every paid plan gets everything in Free plus the guard: the lock, the gate, live defence and fight-back, the AI
+// hunters and the certificate. Paid plans differ only in how much infrastructure they cover, and in their monthly
 // Securenetes AI budget ($10 / $22 / $60: Starter's $10 scaled by each plan's price).
 
 // Plans by id. Yearly = 12 months with 20% off, always (rounded down to whole rupees or dollars). INR is shown in
 // India, USD everywhere else ($59 / $129 / $349 a month, set by the founder).
 var Plans = map[string]Plan{
-	"free": {ID: "free", Name: "Free", TenantType: "anyone trying it", Features: []string{"scan", "viz", "json", "intel"},
+	"free": {ID: "free", Name: "Free", TenantType: "anyone trying it", Features: FreeFeatures,
 		Limits: map[string]int{"max_resources": 100, "max_clusters": 1, "max_repos": 1, "ask_per_day": 3},
 		Prices: map[string]map[string]int64{}},
 	"starter": {ID: "starter", Name: "Starter", TenantType: "small business", Features: Features,

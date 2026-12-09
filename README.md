@@ -63,7 +63,7 @@ A domain Securenetes cannot read yet is shown as **collector needed** with its h
 
 ```bash
 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o securenetes ./cmd/securenetes
-./securenetes on examples/vulnerable            # Free: analyze, select, scan, heal preview
+./securenetes on examples/vulnerable            # Free: the whole loop once (heal, mirror), then --apply
 ./securenetes scan examples/vulnerable --json
 tools/mirror-plane.sh start                     # real API-server mirror (context sn-mirror)
 ./securenetes --license TOKEN on . --apply      # paid: heal passes the mirror, then the real files

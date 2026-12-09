@@ -247,6 +247,11 @@ func cmdOn(c *ctx, args []string, lockGiven bool) (int, error) {
 	if k8sHeal != nil {
 		docs = k8s.Load(roots, c.stderr)
 		fixedDocs, _ = heal.Fix(docs)
+	}
+	if k8sHeal != nil && !c.ent.Allows("gate") {
+		r.add("defend", "locked", "live defence that fights an attack while it happens, for as long as you are "+
+			"subscribed: "+license.CheapestPlanWith("gate")+" plan and up")
+	} else if k8sHeal != nil {
 		plan, err := respond.Build(docs, nil)
 		if err != nil {
 			r.add("defend", "failed", err.Error())
@@ -347,7 +352,7 @@ func cmdOn(c *ctx, args []string, lockGiven bool) (int, error) {
 			}
 		}
 		if heals["hosts"] != nil && len(heals["hosts"].Written) > 0 {
-			ok, d := proveHosts(append([]string{out}, roots...), roots, o.str("docker"), filepath.Join(out, "hosts"))
+			ok, d := proveHosts(append([]string{out}, roots...), roots, o.str("docker"), filepath.Join(out, "hosts"), c.ent.Allows("gate"))
 			detail = append(detail, d...)
 			if ok != nil {
 				results = append(results, *ok)
@@ -453,7 +458,7 @@ func cmdOn(c *ctx, args []string, lockGiven bool) (int, error) {
 // proveHosts rebuilds every snapshotted host in Docker and proves its heal script there, replaying the
 // attacks the hunters learned before. With ANTHROPIC_API_KEY or AWS_BEARER_TOKEN_BEDROCK set, parallel LLM hunters then attack a fresh
 // copy on their own; nobody has to sit with them. ok is nil when there is no Docker to run the mirror on.
-func proveHosts(learnedRoots, roots []string, docker, outDir string) (*bool, []string) {
+func proveHosts(learnedRoots, roots []string, docker, outDir string, guard bool) (*bool, []string) {
 	var detail []string
 	files := host.Find(roots)
 	learned, problems := prove.LoadLearned(learnedRoots)
@@ -468,7 +473,11 @@ func proveHosts(learnedRoots, roots []string, docker, outDir string) (*bool, []s
 		return nil, []string{"host mirror: docker daemon not reachable"}
 	}
 	model, hunters := agent.FromEnv()
-	if !hunters {
+	if hunters && !guard {
+		hunters = false
+		detail = append(detail, "AI hunters: off (they keep watch every day for as long as you are subscribed: "+
+			license.CheapestPlanWith("gate")+" plan and up)")
+	} else if !hunters {
 		detail = append(detail, "AI hunters: off (set SECURENETES_API_KEY and SECURENETES_BILLING_URL for Securenetes AI, part of every paid plan, and they hunt the mirror on their own every run)")
 	}
 	if err := m.Open(); err != nil {

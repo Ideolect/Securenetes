@@ -53,10 +53,18 @@ func TestNoLicenceIsFreeNotACrash(t *testing.T) {
 	t.Setenv("SECURENETES_LICENSE", "")
 	t.Setenv("SECURENETES_LICENSE_FILE", "/nonexistent/sn")
 	e := Load("")
-	if e.Plan != "free" || !e.Allows("scan") || e.Allows("fix") {
-		t.Fatalf("got %+v", e)
+	// Free is the whole loop once (find, heal, prove on the mirror); staying on guard is a plan's
+	for _, f := range []string{"scan", "fix", "mirror", "json", "intel"} {
+		if e.Plan != "free" || !e.Allows(f) {
+			t.Fatalf("free must allow %s: %+v", f, e)
+		}
 	}
-	if CheapestPlanWith("mirror") != "Starter" || CheapestPlanWith("fix") != "Starter" || CheapestPlanWith("gate") != "Starter" { // the whole core is in every paid plan
+	for _, f := range []string{"lock", "gate"} {
+		if e.Allows(f) {
+			t.Fatalf("free must not allow %s (the guard): %+v", f, e)
+		}
+	}
+	if CheapestPlanWith("lock") != "Starter" || CheapestPlanWith("gate") != "Starter" { // the guard is in every paid plan
 		t.Error("upgrade hints are wrong")
 	}
 }

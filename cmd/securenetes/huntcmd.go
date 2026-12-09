@@ -21,7 +21,7 @@ func cmdHunt(c *ctx, args []string) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	if err := c.ent.Require("mirror"); err != nil {
+	if err := c.ent.Require("gate"); err != nil { // the AI hunters keep watch every day: a plan's
 		return 0, err
 	}
 	model, ok := agent.FromEnv()

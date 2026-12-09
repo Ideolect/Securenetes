@@ -46,12 +46,24 @@ func status(r onResult) map[string]string {
 	return m
 }
 
-func TestFreeStopsAtHealWithUpgrade(t *testing.T) {
+// Free runs the whole loop once (find, heal, mirror, apply after the mirror); the guard that stays on as long as
+// a company pays (live defence, lock, gate, AI hunters) says which plan has it.
+func TestFreeRunsTheLoopOnceAndLeavesTheGuardToAPlan(t *testing.T) {
 	t.Setenv("SECURENETES_LICENSE", "")
 	t.Setenv("SECURENETES_LICENSE_FILE", "/nonexistent/sn")
-	r := runOn(t, "--out", t.TempDir(), "../../examples/vulnerable")
-	if st := status(r); st["scan"] != "done" || st["heal"] != "locked" || r.Plan != "free" {
-		t.Fatalf("got %+v", r.Stages)
+	t.Setenv("KUBECONFIG", filepath.Join(t.TempDir(), "none")) // no mirror API server on this machine
+	r := runOn(t, "--out", t.TempDir(), "--docker", "/nonexistent/docker", "../../examples/vulnerable")
+	st := status(r)
+	if r.Plan != "free" || st["scan"] != "done" || st["heal"] != "done" || st["mirror"] == "locked" {
+		t.Fatalf("free heals and mirrors: %+v", r.Stages)
+	}
+	if st["defend"] != "locked" || st["lock"] != "locked" {
+		t.Fatalf("live defence and the lock are a plan's: %+v", r.Stages)
+	}
+	for _, s := range r.Stages {
+		if s.Status == "locked" && !strings.Contains(s.Summary, "Starter plan and up") {
+			t.Errorf("%s must name the plan: %q", s.Name, s.Summary)
+		}
 	}
 }
 
