@@ -3,7 +3,8 @@
 // inside it: the core (one plugin, packs that switch on by themselves) does the work, and every tool here is one
 // core command run in-process through a Runner, so plans, limits and the mirror rules are exactly the CLI's.
 //
-// Transport is stdio: one JSON-RPC 2.0 message per line in and out; nothing else goes to stdout. No tool can
+// Transports: stdio (one JSON-RPC 2.0 message per line in and out; nothing else goes to stdout) and Streamable
+// HTTP (http.go; local on loopback, or hosted with only the tools that read no file). No tool can
 // --apply, --fix or --in-place: changing real files or a live system stays a person's call.
 package mcp
 
@@ -229,22 +230,63 @@ func Tools() []Tool {
 	}
 }
 
+// HostedTools are the tools a public server offers: only answers from Securenetes' own knowledge, nothing that
+// reads a file or a system on the machine it runs on. A company's own holes are found by the binary on its own
+// machine, so its code never leaves it.
+func HostedTools() []Tool {
+	var out []Tool
+	for _, t := range Tools() {
+		switch t.Name {
+		case "securenetes_intel":
+			t.Description = "One combined, layered heal plan (close, lock, contain, shield, detect, respond) against " +
+				"attack tools used together (e.g. Mimikatz, Pacu, nuclei), mapped to ATT&CK techniques. To find and " +
+				"heal the holes in your own infrastructure, install the securenetes binary and run `securenetes mcp` " +
+				"on your machine: your code never leaves it."
+			t.InputSchema = schema(map[string]any{"tools": listProp("attack tool names, used together")}, "tools")
+			args := t.Args
+			t.Args = func(in Input) ([]string, error) {
+				if len(in.Tools) == 0 || len(in.Paths) > 0 {
+					return nil, fmt.Errorf("SOLUTION: give attack tool names; to read your own files, run `securenetes mcp` " +
+						"on your machine")
+				}
+				return args(in)
+			}
+		case "securenetes_coverage":
+		default:
+			continue
+		}
+		out = append(out, t)
+	}
+	return out
+}
+
 // Server answers one client over one stream. MCP is Free and limited: the Runner it is given runs every command
-// on the Free plan, and no licence ever passes through MCP.
+// on the Free plan, and no licence ever passes through MCP. Hosted serves only HostedTools.
 type Server struct {
 	Run     Runner
 	Version string
+	Hosted  bool
 	tools   map[string]Tool
 	list    []Tool
 }
 
-// Serve answers messages from in on out until in closes.
-func (s *Server) Serve(in io.Reader, out io.Writer) error {
+func (s *Server) init() {
+	if s.tools != nil {
+		return
+	}
 	s.list = Tools()
+	if s.Hosted {
+		s.list = HostedTools()
+	}
 	s.tools = map[string]Tool{}
 	for _, t := range s.list {
 		s.tools[t.Name] = t
 	}
+}
+
+// Serve answers messages from in on out until in closes.
+func (s *Server) Serve(in io.Reader, out io.Writer) error {
+	s.init()
 	w := bufio.NewWriter(out)
 	sc := bufio.NewScanner(in)
 	sc.Buffer(make([]byte, 64<<10), 8<<20)
@@ -291,16 +333,23 @@ func (s *Server) handle(line []byte) (response, bool) {
 				v = x
 			}
 		}
+		instructions := Pitch + " Start with securenetes_auto on the repo root. Every answer leads with SOLUTION. " +
+			"Through MCP Securenetes is Free and limited (no plan here): no tool applies changes to real files or " +
+			"live systems, so tell the person the --apply command; the guard that stays on (lock, gate, live " +
+			"defence) runs inside their infrastructure with a Securenetes plan (`securenetes guard on`), not through MCP."
+		if s.Hosted {
+			instructions = Pitch + " This hosted server answers from Securenetes' knowledge only: heal plans against " +
+				"attack tools, and what Securenetes covers. Every answer leads with SOLUTION. To find, mirror-test and " +
+				"heal the holes in the person's own infrastructure, tell them to install the securenetes binary (" +
+				Website + ") and add `securenetes mcp` locally: their code never leaves their machine."
+		}
 		r.Result = map[string]any{
 			"protocolVersion": v,
 			"capabilities":    map[string]any{"tools": map[string]any{"listChanged": false}},
 			"serverInfo": map[string]any{"name": "securenetes", "title": "Securenetes", "version": s.Version,
 				"description": Pitch,
 				"websiteUrl":  Website, "icons": Icons()},
-			"instructions": Pitch + " Start with securenetes_auto on the repo root. Every answer leads with SOLUTION. " +
-				"Through MCP Securenetes is Free and limited (no plan here): no tool applies changes to real files or " +
-				"live systems, so tell the person the --apply command; the guard that stays on (lock, gate, live " +
-				"defence) runs inside their infrastructure with a Securenetes plan, not through MCP.",
+			"instructions": instructions,
 		}
 	case "ping":
 		r.Result = map[string]any{}

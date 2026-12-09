@@ -133,11 +133,17 @@ claude mcp add --transport stdio securenetes -- securenetes mcp            # Cla
 gemini extensions install https://github.com/mzpworkspace/Securenetes     # Gemini CLI
 securenetes mcp config cursor                                             # Cursor (also a one-click link)
 securenetes mcp config                                                    # every agent: Claude Desktop, VS Code, Codex, Windsurf, ...
+securenetes mcp --http 127.0.0.1:7777                                      # agents that take a URL: http://127.0.0.1:7777/mcp (this machine only)
 ```
 
 Claude Desktop installs in one click from `securenetes-<os>-<arch>.mcpb` (binary and logo inside) on the
 [latest release](https://github.com/mzpworkspace/Securenetes/releases/latest); a `v*` tag builds the binaries and
 bundles for Linux, macOS and Windows. Everything about the group: [`mcp/README.md`](mcp/README.md).
+
+The public door, with no install: `securenetes mcp --http 127.0.0.1:7777 --hosted` behind HTTPS
+([`deploy/mcp/`](deploy/mcp/README.md), planned at `https://mcp.storive.in/mcp`, not live until deployed). It offers
+only the tools that read no file (`securenetes_intel` heal plans against attack tools, `securenetes_coverage`); a
+company's own holes are found on its own machine, so its code never leaves it.
 
 | Tool | What it does |
 |---|---|

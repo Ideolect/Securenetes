@@ -2,11 +2,17 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"fmt"
+	"net"
+	"net/http"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"syscall"
+	"time"
 
 	"github.com/mzpworkspace/securenetes/internal/mcp"
 )
@@ -25,6 +31,8 @@ func cmdMCP(c *ctx, args []string) (int, error) {
 		return exitOK, s.Serve(os.Stdin, c.stdout)
 	}
 	switch args[0] {
+	case "--http":
+		return mcpHTTP(c, args)
 	case "config":
 		return mcpConfig(c, args[1:])
 	case "bundle":
@@ -32,6 +40,57 @@ func cmdMCP(c *ctx, args []string) (int, error) {
 	}
 	return 0, refuse("run `securenetes mcp` (serve), `securenetes mcp config [CLIENT]` or `securenetes mcp bundle`.",
 		"unexpected arguments: "+strings.Join(args, " "))
+}
+
+// mcpHTTP serves MCP over Streamable HTTP until SIGINT/SIGTERM, then lets running calls finish (30 s at most).
+// Without --hosted it reads this machine's files, so it binds only to loopback; --hosted is the public door with
+// only the tools that read no file (behind a TLS proxy such as Caddy; --trust-proxy reads its X-Forwarded-For).
+func mcpHTTP(c *ctx, args []string) (int, error) {
+	o, err := parse(spec{bools: []string{"hosted", "trust-proxy"}, strs: map[string]string{"http": ""},
+		usage: "securenetes mcp --http HOST:PORT [--hosted [--trust-proxy]]"}, args, nil)
+	if err != nil {
+		return 0, err
+	}
+	addr := o.str("http")
+	if !o.b["hosted"] {
+		if err := mcp.LoopbackOnly(addr); err != nil {
+			return 0, refuse(strings.TrimPrefix(err.Error(), "SOLUTION: "), addr+" is not this machine only.")
+		}
+	} else if _, _, err := net.SplitHostPort(addr); err != nil {
+		return 0, refuse("give host:port, e.g. 127.0.0.1:7777 behind your TLS proxy.", err.Error())
+	}
+	h := &mcp.HTTP{Server: &mcp.Server{Run: runFree, Version: version, Hosted: o.b["hosted"]}, TrustProxy: o.b["trust-proxy"]}
+	write := 30 * time.Minute // a local `on` with the mirror can take minutes
+	if o.b["hosted"] {
+		write = 2 * time.Minute
+	}
+	srv := &http.Server{Addr: addr, Handler: h, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second,
+		WriteTimeout: write, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 32 << 10}
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return 0, refuse("pick a free port, or stop what is listening on "+addr+".", err.Error())
+	}
+	mode := "local (this machine's files, loopback only)"
+	if o.b["hosted"] {
+		mode = "hosted (knowledge tools only, no file is read)"
+	}
+	fmt.Fprintf(c.stderr, "SOLUTION: MCP over HTTP at http://%s/mcp, %s; stop with Ctrl-C.\n", ln.Addr(), mode)
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
+	defer signal.Stop(sig)
+	done := make(chan error, 1)
+	go func() { done <- srv.Serve(ln) }()
+	select {
+	case err := <-done:
+		return 0, err
+	case <-sig:
+		cx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		if err := srv.Shutdown(cx); err != nil {
+			return 0, err
+		}
+		return exitOK, nil
+	}
 }
 
 func mcpConfig(c *ctx, args []string) (int, error) {

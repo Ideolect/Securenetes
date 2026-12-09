@@ -55,7 +55,8 @@ usage: securenetes [--license TOKEN|FILE] [--lock FILE] COMMAND ...
   gate     [--port --cert --key]        admission webhook server
   license  status|activate|pull         plan this machine is on
   comment  REPORT.md                    create / update the one Securenetes PR comment (GitHub Action)
-  mcp                                   serve the tools to AI agents (Model Context Protocol over stdio)
+  mcp [--http 127.0.0.1:PORT]           serve the tools to AI agents (Model Context Protocol, stdio or HTTP;
+                                        --hosted: the public door, knowledge tools only)
   api      serve                        control plane: GitHub App webhooks, install binding, reports
   billing  keygen|serve|tenant-create|record-payment|revoke|license   vendor side (your server)
   version`

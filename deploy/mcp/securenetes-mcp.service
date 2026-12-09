@@ -1,0 +1,31 @@
+[Unit]
+Description=Securenetes public MCP server (knowledge tools only, no file is read)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=securenetes
+Group=securenetes
+ExecStart=/usr/local/bin/securenetes mcp --http 127.0.0.1:7777 --hosted --trust-proxy
+Restart=on-failure
+RestartSec=3
+# the hosted tools read nothing on this server and write nothing: no folder is writable
+MemoryMax=512M
+TasksMax=256
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+CapabilityBoundingSet=
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target
