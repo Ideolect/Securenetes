@@ -1,0 +1,156 @@
+package billing
+
+import (
+	"embed"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/mzpworkspace/securenetes/internal/plans"
+)
+
+// The team dashboard's pages are files in this binary; the browser runs only scripts from this origin (no inline
+// script, no third-party code), and the session lives in a cookie no script can read.
+
+//go:embed app/index.html app/app.js app/app.css
+var appFiles embed.FS
+
+const appCSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; " +
+	"connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+
+// cookieName: __Host- makes the browser refuse it unless Secure, Path=/ and no Domain (no subdomain can set it).
+const cookieName = "__Host-sn_session"
+
+var appTypes = map[string]string{"/app": "text/html; charset=utf-8", "/app/app.js": "text/javascript; charset=utf-8",
+	"/app/app.css": "text/css; charset=utf-8"}
+
+func appFile(w http.ResponseWriter, path string) {
+	name := "app/index.html"
+	if path != "/app" {
+		name = "app/" + strings.TrimPrefix(path, "/app/")
+	}
+	b, err := appFiles.ReadFile(name)
+	if err != nil {
+		http.NotFound(w, nil)
+		return
+	}
+	for k, v := range securityHeaders {
+		w.Header().Set(k, v)
+	}
+	w.Header().Set("Content-Type", appTypes[path])
+	w.Header().Set("Content-Security-Policy", appCSP)
+	w.WriteHeader(200)
+	_, _ = w.Write(b)
+}
+
+// sameOrigin: a dashboard change must come from the dashboard itself (with SameSite=Strict, a second lock).
+func sameOrigin(r *http.Request) error {
+	u, err := url.Parse(r.Header.Get("Origin"))
+	if err != nil || u.Host == "" || u.Host != r.Host {
+		return bad(403, "changes are accepted only from this dashboard")
+	}
+	if !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
+		return bad(415, "send JSON")
+	}
+	return nil
+}
+
+func seatJSON(svc *Service, s Seat) map[string]any {
+	t := s.Tenant
+	lim := func(n string) int { return svc.limit(t, n) }
+	return map[string]any{"company": t.Name, "who": s.Name, "role": s.Role, "status": svc.Status(t),
+		"limits": map[string]int{"members": lim("max_members"), "history_days": lim("history_days"),
+			"repos": lim("max_repos"), "clusters": lim("max_clusters")},
+		"pay": "/pay", "plans": plans.Order}
+}
+
+// dashRoute serves /app: the pages, sign-in, and the dashboard API (/app/api/...).
+func dashRoute(svc *Service, logins *limiter, w http.ResponseWriter, r *http.Request) (any, int, error) {
+	path := r.URL.Path
+	if r.Method == http.MethodGet || r.Method == http.MethodHead {
+		if _, ok := appTypes[path]; ok {
+			appFile(w, path)
+			return nil, 200, nil
+		}
+	}
+	switch {
+	case path == "/app/login" && r.Method == http.MethodPost:
+		if err := sameOrigin(r); err != nil {
+			return nil, 0, err
+		}
+		if !logins.allow(clientIP(r)) {
+			return nil, 0, bad(429, "too many sign-in tries from here; wait a few minutes")
+		}
+		b, err := object(r)
+		if err != nil {
+			return nil, 0, err
+		}
+		sid, seat, err := svc.SignIn(str(b, "secret", ""))
+		if err != nil {
+			return nil, 0, err
+		}
+		http.SetCookie(w, &http.Cookie{Name: cookieName, Value: sid, Path: "/", MaxAge: SessionTTL, Secure: true,
+			HttpOnly: true, SameSite: http.SameSiteStrictMode})
+		return seatJSON(svc, seat), 200, nil
+	case path == "/app/logout" && r.Method == http.MethodPost:
+		if err := sameOrigin(r); err != nil {
+			return nil, 0, err
+		}
+		if c, err := r.Cookie(cookieName); err == nil {
+			_ = svc.SignOut(c.Value)
+		}
+		http.SetCookie(w, &http.Cookie{Name: cookieName, Value: "", Path: "/", MaxAge: -1, Secure: true, HttpOnly: true,
+			SameSite: http.SameSiteStrictMode})
+		return map[string]bool{"ok": true}, 200, nil
+	case !strings.HasPrefix(path, "/app/api/"):
+		return nil, 0, bad(404, "not found")
+	}
+	c, err := r.Cookie(cookieName)
+	if err != nil {
+		return nil, 0, bad(401, "sign in")
+	}
+	seat, err := svc.SeatOf(c.Value)
+	if err != nil {
+		return nil, 0, err
+	}
+	tid := seat.Tenant.ID
+	if r.Method == http.MethodPost {
+		if err := sameOrigin(r); err != nil {
+			return nil, 0, err
+		}
+		b, err := object(r)
+		if err != nil {
+			return nil, 0, err
+		}
+		switch path {
+		case "/app/api/team/invite":
+			m, tok, err := svc.Invite(seat, str(b, "name", ""), str(b, "email", ""), str(b, "role", RoleViewer))
+			return map[string]any{"member": m, "token": tok,
+				"note": "give this token to " + m.Name + " privately; it is shown once"}, 201, err
+		case "/app/api/team/remove":
+			return map[string]bool{"ok": true}, 200, svc.RemoveMember(seat, str(b, "id", ""))
+		}
+		return nil, 0, bad(404, "not found")
+	}
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		return nil, 0, bad(405, "method not allowed")
+	}
+	switch path {
+	case "/app/api/me":
+		return seatJSON(svc, seat), 200, nil
+	case "/app/api/overview":
+		o, err := svc.Overview(tid)
+		return map[string]any{"sources": o, "now": time.Unix(svc.Now(), 0).Unix()}, 200, err
+	case "/app/api/report":
+		body, err := svc.ReportBody(tid, r.URL.Query().Get("id"))
+		return body, 200, err
+	case "/app/api/team":
+		m, err := svc.Members(tid)
+		return map[string]any{"members": m, "owner": seat.Tenant.Name, "can_manage": seat.Role != RoleViewer}, 200, err
+	case "/app/api/activity":
+		a, err := svc.ActivityOf(tid)
+		return map[string]any{"activity": a}, 200, err
+	}
+	return nil, 0, bad(404, "not found")
+}

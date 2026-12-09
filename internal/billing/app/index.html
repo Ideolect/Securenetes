@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Securenetes dashboard</title>
+<link rel="preload" href="/pay/font.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/app/app.css">
+<script src="/app/app.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <div class="in">
+    <div class="mark">
+      <svg width="24" height="24" viewBox="0 0 26 26" aria-hidden="true"><path d="M13 2 4 5.5v6.8c0 5.6 3.8 10 9 11.7 5.2-1.7 9-6.1 9-11.7V5.5L13 2Z" fill="none" stroke="#fff" stroke-width="2"/><path d="M8.6 13.2l3 2.9 5.8-6.1" fill="none" stroke="#5fd0b4" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      Securenetes
+    </div>
+    <div class="co" id="company"></div>
+    <div class="grow"></div>
+    <div class="plan" id="plan" hidden></div>
+    <button class="plain" id="signout" type="button" hidden>Sign out</button>
+  </div>
+</header>
+
+<section class="signin" id="signin" hidden>
+  <div class="card">
+    <h1>Sign in to your dashboard</h1>
+    <p class="lede">Use your company key (snk_…) or the team token (snm_…) your admin gave you. It stays in this server; the browser keeps only a session.</p>
+    <form id="signinform">
+      <label for="secret"><b>Company key or team token</b></label>
+      <input id="secret" type="password" autocomplete="current-password" spellcheck="false" required>
+      <button class="go" type="submit">Sign in</button>
+    </form>
+    <div class="msg" id="signinmsg" role="status" aria-live="polite"></div>
+    <p class="sub">No key yet? Get one free at <a href="/pay">the pay page</a>.</p>
+  </div>
+</section>
+
+<div class="frame" id="app" hidden>
+  <nav class="rail" aria-label="Dashboard">
+    <button type="button" data-view="overview" aria-current="page">Overview</button>
+    <button type="button" data-view="graph">Attack graph</button>
+    <button type="button" data-view="holes">Holes <span class="count num" id="holecount"></span></button>
+    <button type="button" data-view="team">Team</button>
+    <button type="button" data-view="activity">Activity</button>
+  </nav>
+  <main>
+    <div id="notice"></div>
+
+    <section data-panel="overview">
+      <h1>Where you stand</h1>
+      <p class="lede" id="overviewlede">Every check your CI or machines run sends what it found here: the holes, the paths an attacker would take, and what is locked shut.</p>
+      <div class="posture" id="posture"></div>
+      <div class="stack">
+        <div class="card">
+          <h2>Repos and clusters</h2>
+          <div class="tablewrap"><table>
+            <thead><tr><th scope="col">Source</th><th scope="col">Open holes</th><th scope="col" class="num hide-sm">Locked</th><th scope="col">Last check</th></tr></thead>
+            <tbody id="sources"></tbody>
+          </table></div>
+        </div>
+        <div class="card chart">
+          <h2 id="trendtitle">Open holes over time</h2>
+          <div id="trend"></div>
+          <div class="legend"><span><i class="c-critical"></i>Critical</span><span><i class="c-high"></i>High</span><span><i class="c-medium"></i>Medium</span><span><i class="c-low"></i>Low</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section data-panel="graph" hidden>
+      <h1>How an attacker gets in</h1>
+      <p class="lede" id="graphlede">From the internet to your data, as the latest check of this source saw it. Red is a path an attacker can walk; the dashed amber edge is the cut that breaks the most paths for the least work.</p>
+      <div class="graphwrap">
+        <div>
+          <div class="graph" id="graph"></div>
+          <div class="keyrow"><span><i class="swatch sw-path"></i>attack path</span><span><i class="swatch sw-cut"></i>cut here</span><span><i class="swatch sw-other"></i>other link</span></div>
+        </div>
+        <div class="side">
+          <div class="card"><h2>Cut here first</h2><ol class="chokes" id="chokes"></ol></div>
+          <div class="card" id="nodecard" hidden><h2 id="nodetitle"></h2><div id="nodeholes"></div></div>
+        </div>
+      </div>
+    </section>
+
+    <section data-panel="holes" hidden>
+      <h1>Holes, solution first</h1>
+      <p class="lede">Each hole from the latest check of the chosen source, with what to do about it. Locked means a heal closed it and a change that brings it back fails.</p>
+      <div class="card">
+        <div class="filters">
+          <label class="sr" for="q">Search holes</label>
+          <input type="search" id="q" placeholder="Search a rule, resource or technique">
+          <label class="sr" for="sevf">Severity</label>
+          <select id="sevf"><option value="">Every severity</option><option>critical</option><option>high</option><option>medium</option><option>low</option><option>info</option></select>
+          <label class="sr" for="domf">Area</label>
+          <select id="domf"><option value="">Every area</option><option value="kubernetes">Kubernetes</option><option value="cicd">CI/CD</option><option value="deps">Dependencies</option></select>
+        </div>
+        <div id="holes"></div>
+      </div>
+    </section>
+
+    <section data-panel="team" hidden>
+      <h1>Your team</h1>
+      <p class="lede" id="teamlede"></p>
+      <div class="stack">
+        <div class="card" id="invitecard" hidden>
+          <h2>Invite someone</h2>
+          <form id="inviteform" class="row">
+            <div class="field"><label for="iname">Name</label><input id="iname" required maxlength="100" autocomplete="off"></div>
+            <div class="field"><label for="iemail">Work email</label><input id="iemail" type="email" required maxlength="254" autocomplete="off"></div>
+            <div class="field narrow"><label for="irole">Role</label><select id="irole"><option value="viewer">Viewer</option><option value="admin">Admin</option></select></div>
+            <button class="go" type="submit">Invite</button>
+          </form>
+          <div id="newtoken" hidden>
+            <p class="sub">Give this token to them privately. It is shown once; they sign in here with it.</p>
+            <code class="cmd" id="tokentext"></code>
+            <button class="ghost" type="button" id="copytoken">Copy token</button>
+          </div>
+          <div class="msg" id="teammsg" role="status" aria-live="polite"></div>
+        </div>
+        <div class="card"><h2>People</h2><div class="tablewrap"><table><thead><tr><th scope="col">Name</th><th scope="col">Role</th><th scope="col">Last seen</th><th scope="col"><span class="sr">Remove</span></th></tr></thead><tbody id="members"></tbody></table></div></div>
+      </div>
+    </section>
+
+    <section data-panel="activity" hidden>
+      <h1>What happened</h1>
+      <p class="lede">Reports, payments, sign-ins and team changes, newest first.</p>
+      <div class="card" id="activity"></div>
+    </section>
+  </main>
+</div>
+</body>
+</html>

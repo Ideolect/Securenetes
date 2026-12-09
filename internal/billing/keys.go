@@ -176,3 +176,12 @@ const (
 	SignupsPerClient = 5
 	SignupsPerHour   = 300
 )
+
+// limits are the per-address limits of one server.
+type limits struct{ signups, logins *limiter }
+
+// Dashboard sign-in tries per client address, and for the whole server, per 10 minutes.
+const (
+	LoginsPerClient = 20
+	LoginsPerWindow = 2000
+)

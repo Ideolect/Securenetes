@@ -12,6 +12,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/mzpworkspace/securenetes/internal/dash"
 )
 
 // MaxBody of a request.
@@ -44,7 +46,9 @@ var adminPath = regexp.MustCompile(`^/v1/admin/tenants/(tn_[0-9a-f]{16})/(revoke
 // Handler is the billing HTTP API:
 //
 //	public:  GET /healthz, GET /v1/plans, GET /pay, POST /v1/signup (Free key, rate limited), POST /v1/webhooks/...
-//	tenant:  GET /v1/me, POST /v1/checkout, POST /v1/checkout/confirm, GET /v1/license, POST /v1/key/rotate  (Bearer snk_...)
+//	tenant:  GET /v1/me, POST /v1/checkout, POST /v1/checkout/confirm, GET /v1/license, POST /v1/key/rotate,
+//	         POST /v1/reports  (Bearer snk_...)
+//	team:    /app (dashboard), POST /app/login, /app/api/...  (session cookie)
 //	admin:   POST /v1/admin/tenants, POST /v1/admin/payments, POST /v1/admin/tenants/<id>/revoke|limits
 //
 // Put it behind a TLS reverse proxy with rate limiting.
@@ -52,10 +56,11 @@ func Handler(svc *Service, adminToken string) (http.Handler, error) {
 	if len(adminToken) < 32 {
 		return nil, errors.New("SN_ADMIN_TOKEN must be at least 32 characters")
 	}
-	signups := newLimiter(SignupsPerClient, SignupsPerHour, time.Hour)
+	lim := &limits{signups: newLimiter(SignupsPerClient, SignupsPerHour, time.Hour),
+		logins: newLimiter(LoginsPerClient, LoginsPerWindow, 10*time.Minute)}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
-		status := serve(svc, adminToken, signups, w, r)
+		status := serve(svc, adminToken, lim, w, r)
 		// no request bodies or keys in logs
 		log.Printf("billing: %s %s %d %s", r.Method, r.URL.Path, status, time.Since(start).Round(time.Millisecond))
 	}), nil
@@ -123,8 +128,8 @@ func bearer(r *http.Request) string {
 	return ""
 }
 
-func serve(svc *Service, admin string, signups *limiter, w http.ResponseWriter, r *http.Request) int {
-	out, status, err := route(svc, admin, signups, w, r)
+func serve(svc *Service, admin string, lim *limits, w http.ResponseWriter, r *http.Request) int {
+	out, status, err := route(svc, admin, lim, w, r)
 	if err != nil {
 		var be *Error
 		if errors.As(err, &be) {
@@ -139,8 +144,11 @@ func serve(svc *Service, admin string, signups *limiter, w http.ResponseWriter, 
 	return send(w, status, out)
 }
 
-func route(svc *Service, admin string, signups *limiter, w http.ResponseWriter, r *http.Request) (any, int, error) {
+func route(svc *Service, admin string, lim *limits, w http.ResponseWriter, r *http.Request) (any, int, error) {
 	path := r.URL.Path
+	if path == "/app" || strings.HasPrefix(path, "/app/") {
+		return dashRoute(svc, lim.logins, w, r)
+	}
 	tenant := func() (Tenant, error) { return svc.TenantByKey(bearer(r)) }
 	isAdmin := func() error {
 		if subtle.ConstantTimeCompare([]byte(bearer(r)), []byte(admin)) != 1 {
@@ -239,7 +247,7 @@ func route(svc *Service, admin string, signups *limiter, w http.ResponseWriter, 
 	case http.MethodPost:
 		switch path {
 		case "/v1/signup":
-			if !signups.allow(clientIP(r)) {
+			if !lim.signups.allow(clientIP(r)) {
 				return nil, 0, bad(429, "too many new company keys from here this hour; try again later")
 			}
 			b, err := object(r)
@@ -252,6 +260,20 @@ func route(svc *Service, admin string, signups *limiter, w http.ResponseWriter, 
 			}
 			return map[string]any{"tenant": t, "api_key": key, "status": svc.Status(t),
 				"note": "copy this key now: it is shown once and stored only as a hash"}, 201, nil
+		case "/v1/reports":
+			t, err := tenant()
+			if err != nil {
+				return nil, 0, err
+			}
+			if r.ContentLength > dash.MaxBytes {
+				return nil, 0, bad(413, "report is over 2 MB")
+			}
+			b, err := io.ReadAll(io.LimitReader(r.Body, dash.MaxBytes+1))
+			if err != nil {
+				return nil, 0, bad(400, "could not read the report")
+			}
+			id, err := svc.StoreReport(t, b)
+			return map[string]string{"id": id, "dashboard": "/app"}, 201, err
 		case "/v1/key/rotate":
 			t, err := tenant()
 			if err != nil {

@@ -382,7 +382,8 @@ func cmdDeps(c *ctx, args []string) (int, error) {
 }
 
 func cmdReport(c *ctx, args []string) (int, error) {
-	o, err := parse(spec{lists: []string{"k8s", "cicd", "deps"}, strs: map[string]string{"out": "", "fail-on": ""},
+	o, err := parse(spec{lists: []string{"k8s", "cicd", "deps"}, bools: []string{"push", "push-dry-run"},
+		strs:   map[string]string{"out": "", "fail-on": "", "source": ""},
 		choice: levelChoice, short: map[string]string{"-o": "--out"}}, args, nil)
 	if err != nil {
 		return 0, err
@@ -406,6 +407,18 @@ func cmdReport(c *ctx, args []string) (int, error) {
 		fmt.Fprintf(c.stdout, "wrote %s\n", o.str("out"))
 	} else {
 		fmt.Fprintln(c.stdout, md)
+	}
+	if o.b["push"] || o.b["push-dry-run"] {
+		var all []string
+		for _, k := range []string{"k8s", "cicd", "deps"} {
+			all = append(all, o.l[k]...)
+		}
+		rep := buildReport(found, o.l["k8s"], c.locked(), sourceName(o.str("source"), all))
+		if o.b["push-dry-run"] {
+			jsonOut(c.stderr, rep) // exactly what would be sent
+		} else {
+			pushReport(c, rep)
+		}
 	}
 	locked := c.locked()
 	for _, f := range found {

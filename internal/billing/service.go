@@ -138,7 +138,7 @@ func Open(path string, signer *license.Signer, o Options) (*Service, error) {
 	if err != nil {
 		return nil, err
 	}
-	if _, err := db.Exec(schema + ";" + certSchema + ";" + aiSchema); err != nil {
+	if _, err := db.Exec(schema + ";" + certSchema + ";" + aiSchema + ";" + teamSchema); err != nil {
 		db.Close()
 		return nil, err
 	}

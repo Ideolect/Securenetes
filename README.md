@@ -95,6 +95,23 @@ securenetes license status    # plan, days left, and a reminder from 3 days befo
 
 In CI, set the secret `SECURENETES_API_KEY` (the guard's `.securenetes/guard.sh` pulls a fresh licence with it).
 
+### Team dashboard
+
+`https://pay.storive.in/app`: sign in with the company key (owner) or a team token (`snm_…`) the owner or an
+admin gives out. It shows where every repo and cluster stands (open holes by severity and their trend), the attack
+graph from the internet to your data with the cut that breaks the most paths, every hole with its solution, ATT&CK
+technique and lock, the team, and the activity. Each check fills it:
+
+```bash
+securenetes report --k8s . --cicd . --deps . --push            # the guard's CI does this on every change
+securenetes report --k8s . --push-dry-run                       # print exactly what would be sent, send nothing
+```
+
+Only findings, the graph, choke points, techniques and locks travel, never a file or a value from one. Free shows
+the owner a day of history; Starter adds 5 seats and 30 days, Pro 25 seats and 180 days, Enterprise unlimited seats
+and 365 days. Members stop the moment the plan's days end; the session is an httpOnly `__Host-` cookie, and the
+page runs only its own scripts.
+
 ### Environment
 
 | Variable | Used by | What |

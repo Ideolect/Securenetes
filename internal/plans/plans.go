@@ -77,24 +77,24 @@ var Order = []string{"free", "starter", "pro", "enterprise", "test"}
 // India, USD everywhere else ($59 / $129 / $349 a month, set by the founder).
 var Plans = map[string]Plan{
 	"free": {ID: "free", Name: "Free", TenantType: "anyone trying it", Features: FreeFeatures,
-		Limits: map[string]int{"max_resources": 100, "max_clusters": 1, "max_repos": 1, "ask_per_day": 3},
+		Limits: map[string]int{"max_resources": 100, "max_clusters": 1, "max_repos": 1, "ask_per_day": 3, "max_members": 1, "history_days": 1},
 		Prices: map[string]map[string]int64{}},
 	"starter": {ID: "starter", Name: "Starter", TenantType: "small business", Features: Features,
-		Limits: map[string]int{"max_resources": 500, "max_clusters": 1, "max_repos": 5},
+		Limits: map[string]int{"max_resources": 500, "max_clusters": 1, "max_repos": 5, "max_members": 5, "history_days": 30},
 		Prices: map[string]map[string]int64{"INR": {"monthly": 4_999_00, "yearly": 47_990_00},
 			"USD": {"monthly": 59_00, "yearly": 566_00}}, AIMonthCents: 10_00},
 	"pro": {ID: "pro", Name: "Pro", TenantType: "growing company with production clusters", Features: Features,
-		Limits: map[string]int{"max_resources": 5_000, "max_clusters": 5, "max_repos": 50},
+		Limits: map[string]int{"max_resources": 5_000, "max_clusters": 5, "max_repos": 50, "max_members": 25, "history_days": 180},
 		Prices: map[string]map[string]int64{"INR": {"monthly": 10_999_00, "yearly": 1_05_590_00},
 			"USD": {"monthly": 129_00, "yearly": 1_238_00}}, AIMonthCents: 22_00},
 	"enterprise": {ID: "enterprise", Name: "Enterprise", TenantType: "large and infrastructure companies", Features: Features,
-		Limits: map[string]int{"max_resources": 0, "max_clusters": 0, "max_repos": 0},
+		Limits: map[string]int{"max_resources": 0, "max_clusters": 0, "max_repos": 0, "max_members": 0, "history_days": 365},
 		Prices: map[string]map[string]int64{"INR": {"monthly": 29_999_00, "yearly": 2_87_990_00},
 			"USD": {"monthly": 349_00, "yearly": 3_350_00}}, AIMonthCents: 60_00},
 	// test: a real ₹1 / $1 payment that unlocks the Starter plan for one day, to prove every payment path end
 	// to end. Sold only when the billing server runs with SN_ENABLE_TEST_PLAN=1.
 	"test": {ID: "test", Name: "Payment test (1 day)", TenantType: "founder: proves a payment path end to end",
-		Features: Features, Limits: map[string]int{"max_resources": 500, "max_clusters": 1, "max_repos": 5},
+		Features: Features, Limits: map[string]int{"max_resources": 500, "max_clusters": 1, "max_repos": 5, "max_members": 5, "history_days": 30},
 		Prices: map[string]map[string]int64{"INR": {"day": 100}, "USD": {"day": 100}}, Hidden: true, AIMonthCents: 2_00},
 }
 
