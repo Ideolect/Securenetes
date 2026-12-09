@@ -177,7 +177,7 @@ func route(svc *Service, admin string, lim *limits, w http.ResponseWriter, r *ht
 		case "/healthz":
 			return map[string]bool{"ok": true}, 200, nil
 		case "/v1/plans":
-			return map[string]any{"plans": svc.PublicPlans(), "methods": svc.Methods()}, 200, nil
+			return map[string]any{"plans": svc.PublicPlans(), "methods": svc.Methods(), "launch": svc.LaunchInfo()}, 200, nil
 		case "/pay/return":
 			returnPage(svc, w, r)
 			return nil, 200, nil

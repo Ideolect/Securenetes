@@ -67,7 +67,7 @@ func (s *Service) aiPlan(t Tenant) (plans.Plan, error) {
 	if err != nil {
 		return plans.Plan{}, err
 	}
-	if !s.paid(t) || p.AIMonthCents <= 0 {
+	if !s.paid(t) || s.aiBudgetCents(t, p) <= 0 {
 		return plans.Plan{}, bad(402, "SOLUTION: Securenetes AI comes with the Starter plan and up: %s",
 			s.publicURL+"/pay")
 	}
@@ -81,7 +81,7 @@ func (s *Service) Usage(t Tenant) (AIUsage, error) {
 		u.Model = s.ai.Model
 	}
 	if p, err := plans.Get(t.Plan); err == nil {
-		u.BudgetUSD = float64(p.AIMonthCents) / 100
+		u.BudgetUSD = float64(s.aiBudgetCents(t, p)) / 100
 	}
 	var micro int64
 	err := s.db.QueryRow(`SELECT micro_usd, input_tokens, output_tokens, requests FROM ai_usage WHERE tenant_id=? AND month=?`,
@@ -109,11 +109,11 @@ func (s *Service) AIMessages(ctx context.Context, t Tenant, body []byte) (int, [
 	if err != nil {
 		return 0, nil, err
 	}
-	budget := int64(p.AIMonthCents) * 10_000 // cents -> micro-dollars
+	budget := int64(s.aiBudgetCents(t, p)) * 10_000 // cents -> micro-dollars
 	if int64(math.Round(u.SpentUSD*1e6)) >= budget {
 		return 0, nil, bad(402, "SOLUTION: this month's Securenetes AI budget for the %s plan ($%.2f) is used up; the "+
 			"mirror, heals and locks keep working. Upgrade for more: %s (the budget renews on the 1st)", p.Name,
-			float64(p.AIMonthCents)/100, s.publicURL+"/pay")
+			float64(s.aiBudgetCents(t, p))/100, s.publicURL+"/pay")
 	}
 	var req map[string]json.RawMessage
 	if err := json.Unmarshal(body, &req); err != nil {

@@ -63,6 +63,7 @@ var migrations = []string{
 	"ALTER TABLE tenants ADD COLUMN referral_paid INTEGER NOT NULL DEFAULT 0", // its first payment rewarded the sharer
 	"CREATE UNIQUE INDEX IF NOT EXISTS tenants_referral_code ON tenants(referral_code)",
 	"ALTER TABLE tenants ADD COLUMN join_pending INTEGER NOT NULL DEFAULT 0", // shared, signed up alone: rewarded on first payment
+	"ALTER TABLE tenants ADD COLUMN trial_until INTEGER NOT NULL DEFAULT 0",  // launch offer: free days end here
 }
 
 // Error carries an HTTP status.
@@ -86,6 +87,7 @@ type Tenant struct {
 	PeriodEnd    int64   `json:"period_end"`
 	CustomLimits *string `json:"custom_limits"`
 	CreatedAt    int64   `json:"created_at"`
+	TrialUntil   int64   `json:"trial_until,omitempty"` // launch offer: the free days end here (0 = none)
 }
 
 type order struct {
@@ -109,6 +111,7 @@ type Options struct {
 	PublicURL string     // https://... of this server (return URLs for Stripe / PayPal)
 	TestPlan  bool       // sell the hidden ₹1 / $1 test plan
 	AI        *AI        // Securenetes AI gateway; nil = off
+	Launch    int64      // launch offer runs until this time (unix); 0 = off
 }
 
 // Service is the billing logic.
@@ -120,6 +123,7 @@ type Service struct {
 	upi       *UPI
 	publicURL string
 	testPlan  bool
+	launch    int64
 	Now       func() int64
 }
 
@@ -149,7 +153,7 @@ func Open(path string, signer *license.Signer, o Options) (*Service, error) {
 		}
 	}
 	s := &Service{db: db, signer: signer, providers: map[string]Provider{}, upi: o.UPI,
-		publicURL: strings.TrimRight(o.PublicURL, "/"), testPlan: o.TestPlan, ai: o.AI, Now: func() int64 { return time.Now().Unix() }}
+		publicURL: strings.TrimRight(o.PublicURL, "/"), testPlan: o.TestPlan, launch: o.Launch, ai: o.AI, Now: func() int64 { return time.Now().Unix() }}
 	for _, p := range o.Providers {
 		if p.Name() == "upi" || p.Name() == "manual" {
 			return nil, errors.New("provider name is reserved")
@@ -211,7 +215,7 @@ func (s *Service) CreateTenant(name, email, typ string) (Tenant, string, error) 
 
 // CreateTenantReferred creates a company that another company shared Securenetes with (ref = its share code).
 func (s *Service) CreateTenantReferred(name, email, typ, ref string) (Tenant, string, error) {
-	return s.createTenant(name, email, typ, ref, false)
+	return s.createTenant(name, email, typ, ref, false, false)
 }
 
 // newKey is a company key: 32 random bytes, never stored in clear.
@@ -224,7 +228,7 @@ func newKey() string {
 }
 
 // createTenant makes a company and its key. deferJoin: the sharer is rewarded when this company first pays, not now.
-func (s *Service) createTenant(name, email, typ, ref string, deferJoin bool) (Tenant, string, error) {
+func (s *Service) createTenant(name, email, typ, ref string, deferJoin, trial bool) (Tenant, string, error) {
 	name, email = strings.TrimSpace(name), strings.ToLower(strings.TrimSpace(email))
 	if name == "" || len(name) > 200 || !strings.Contains(email, "@") || len(email) > 254 {
 		return Tenant{}, "", bad(400, "tenant needs a name and a valid email")
@@ -244,9 +248,18 @@ func (s *Service) createTenant(name, email, typ, ref string, deferJoin bool) (Te
 		if sharer != nil && deferJoin {
 			pending = 1
 		}
-		if _, err := t.Exec("INSERT INTO tenants (id,name,email,tenant_type,api_key_hash,created_at,referral_code,referred_by,join_pending) VALUES (?,?,?,?,?,?,?,?,?)",
-			id, name, email, typ, HashKey(key), s.Now(), "ref_"+randHex(5), sharer, pending); err != nil {
+		plan, until := "free", int64(0)
+		if trial {
+			plan, until = plans.LaunchPlan, s.Now()+int64(plans.LaunchDays)*86400
+		}
+		if _, err := t.Exec("INSERT INTO tenants (id,name,email,tenant_type,api_key_hash,created_at,referral_code,referred_by,join_pending,plan,period_end,trial_until) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+			id, name, email, typ, HashKey(key), s.Now(), "ref_"+randHex(5), sharer, pending, plan, until, until); err != nil {
 			return err
+		}
+		if trial {
+			if err := s.audit(t, id, "launch.trial", map[string]any{"plan": plan, "until": until}); err != nil {
+				return err
+			}
 		}
 		if sharer != nil && !deferJoin {
 			if err := s.rewardJoin(t, sharer.(string), id); err != nil {
@@ -269,8 +282,8 @@ type querier interface {
 func tenantFrom(q querier, id string) (Tenant, error) {
 	var t Tenant
 	var cl sql.NullString
-	err := q.QueryRow("SELECT id,name,email,tenant_type,plan,status,period_end,custom_limits,created_at FROM tenants WHERE id=?", id).
-		Scan(&t.ID, &t.Name, &t.Email, &t.TenantType, &t.Plan, &t.Status, &t.PeriodEnd, &cl, &t.CreatedAt)
+	err := q.QueryRow("SELECT id,name,email,tenant_type,plan,status,period_end,custom_limits,created_at,trial_until FROM tenants WHERE id=?", id).
+		Scan(&t.ID, &t.Name, &t.Email, &t.TenantType, &t.Plan, &t.Status, &t.PeriodEnd, &cl, &t.CreatedAt, &t.TrialUntil)
 	if errors.Is(err, sql.ErrNoRows) {
 		return t, bad(404, "tenant not found")
 	}
@@ -710,6 +723,9 @@ func (s *Service) activate(o *order, provider, paymentID string, amount int64, c
 				start = tn.PeriodEnd // renewal before the end: the new days follow the days still left
 			} else {
 				carried = carry(tn.Plan, o.Plan, tn.PeriodEnd-now) // a plan change keeps what was paid, at the new price
+				if first && tn.TrialUntil > 0 {
+					carried = tn.PeriodEnd - now // free launch days are kept day for day, not priced
+				}
 				start = now + carried
 			}
 		}
@@ -820,6 +836,10 @@ func (s *Service) SetCustomLimits(tenantID string, limits map[string]int, by str
 func (s *Service) grace(tenantID string) int64 {
 	var cycle string
 	if s.db.QueryRow("SELECT cycle FROM orders WHERE tenant_id=? AND status='paid' ORDER BY paid_at DESC LIMIT 1", tenantID).Scan(&cycle) != nil {
+		var trial int64
+		if s.db.QueryRow("SELECT trial_until FROM tenants WHERE id=?", tenantID).Scan(&trial) == nil && trial > 0 {
+			return 0 // the launch month: no grace after free days
+		}
 		return 7 * 86400
 	}
 	return int64(plans.GraceDays[cycle]) * 86400

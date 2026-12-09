@@ -24,6 +24,7 @@ type KeyStatus struct {
 	GraceUntil    int64  `json:"grace_until,omitempty"` // the guard keeps running until here, then stops
 	DaysRemaining int    `json:"days_remaining"`        // whole days of paid time left (0 when not paid)
 	RenewSoon     bool   `json:"renew_soon"`            // plans.RenewReminderDays or fewer left, or in grace
+	Trial         bool   `json:"trial,omitempty"`       // the free launch month (no card, no grace after it)
 	Message       string `json:"message"`
 }
 
@@ -51,6 +52,11 @@ func (s *Service) Status(t Tenant) KeyStatus {
 		st.Message = plans.Plans[t.Plan].Name + " active until " + istDate(t.PeriodEnd)
 		if st.RenewSoon {
 			st.Message += ": renew at /pay to keep the guard on (the same key gets the new days)"
+		}
+		if s.trialing(t) {
+			st.Trial = true
+			st.Message = plans.Plans[t.Plan].Name + " free for the launch until " + istDate(t.PeriodEnd) + "; then Free on " +
+				"the same key unless you buy at /pay (buying now adds the days after the free month)"
 		}
 	case now < st.GraceUntil:
 		st.State, st.RenewSoon = "grace", true
@@ -89,7 +95,7 @@ func (s *Service) Signup(name, email, ref string) (Tenant, string, error) {
 		return Tenant{}, "", bad(409, "this email already has a company key: use it (\"I have a key\"); lost it? "+
 			"write to support from this email to get a new one")
 	}
-	return s.createTenant(name, email, "", ref, true)
+	return s.createTenant(name, email, "", ref, true, s.Launching())
 }
 
 // RotateKey replaces a company's key (the old one stops at once) and returns the new one, shown once.
@@ -185,3 +191,32 @@ const (
 	LoginsPerClient = 20
 	LoginsPerWindow = 2000
 )
+
+// Launching: the launch offer is on now (every new sign-up gets the free month).
+func (s *Service) Launching() bool { return s.launch > s.Now() }
+
+// LaunchInfo is what the pay page shows about the launch offer.
+func (s *Service) LaunchInfo() map[string]any {
+	if !s.Launching() {
+		return map[string]any{"active": false}
+	}
+	return map[string]any{"active": true, "until": s.launch, "plan": plans.LaunchPlan, "days": plans.LaunchDays,
+		"ai_usd": float64(plans.LaunchAICents) / 100}
+}
+
+// trialing: the tenant is in its free launch month and has not paid (a payment makes it a normal plan).
+func (s *Service) trialing(t Tenant) bool {
+	if t.TrialUntil == 0 || s.Now() >= t.TrialUntil || t.PeriodEnd > t.TrialUntil || t.Status != "active" {
+		return false
+	}
+	var x int
+	return s.db.QueryRow("SELECT 1 FROM payments WHERE tenant_id=? LIMIT 1", t.ID).Scan(&x) != nil
+}
+
+// aiBudgetCents: the plan's monthly Securenetes AI budget, or the launch month's.
+func (s *Service) aiBudgetCents(t Tenant, p plans.Plan) int {
+	if s.trialing(t) {
+		return plans.LaunchAICents
+	}
+	return p.AIMonthCents
+}

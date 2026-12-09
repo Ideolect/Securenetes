@@ -76,6 +76,11 @@
       box.append(el("span", "", st.message));
       if (S.me.role === "owner") { const a = el("a", "", "Renew"); a.href = "/pay"; box.append(a); }
       n.append(box);
+    } else if (st.trial) {
+      const box = el("div", "notice warn");
+      box.append(el("span", "", st.message));
+      if (S.me.role === "owner") { const a = el("a", "", "Buy now"); a.href = "/pay"; box.append(a); }
+      n.append(box);
     } else if (st.state === "free" && S.me.role === "owner") {
       const box = el("div", "notice warn");
       box.append(el("span", "", "Free shows the newest report and a day of history. A plan keeps the guard on, a team, and months of history."));
