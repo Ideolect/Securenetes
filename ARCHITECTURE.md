@@ -18,7 +18,22 @@ fit run: scan -> heal (a copy) -> defend -> mirror (test attack and heal on a du
  └──────────────────────────────────────────────────────────────────────────┘
    same binary: gate (admission) · api (GitHub App) · billing (licences) · comment (Action)
    frontend: Next.js (web/)
+
+ securenetes mcp                               (the MCP group, beside the core)
+ ┌──────────────────────────────────────────────────────────────────────────┐
+ │ Claude Code · Claude Desktop · Cursor · Gemini CLI · VS Code · Codex ... │
+ │        │ MCP (stdio, JSON-RPC)                                           │
+ │ internal/mcp ─▶ tools = core commands run in-process (no logic of its own)│
+ │ mcp/ + .claude-plugin/ + gemini-extension.json ─▶ how each agent adds it │
+ └──────────────────────────────────────────────────────────────────────────┘
 ```
+
+**The core is the skeleton, not a feature.** It is the shape above: one plugin, analyze, packs that say whether
+they fit, and the loop scan -> heal -> defend -> mirror -> lock -> apply with the mirror always in the middle. The
+packs are the features it switches on, from a startup to a large infra company. **Beside it, never mixed in**, the
+**MCP group** (`internal/mcp`, `mcp/`) only relays what the core says to AI agents: each tool is one core command,
+no tool can `--apply`, and a test (`internal/mcp/boundary_test.go`) fails if the core or a pack ever imports the
+MCP group, or the MCP group imports any of them. `cmd/securenetes/mcpcmd.go` is the one door between them.
 
 ## Rules of the house
 
@@ -41,6 +56,7 @@ fit run: scan -> heal (a copy) -> defend -> mirror (test attack and heal on a du
 | Packs, rules, graph, intel, heal, mirror, prove, respond, gate, report, knowledge, visualize | `internal/` |
 | Licences, plans, billing server, control plane API | `internal/license`, `internal/plans`, `internal/billing`, `internal/api` |
 | CI integration | `action/` (builds the binary, `securenetes report` + `securenetes comment`) |
+| MCP group: server for AI agents, and how each agent adds it | `internal/mcp/`, `mcp/`, `.claude-plugin/marketplace.json`, `gemini-extension.json` |
 | Real mirror control plane | `tools/mirror-plane.sh` (etcd + kube-apiserver); CRDs embedded in the binary |
 | Frontend | `web/` (Next.js) |
 | Contracts | `schemas/` |

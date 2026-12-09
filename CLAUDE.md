@@ -27,6 +27,10 @@ Do not ask him to repeat these points.
    When it is switched on it **auto-switches**: it detects what kind of infra and business this is
    (`securenetes auto <path>`, `internal/pack`) and turns on the packs that fit.
    Wherever it is placed, it must fit there and perform without manual setup.
+   The core is the skeleton (this shape), not a feature; packs are the features it switches on. Beside it, never
+   mixed in: the **MCP group** (`internal/mcp`, `mcp/`) only relays what the core says to AI agents (Claude, Cursor,
+   Gemini, others); it is the open door, Free and limited (no plan, no licence through MCP), no logic of its own,
+   never applies; `boundary_test.go` keeps them apart.
 2. **Map the company -> build a mirror (duplicate) -> test attack and heal in the mirror -> apply the
    same fix to the real company -> lock it.** Never test attacks on the real/prod system; the mirror
    refuses any context with "prod".

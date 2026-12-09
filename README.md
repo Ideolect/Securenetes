@@ -120,6 +120,37 @@ jobs:
 
 The code never leaves the customer's CI: the runner sends only findings to the API.
 
+## Use it from an AI agent (MCP)
+
+The MCP group sits beside the core: `securenetes mcp` serves every core command as tools over the Model Context
+Protocol (stdio), so any MCP agent runs Securenetes. Install the `securenetes` binary on PATH first. MCP is the open door:
+Free and limited, nothing to sign in to; the guard that stays on comes with a plan, inside your infrastructure.
+
+```bash
+/plugin install securenetes --marketplace mzpworkspace/securenetes          # Claude Code: MCP tools + skill
+claude mcp add --transport stdio securenetes -- securenetes mcp            # Claude Code: only the server
+gemini extensions install https://github.com/mzpworkspace/Securenetes     # Gemini CLI
+securenetes mcp config cursor                                             # Cursor (also a one-click link)
+securenetes mcp config                                                    # every agent: Claude Desktop, VS Code, Codex, Windsurf, ...
+```
+
+Claude Desktop installs in one click from `securenetes-<os>-<arch>.mcpb` (binary and logo inside) on the
+[latest release](https://github.com/mzpworkspace/Securenetes/releases/latest); a `v*` tag builds the binaries and
+bundles for Linux, macOS and Windows. Everything about the group: [`mcp/README.md`](mcp/README.md).
+
+| Tool | What it does |
+|---|---|
+| `securenetes_auto` | which packs fit the folder, holes per pack, which need a collector |
+| `securenetes_scan`, `securenetes_cicd`, `securenetes_deps` | holes with the solution first (read-only) |
+| `securenetes_intel` | ATT&CK view and the heal plan, also one plan against several attack tools together |
+| `securenetes_on` | the whole loop into a copy (heal, defend, mirror, lock) |
+| `securenetes_prove` | attack, heal and re-attack the duplicates in Docker |
+| `securenetes_collect` | read a Linux host or an AWS account into a snapshot, read-only |
+| `securenetes_coverage` | coverage scoreboard |
+
+No tool applies anything to real files or live systems, and arguments outside a tool's schema are refused: the
+agent gives the person the `--apply` command. Plans and limits are the same as on the CLI.
+
 ## Project structure
 
 ```

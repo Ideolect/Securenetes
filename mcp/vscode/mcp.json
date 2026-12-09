@@ -1,0 +1,11 @@
+{
+  "servers": {
+    "securenetes": {
+      "args": [
+        "mcp"
+      ],
+      "command": "securenetes",
+      "type": "stdio"
+    }
+  }
+}

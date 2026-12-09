@@ -1,0 +1,13 @@
+{
+  "name": "securenetes",
+  "version": "0.1.0",
+  "description": "Find the holes in your infrastructure, prove each heal on a duplicate (never the live system) and lock it. Needs the securenetes binary on PATH.",
+  "mcpServers": {
+    "securenetes": {
+      "args": [
+        "mcp"
+      ],
+      "command": "securenetes"
+    }
+  }
+}
