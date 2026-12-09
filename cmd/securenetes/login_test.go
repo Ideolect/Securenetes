@@ -134,3 +134,18 @@ func TestLicenseLoginWithACompanyKey(t *testing.T) {
 		t.Fatalf("plain http: %d %s", code, out)
 	}
 }
+
+// `billing pubkey` prints the public half of the server's key, and says when this build does not trust it yet.
+func TestBillingPubkeyPrintsThePublicHalfOnly(t *testing.T) {
+	priv, pub, err := license.GenerateKeypair()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("SN_SIGNING_KEY", priv)
+	t.Setenv("SN_SIGNING_KID", "sn-test-pub")
+	code, out := cli(t, "", "billing", "pubkey")
+	if code != exitOK || !strings.Contains(out, `"sn-test-pub": "`+pub+`",`) || strings.Contains(out, priv) ||
+		!strings.Contains(out, "does not trust it yet") {
+		t.Fatalf("%d %s", code, out)
+	}
+}
