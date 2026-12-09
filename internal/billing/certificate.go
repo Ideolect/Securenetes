@@ -61,7 +61,7 @@ func (s *Service) IssueCertificate(tenantID string, c CertClaim) (string, string
 	if err != nil {
 		return "", "", err
 	}
-	if t.Plan == "free" || t.Status != "active" || t.PeriodEnd+s.grace(tenantID) <= s.Now() {
+	if !s.paid(t) {
 		return "", "", bad(402, "certificates come with an active paid plan: pay at /pay to unlock")
 	}
 	if len(c.Proofs) == 0 || len(c.Proofs) > 200 {

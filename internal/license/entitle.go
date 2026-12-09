@@ -1,9 +1,11 @@
 package license
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -73,6 +75,59 @@ func SaveToken(token, path string) (string, error) {
 		return "", err
 	}
 	return path, nil
+}
+
+// keyRe is a company key: snk_ and 43 URL-safe base64 characters (32 random bytes).
+var keyRe = regexp.MustCompile(`^snk_[A-Za-z0-9_-]{43}$`)
+
+// ValidKey reports whether s looks like a company key.
+func ValidKey(s string) bool { return keyRe.MatchString(strings.TrimSpace(s)) }
+
+// KeyPath is where `securenetes license login` keeps the company key: beside the licence, readable only by you.
+func KeyPath() string { return filepath.Join(filepath.Dir(defaultPath()), "api-key") }
+
+// SaveKey stores the company key (0600, written whole: temp file, sync, rename).
+func SaveKey(key string) (string, error) {
+	key = strings.TrimSpace(key)
+	if !ValidKey(key) {
+		return "", errors.New("a company key is snk_ followed by 43 letters, digits, - or _")
+	}
+	p := KeyPath()
+	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+		return "", err
+	}
+	f, err := os.CreateTemp(filepath.Dir(p), ".api-key.*")
+	if err != nil {
+		return "", err
+	}
+	defer os.Remove(f.Name()) // gone after the rename
+	if _, err := f.WriteString(key + "\n"); err != nil {
+		f.Close()
+		return "", err
+	}
+	if err := f.Sync(); err != nil {
+		f.Close()
+		return "", err
+	}
+	if err := f.Close(); err != nil {
+		return "", err
+	}
+	if err := os.Chmod(f.Name(), 0o600); err != nil {
+		return "", err
+	}
+	return p, os.Rename(f.Name(), p)
+}
+
+// Key is the company key this machine uses: $SECURENETES_API_KEY, else the one `license login` saved.
+func Key() string {
+	if k := strings.TrimSpace(os.Getenv("SECURENETES_API_KEY")); k != "" {
+		return k
+	}
+	b, err := os.ReadFile(KeyPath())
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(b))
 }
 
 // AskQuota counts Free answers per day on this machine.

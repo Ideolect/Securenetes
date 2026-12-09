@@ -52,9 +52,8 @@ Do not ask him to repeat these points.
 
 - **`securenetes on <path>`: the core in one switch** (one Go binary, full loop incl. the real mirror): analyze ->
   select packs -> scan -> heal (to a copy) -> defend -> mirror (API-server twin + Docker attack/heal) -> lock -> apply
-  (`--apply`, only after the mirror passed). Free runs it once; the guard is a plan's: `guard on <path>` switches it
-  on to fit (check on every change in CI, lock, live defence + gate on the cluster with `--apply --context`). Every
-  locked stage names the pay page (`plans.PayURL`). Real-cluster guard apply NOT RUN yet (tested with a stand-in kubectl).
+  (`--apply`, only after the mirror passed). Free runs it once; `guard on <path>` (a plan's) fits the guard: CI check,
+  lock, live defence + gate with `--apply --context` (real cluster NOT RUN yet). Locked stages name `plans.PayURL`.
 - `securenetes prove`: real containers duplicate the company's databases and web apps on an isolated Docker network;
   attack -> heal -> re-attack -> health. A heal ships only when all three gates pass.
 - Linux hosts and their network: `collect host` reads a host read-only (no hashes or keys; addresses, sockets, flows,
@@ -81,21 +80,20 @@ Do not ask him to repeat these points.
   Prices live in `internal/plans/plans.go`. Never name other companies or compare with them in product or docs.
 - Comeback offer: a new company that left without paying and came back gets 50% off its first monthly payment
   (₹2,499 / ₹5,499 / ₹14,999) for 48 hours; existing customers never get it (`internal/billing/offer.go`).
-- Gift with every paid plan (only one): the **Mirror Proof Certificate**. `securenetes certify` runs the mirror
-  (attack -> heal -> re-attack -> health, plus the API-server twin); only when every heal is proven, the billing
-  server signs it (SNC1, vendor Ed25519 key) and serves a public page `/c/<id>`; anyone checks it offline with
-  `securenetes certificate verify`. The page says honestly that the tests ran on the company's side.
-- Sharing: a company's share code (`billing referral`); when a shared company joins, the sharer gets +50% capacity
-  for its current billing period; when that company buys any plan, the sharer's plan gets +15 days (once per
-  shared company). The shared company gets nothing extra.
+- Gift with every paid plan: the **Mirror Proof Certificate** (`certify`: every heal proven on the mirror, signed SNC1
+  by the billing server, public page `/c/<id>`, `certificate verify` offline; it says the tests ran on the company's side).
+- Prepaid company key (`internal/billing/keys.go`): anyone gets a Free `snk_` key on /pay (one per email); paying adds
+  exactly the days bought (30 / 365) to the same key, renewing stacks, a plan change carries the paid time at the new
+  price; after the days + grace it fails closed to Free. `license login` keeps it (0600); CI uses SECURENETES_API_KEY.
+- Sharing (`billing referral`): when a shared company joins the sharer gets +50% capacity for its period, when it buys
+  any plan +15 days (once each). A self sign-up counts as joining at its first payment. The shared company gets nothing.
 - 80% of yearly net profit goes to public benefit.
 
 ## Working rules
 
-- **Go only. One plugin = one Go binary** (`cmd/`, `internal/`, `go.mod`; `ARCHITECTURE.md`). The Python engine
-  was ported at parity (3,719 real-world findings identical, golden files) and deleted: do not add Python back.
-  Every domain is a pack (`internal/pack`) that says from the files whether it fits; `on` switches on only those.
-  Gate, control-plane API, billing and the Action's PR comment are the same binary.
+- **Go only. One plugin = one Go binary** (`cmd/`, `internal/`, `go.mod`; `ARCHITECTURE.md`); the Python engine was
+  ported at parity (3,719 findings, golden files) and deleted: never add Python back. Every domain is a pack
+  (`internal/pack`); gate, control-plane API, billing and the Action's PR comment are the same binary.
 - Product depth comes before the trademark. Auto-fix only when safe (e.g. same-major dependency bumps); destructive actions need approval.
 - Run `gofmt -l cmd internal` (must be empty), `go vet ./...` and `go test ./...` before every push; CI must be
   green. Real mirror: `tools/mirror-plane.sh start` then `SN_MIRROR_CONTEXT=sn-mirror SN_DOCKER_MIRROR=1 go test ./...`.

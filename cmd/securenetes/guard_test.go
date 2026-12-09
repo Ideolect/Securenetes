@@ -131,7 +131,7 @@ func TestGuardOnSwitchesTheGuardOnToFitThisRepo(t *testing.T) {
 		}
 	}
 	d := strings.Join(watch.Detail, "\n")
-	if !strings.Contains(d, "Jenkinsfile: add one step") || !strings.Contains(d, "SECURENETES_LICENSE") ||
+	if !strings.Contains(d, "Jenkinsfile: add one step") || !strings.Contains(d, "SECURENETES_API_KEY") ||
 		!strings.Contains(d, "--apply") {
 		t.Fatalf("watch detail: %s", d)
 	}

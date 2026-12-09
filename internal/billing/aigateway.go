@@ -67,7 +67,7 @@ func (s *Service) aiPlan(t Tenant) (plans.Plan, error) {
 	if err != nil {
 		return plans.Plan{}, err
 	}
-	if t.Plan == "free" || t.Status != "active" || t.PeriodEnd+s.grace(t.ID) <= s.Now() || p.AIMonthCents <= 0 {
+	if !s.paid(t) || p.AIMonthCents <= 0 {
 		return plans.Plan{}, bad(402, "SOLUTION: Securenetes AI comes with the Starter plan and up: %s",
 			s.publicURL+"/pay")
 	}

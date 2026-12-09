@@ -95,6 +95,10 @@ if ! command -v securenetes >/dev/null 2>&1; then
   echo "    problem:  the guard cannot check this change without it, so the change is not let through." >&2
   exit 4
 fi
+# the company key fetches a fresh licence each run, so renewing (same key) never needs a change here
+if [ -n "${SECURENETES_API_KEY:-}" ] && [ -z "${SECURENETES_LICENSE:-}" ]; then
+  securenetes license pull >&2 || { echo "SOLUTION: check the SECURENETES_API_KEY secret and that the plan is paid." >&2; exit 4; }
+fi
 exec ` + strings.Join(args, " ") + "\n"), nil
 }
 
@@ -103,7 +107,7 @@ exec ` + strings.Join(args, " ") + "\n"), nil
 func GitHubWorkflow(version string) []byte {
 	return []byte(`# ` + Marker + `: written by ` + "`securenetes guard on`" + `; run that again to update it, not this file.
 # Every pull request and push is checked against the holes Securenetes closed; a hole that comes back fails.
-# Add your licence as the repository secret SECURENETES_LICENSE.
+# Add your company key (snk_...) as the repository secret SECURENETES_API_KEY: renewing keeps the same key.
 name: securenetes-guard
 on:
   pull_request:
@@ -127,7 +131,7 @@ jobs:
       - name: check this change
         run: sh .securenetes/guard.sh
         env:
-          SECURENETES_LICENSE: ${{ secrets.SECURENETES_LICENSE }}
+          SECURENETES_API_KEY: ${{ secrets.SECURENETES_API_KEY }}
       - name: comment the report on the pull request
         if: always() && github.event_name == 'pull_request' && hashFiles('securenetes-report.md') != ''
         run: securenetes comment securenetes-report.md

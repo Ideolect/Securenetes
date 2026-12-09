@@ -3,7 +3,7 @@ package billing
 import (
 	"html"
 	"net/http"
-	"time"
+	"strconv"
 )
 
 const returnCSP = "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'"
@@ -26,8 +26,10 @@ func returnPage(svc *Service, w http.ResponseWriter, r *http.Request) {
 		switch {
 		case err == nil:
 			ok, title = true, "Unlocked"
-			msg = "Plan " + a.Tenant.Plan + " is active until " + time.Unix(a.Tenant.PeriodEnd, 0).UTC().Format("2006-01-02") +
-				". On each machine run: securenetes license pull (with SECURENETES_BILLING_URL and SECURENETES_API_KEY set)."
+			msg = "Plan " + a.Tenant.Plan + " is active for " + strconv.Itoa(a.Status.DaysRemaining) + " days, until " +
+				istDate(a.Tenant.PeriodEnd) + ", on the company key you saved before paying. On each machine run " +
+				"`securenetes license login` and paste that key; in CI set the secret SECURENETES_API_KEY. Renew before " +
+				"the end and the new days follow these, on the same key."
 		default:
 			msg = err.Error() + ". If you paid, it unlocks automatically within a few minutes (server webhook); then run: securenetes license pull."
 		}

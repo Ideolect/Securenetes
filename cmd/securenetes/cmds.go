@@ -1,8 +1,10 @@
 package main
 
 import (
+	"bufio"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -22,6 +24,7 @@ import (
 	"github.com/mzpworkspace/securenetes/internal/knowledge"
 	"github.com/mzpworkspace/securenetes/internal/license"
 	"github.com/mzpworkspace/securenetes/internal/mirror"
+	"github.com/mzpworkspace/securenetes/internal/plans"
 	"github.com/mzpworkspace/securenetes/internal/report"
 	"github.com/mzpworkspace/securenetes/internal/rules"
 	"github.com/mzpworkspace/securenetes/internal/visualize"
@@ -656,7 +659,7 @@ func tailStr(s string, n int) string {
 
 func cmdLicense(c *ctx, args []string, licFlag string) (int, error) {
 	o, err := parse(spec{strs: map[string]string{"server": "", "api-key-file": "", "out": ""}, minPos: 1,
-		usage: "securenetes license status | activate TOKEN | pull [--server URL] [--api-key-file F] [--out F]"}, args, nil)
+		usage: "securenetes license status | login | pull [--server URL] [--api-key-file F] [--out F] | activate TOKEN"}, args, nil)
 	if err != nil {
 		return 0, err
 	}
@@ -683,11 +686,13 @@ func cmdLicense(c *ctx, args []string, licFlag string) (int, error) {
 		return licenseStatus(c), nil
 	case "pull":
 		return licensePull(c, o)
+	case "login":
+		return licenseLogin(c, o)
 	case "status":
 		c.ent = license.Load(licFlag)
 		return licenseStatus(c), nil
 	}
-	return 0, usageErr("license action must be status, activate or pull")
+	return 0, usageErr("license action must be status, login, pull or activate")
 }
 
 func licenseStatus(c *ctx) int {
@@ -722,7 +727,49 @@ func licenseStatus(c *ctx) int {
 	if e.Problem != "" {
 		fmt.Fprintf(c.stdout, "note:     using Free because %s\n", e.Problem)
 	}
+	if license.Key() != "" {
+		fmt.Fprintln(c.stdout, "key:      company key on this machine (`securenetes license pull` renews the licence)")
+	} else {
+		fmt.Fprintln(c.stdout, "key:      none (`securenetes license login` keeps one here; free at "+plans.PayURL()+")")
+	}
+	if e.Paid() && time.Until(time.Unix(e.ExpiresAt, 0)) <= time.Duration(plans.RenewReminderDays)*24*time.Hour {
+		fmt.Fprintf(c.stdout, "SOLUTION: run `securenetes license pull` now; if the plan's days are ending, renew at %s "+
+			"(the same key gets the new days).\n", plans.PayURL())
+	}
 	return exitOK
+}
+
+// keyStatus is the billing server's view of a company key (internal/billing KeyStatus).
+type keyStatus struct {
+	Plan          string `json:"plan"`
+	State         string `json:"state"`
+	ExpiresAt     int64  `json:"expires_at"`
+	DaysRemaining int    `json:"days_remaining"`
+	RenewSoon     bool   `json:"renew_soon"`
+	Message       string `json:"message"`
+}
+
+// stdin is where `license login` reads the key (a variable so tests can feed it).
+var stdin io.Reader = os.Stdin
+
+// licenseLogin keeps the company key on this machine (read from stdin, never from the command line, where the
+// shell history and the process list would show it) and pulls the licence with it. From then on `license pull`
+// renews by itself, and paying more days on the same key needs nothing on this machine.
+func licenseLogin(c *ctx, o opts) (int, error) {
+	fmt.Fprint(c.stderr, "Paste your company key (snk_...) and press Enter: ")
+	line, err := bufio.NewReader(io.LimitReader(stdin, 4096)).ReadString('\n')
+	if err != nil && !errors.Is(err, io.EOF) {
+		return 0, err
+	}
+	fmt.Fprintln(c.stderr)
+	p, err := license.SaveKey(line)
+	if err != nil {
+		fmt.Fprintf(c.stderr, "SOLUTION: copy the whole key from where you saved it (it starts with snk_); lost it? "+
+			"get a new one at %s.\n    problem:  %v\n", plans.PayURL(), err)
+		return exitNotEntitled, nil
+	}
+	fmt.Fprintf(c.stdout, "company key saved to %s (only you can read it)\n", p)
+	return licensePull(c, o)
 }
 
 func licensePull(c *ctx, o opts) (int, error) {
@@ -730,7 +777,10 @@ func licensePull(c *ctx, o opts) (int, error) {
 	if server == "" {
 		server = strings.TrimRight(os.Getenv("SECURENETES_BILLING_URL"), "/")
 	}
-	key := os.Getenv("SECURENETES_API_KEY")
+	if server == "" {
+		server = plans.BillingURL()
+	}
+	key := license.Key()
 	if f := o.str("api-key-file"); f != "" {
 		b, err := os.ReadFile(f)
 		if err != nil {
@@ -742,9 +792,9 @@ func licensePull(c *ctx, o opts) (int, error) {
 		fmt.Fprintf(c.stderr, "SOLUTION: %s\n    problem:  %s\n", sol, prob)
 		return exitNotEntitled, nil
 	}
-	if server == "" || key == "" {
-		return fail("set SECURENETES_BILLING_URL and SECURENETES_API_KEY (or --server / --api-key-file).",
-			"don't know where to fetch the licence from.")
+	if key == "" {
+		return fail("run `securenetes license login` and paste your company key (in CI: set SECURENETES_API_KEY). "+
+			"No key yet? get one, free, at "+plans.PayURL()+".", "no company key on this machine.")
 	}
 	if !strings.HasPrefix(server, "https://") && !strings.HasPrefix(server, "http://127.0.0.1") {
 		return fail("use the https:// billing URL.", "refusing to send the API key over plain HTTP.")
@@ -756,15 +806,25 @@ func licensePull(c *ctx, o opts) (int, error) {
 	req.Header.Set("Authorization", "Bearer "+key)
 	resp, err := (&http.Client{Timeout: 15 * time.Second}).Do(req)
 	if err != nil {
-		return fail("check the URL, API key and that your payment went through.", err.Error())
+		return fail("check your connection and the billing URL, then run it again.", err.Error())
 	}
 	defer resp.Body.Close()
 	var body struct {
-		License string `json:"license"`
+		License string    `json:"license"`
+		Status  keyStatus `json:"status"`
+		Error   string    `json:"error"`
 	}
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 65536))
-	if resp.StatusCode != http.StatusOK || json.Unmarshal(raw, &body) != nil || body.License == "" {
-		return fail("check the URL, API key and that your payment went through.",
+	_ = json.Unmarshal(raw, &body)
+	switch {
+	case resp.StatusCode == http.StatusUnauthorized:
+		return fail("check the key (copy it again) or run `securenetes license login`; a rotated key stops at once.",
+			"the billing server does not know this key.")
+	case resp.StatusCode == http.StatusPaymentRequired:
+		return fail("this key works on Free; buy or renew at "+plans.PayURL()+" and the same key gets the days.",
+			body.Error)
+	case resp.StatusCode != http.StatusOK || body.License == "":
+		return fail("try again in a minute; if it stays, check the billing URL.",
 			fmt.Sprintf("billing server answered HTTP %d without a licence", resp.StatusCode))
 	}
 	if _, err := license.Verify(body.License, time.Now(), nil); err != nil {
@@ -775,5 +835,12 @@ func licensePull(c *ctx, o opts) (int, error) {
 		return 0, err
 	}
 	fmt.Fprintf(c.stdout, "licence saved to %s\n", p)
+	if st := body.Status; st.ExpiresAt > 0 {
+		fmt.Fprintf(c.stdout, "plan:     %s, %d days left, until %s (renewing adds days to this same key)\n", st.Plan,
+			st.DaysRemaining, time.Unix(st.ExpiresAt, 0).In(time.FixedZone("IST", 19800)).Format("2 Jan 2006 15:04 IST"))
+		if st.RenewSoon {
+			fmt.Fprintf(c.stdout, "SOLUTION: renew at %s to keep the guard on; %s\n", plans.PayURL(), st.Message)
+		}
+	}
 	return exitOK, nil
 }
