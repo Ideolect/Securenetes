@@ -119,14 +119,20 @@ The code never leaves the customer's CI: the runner sends only findings to the A
 
 ## Use it from an AI agent (MCP)
 
-`securenetes mcp` serves Securenetes over the Model Context Protocol (stdio), so any MCP agent can run it as tools:
+The MCP group sits beside the core: `securenetes mcp` serves every core command as tools over the Model Context
+Protocol (stdio), so any MCP agent runs Securenetes. Install the `securenetes` binary on PATH first; the licence is
+read from `~/.config/securenetes/license`, so no agent config carries a secret.
 
 ```bash
-claude mcp add --transport stdio securenetes -- securenetes mcp      # Claude Code (Free plan)
-claude mcp add --transport stdio --env SECURENETES_LICENSE_FILE=$HOME/.config/securenetes/license securenetes -- securenetes mcp
+/plugin install securenetes --marketplace mzpworkspace/securenetes          # Claude Code: MCP tools + skill
+claude mcp add --transport stdio securenetes -- securenetes mcp            # Claude Code: only the server
+gemini extensions install https://github.com/mzpworkspace/Securenetes     # Gemini CLI
+securenetes mcp config cursor                                             # Cursor (also a one-click link)
+securenetes mcp config                                                    # every agent: Claude Desktop, VS Code, Codex, Windsurf, ...
 ```
 
-For Claude Desktop and other agents, add `{"command": "securenetes", "args": ["mcp"]}` to their MCP server list.
+Ready-made files: [`mcp/cursor/mcp.json`](mcp/cursor/mcp.json), [`mcp/vscode/mcp.json`](mcp/vscode/mcp.json),
+[`mcp/claude-plugin/`](mcp/claude-plugin) (Claude Code plugin), [`gemini-extension.json`](gemini-extension.json).
 
 | Tool | What it does |
 |---|---|

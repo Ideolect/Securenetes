@@ -18,7 +18,21 @@ fit run: scan -> heal (a copy) -> defend -> mirror (test attack and heal on a du
  └──────────────────────────────────────────────────────────────────────────┘
    same binary: gate (admission) · api (GitHub App) · billing (licences) · comment (Action)
    frontend: Next.js (web/)
+
+ securenetes mcp                               (the MCP group, beside the core)
+ ┌──────────────────────────────────────────────────────────────────────────┐
+ │ Claude Code · Claude Desktop · Cursor · Gemini CLI · VS Code · Codex ... │
+ │        │ MCP (stdio, JSON-RPC)                                           │
+ │ internal/mcp ─▶ tools = core commands run in-process (no logic of its own)│
+ │ mcp/ + .claude-plugin/ + gemini-extension.json ─▶ how each agent adds it │
+ └──────────────────────────────────────────────────────────────────────────┘
 ```
+
+**Two groups, never mixed.** The **core** is everything above: one plugin whose packs switch on by themselves,
+from a startup to a large infra company. The **MCP group** (`internal/mcp`, `mcp/`) only serves the core to AI
+agents: each tool is one core command, no tool can `--apply`, and a test (`internal/mcp/boundary_test.go`)
+fails if the core ever imports the MCP group or the MCP group imports a core package. `cmd/securenetes/mcpcmd.go`
+is the one door between them.
 
 ## Rules of the house
 
@@ -41,6 +55,7 @@ fit run: scan -> heal (a copy) -> defend -> mirror (test attack and heal on a du
 | Packs, rules, graph, intel, heal, mirror, prove, respond, gate, report, knowledge, visualize | `internal/` |
 | Licences, plans, billing server, control plane API | `internal/license`, `internal/plans`, `internal/billing`, `internal/api` |
 | CI integration | `action/` (builds the binary, `securenetes report` + `securenetes comment`) |
+| MCP group: server for AI agents, and how each agent adds it | `internal/mcp/`, `mcp/`, `.claude-plugin/marketplace.json`, `gemini-extension.json` |
 | Real mirror control plane | `tools/mirror-plane.sh` (etcd + kube-apiserver); CRDs embedded in the binary |
 | Frontend | `web/` (Next.js) |
 | Contracts | `schemas/` |

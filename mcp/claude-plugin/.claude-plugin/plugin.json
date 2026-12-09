@@ -1,0 +1,13 @@
+{
+  "name": "securenetes",
+  "displayName": "Securenetes",
+  "version": "0.1.0",
+  "description": "Find the holes in your infrastructure (Kubernetes, CI/CD, dependencies, Linux hosts, AWS and more), prove each heal on a duplicate, never on the live system, and lock it.",
+  "author": {
+    "name": "Mhdali Palsaniya (Ideolect)",
+    "url": "https://pay.storive.in/"
+  },
+  "homepage": "https://github.com/mzpworkspace/Securenetes",
+  "repository": "https://github.com/mzpworkspace/Securenetes",
+  "keywords": ["security", "kubernetes", "ci-cd", "aws", "mirror", "heal", "mcp"]
+}
