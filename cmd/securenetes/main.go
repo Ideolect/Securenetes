@@ -52,6 +52,7 @@ usage: securenetes [--license TOKEN|FILE] [--lock FILE] COMMAND ...
   gate     [--port --cert --key]        admission webhook server
   license  status|activate|pull         plan this machine is on
   comment  REPORT.md                    create / update the one Securenetes PR comment (GitHub Action)
+  mcp                                   serve the tools to AI agents (Model Context Protocol over stdio)
   api      serve                        control plane: GitHub App webhooks, install binding, reports
   billing  keygen|serve|tenant-create|record-payment|revoke|license   vendor side (your server)
   version`
@@ -173,6 +174,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		code, err = cmdAPI(c, rest)
 	case "comment":
 		code, err = cmdComment(c, rest)
+	case "mcp":
+		code, err = cmdMCP(c, rest, lic)
 	default:
 		fmt.Fprintf(stderr, "SOLUTION: run `securenetes help` for the commands.\n    problem:  unknown command %q\n", cmd)
 		return exitFailOn

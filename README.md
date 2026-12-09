@@ -117,6 +117,30 @@ jobs:
 
 The code never leaves the customer's CI: the runner sends only findings to the API.
 
+## Use it from an AI agent (MCP)
+
+`securenetes mcp` serves Securenetes over the Model Context Protocol (stdio), so any MCP agent can run it as tools:
+
+```bash
+claude mcp add --transport stdio securenetes -- securenetes mcp      # Claude Code (Free plan)
+claude mcp add --transport stdio --env SECURENETES_LICENSE_FILE=$HOME/.config/securenetes/license securenetes -- securenetes mcp
+```
+
+For Claude Desktop and other agents, add `{"command": "securenetes", "args": ["mcp"]}` to their MCP server list.
+
+| Tool | What it does |
+|---|---|
+| `securenetes_auto` | which packs fit the folder, holes per pack, which need a collector |
+| `securenetes_scan`, `securenetes_cicd`, `securenetes_deps` | holes with the solution first (read-only) |
+| `securenetes_intel` | ATT&CK view and the heal plan, also one plan against several attack tools together |
+| `securenetes_on` | the whole loop into a copy (heal, defend, mirror, lock) |
+| `securenetes_prove` | attack, heal and re-attack the duplicates in Docker |
+| `securenetes_collect` | read a Linux host or an AWS account into a snapshot, read-only |
+| `securenetes_coverage` | coverage scoreboard |
+
+No tool applies anything to real files or live systems, and arguments outside a tool's schema are refused: the
+agent gives the person the `--apply` command. Plans and limits are the same as on the CLI.
+
 ## Project structure
 
 ```
