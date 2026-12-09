@@ -26,7 +26,8 @@ const (
 // PublicKeys may sign licences: key id -> base64 raw Ed25519 public key (from `securenetes billing keygen`).
 // Deliberately not read from the environment (anyone could add their own key).
 var PublicKeys = map[string]string{
-	// "sn-2026-12": "PASTE_PUBLIC_KEY_FROM_KEYGEN",
+	// The billing server at securenetes.storive.in (also served at /v1/certificates/public-key).
+	"sn-2026-12": "Chg5t9ovRBWIi9Cagvk9fZbXqyOJXDE9tV3XLRDbtY4=",
 }
 
 // BuildKID and BuildPublicKey add one more trusted key at build time (the release build, not the environment):
