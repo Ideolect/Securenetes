@@ -19,7 +19,7 @@ import (
 var assets embed.FS
 
 // Website is where every agent's "more" link points.
-const Website = "https://github.com/" + Repo
+const Website = "https://securenetes.storive.in" // the product home (the repo is private)
 
 func asset(name string) []byte {
 	b, err := assets.ReadFile("assets/" + name)
@@ -82,7 +82,7 @@ func Manifest(goos, version string) (map[string]any, error) {
 			"passed. The guard that stays on (lock, gate, live defence) comes with a Securenetes plan, inside your " +
 			"infrastructure.",
 		"author":     map[string]string{"name": "Mhdali Palsaniya (Ideolect)", "url": "https://github.com/mzpworkspace"},
-		"repository": map[string]string{"type": "git", "url": Website},
+		"repository": map[string]string{"type": "git", "url": "https://github.com/" + Repo},
 		"homepage":   Website,
 		"icon":       "icon.png",
 		"server": map[string]any{"type": "binary", "entry_point": exe,

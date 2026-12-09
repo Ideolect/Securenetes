@@ -118,7 +118,7 @@ func BillingURL() string {
 }
 
 // PayPage is where a company buys a plan (a release build may set it with -ldflags "-X .../plans.PayPage=URL").
-var PayPage = "https://pay.storive.in/pay"
+var PayPage = "https://securenetes.storive.in/pay"
 
 // PayURL is the pay page every upgrade message names: this company's own billing server when one is set
 // (SECURENETES_BILLING_URL, https only, the same setting `license pull` uses), else PayPage.

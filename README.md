@@ -81,7 +81,7 @@ Exit codes: `0` ok, `1` a heal or the mirror failed, `2` `--fail-on` hit, `3` a 
 
 ### Your company key
 
-Get a key at [pay.storive.in/pay](https://pay.storive.in/pay): a new company gives its name and work email and
+Get a key at [securenetes.storive.in/pay](https://securenetes.storive.in/pay): a new company gives its name and work email and
 gets a `snk_` key on the spot (Free, one per email; shown once, stored only as a hash). Paying adds exactly the
 days bought to the same key (30 monthly, 365 yearly); renewing before the end stacks the new days; moving to
 another plan carries the paid time at the new price. After the paid days and the grace days the key falls back
@@ -97,7 +97,7 @@ In CI, set the secret `SECURENETES_API_KEY` (the guard's `.securenetes/guard.sh`
 
 ### Team dashboard
 
-`https://pay.storive.in/app`: sign in with the company key (owner) or a team token (`snm_…`) the owner or an
+`https://securenetes.storive.in/app`: sign in with the company key (owner) or a team token (`snm_…`) the owner or an
 admin gives out. It shows where every repo and cluster stands (open holes by severity and their trend), the attack
 graph from the internet to your data with the cut that breaks the most paths, every hole with its solution, ATT&CK
 technique and lock, the team, and the activity. Each check fills it:
@@ -117,7 +117,7 @@ page runs only its own scripts.
 | Variable | Used by | What |
 |---|---|---|
 | `SECURENETES_LICENSE` / `SECURENETES_LICENSE_FILE` | CLI, gate | licence token / file (default `~/.config/securenetes/license`) |
-| `SECURENETES_API_KEY` (else the key `license login` saved), `SECURENETES_BILLING_URL` (default `https://pay.storive.in`) | `license pull` | the company key and where to fetch its licence |
+| `SECURENETES_API_KEY` (else the key `license login` saved), `SECURENETES_BILLING_URL` (default `https://securenetes.storive.in`) | `license pull` | the company key and where to fetch its licence |
 | `SN_DOCKER` | `prove`, `on` | docker command, e.g. `sudo docker` |
 | `SN_MIRROR_BUILD_NETWORK`, `SN_MIRROR_CA` (+ standard `HTTPS_PROXY`) | host mirror builds | build network (e.g. `host` for a proxy on localhost) and a proxy CA certificate to trust |
 | `ANTHROPIC_API_KEY`, `SN_AGENT_MODEL` (default `claude-opus-5-5`), `ANTHROPIC_BASE_URL` | `hunt`, `on` | turns the AI hunters on; without a key they stay off and `on` says so |
