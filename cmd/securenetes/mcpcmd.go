@@ -1,34 +1,49 @@
 package main
 
 import (
+	"bytes"
 	"fmt"
 	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/mzpworkspace/securenetes/internal/mcp"
 )
 
-// cmdMCP is the MCP group's entry: `securenetes mcp` serves every core command as tools to AI agents over stdio;
-// `securenetes mcp config [CLIENT]` prints how to add it to Claude Code, Claude Desktop, Cursor, Gemini CLI,
-// VS Code, Codex, Windsurf or any other MCP client (nothing is written).
+// cmdMCP is the MCP group's one door into the core:
+//
+//	securenetes mcp                     serve every core command as tools to AI agents over stdio
+//	securenetes mcp config [CLIENT]     how to add it to Claude Code, Claude Desktop, Cursor, Gemini CLI, ... (prints only)
+//	securenetes mcp bundle [--binary P --os O --version V --out DIR]   the one-click .mcpb for Claude Desktop
 func cmdMCP(c *ctx, args []string, lic string) (int, error) {
 	if len(args) == 0 {
 		s := &mcp.Server{Run: run, Licence: lic, Version: version}
 		return exitOK, s.Serve(os.Stdin, c.stdout)
 	}
-	if args[0] != "config" || len(args) > 2 {
-		return 0, refuse("run `securenetes mcp` (serve) or `securenetes mcp config [CLIENT]` (how to add it).",
-			"unexpected arguments: "+strings.Join(args, " "))
+	switch args[0] {
+	case "config":
+		return mcpConfig(c, args[1:])
+	case "bundle":
+		return mcpBundle(c, args[1:])
+	}
+	return 0, refuse("run `securenetes mcp` (serve), `securenetes mcp config [CLIENT]` or `securenetes mcp bundle`.",
+		"unexpected arguments: "+strings.Join(args, " "))
+}
+
+func mcpConfig(c *ctx, args []string) (int, error) {
+	if len(args) > 1 {
+		return 0, refuse("name at most one client.", "unexpected arguments: "+strings.Join(args, " "))
 	}
 	clients := mcp.Clients()
-	if len(args) == 2 {
-		cl, ok := mcp.ClientByID(args[1])
+	if len(args) == 1 {
+		cl, ok := mcp.ClientByID(args[0])
 		if !ok {
 			var ids []string
 			for _, x := range clients {
 				ids = append(ids, x.ID)
 			}
-			return 0, refuse("name one of: "+strings.Join(ids, ", ")+".", "unknown client "+args[1])
+			return 0, refuse("name one of: "+strings.Join(ids, ", ")+".", "unknown client "+args[0])
 		}
 		clients = []mcp.Client{cl}
 	}
@@ -37,5 +52,44 @@ func cmdMCP(c *ctx, args []string, lic string) (int, error) {
 	for _, cl := range clients {
 		fmt.Fprintf(c.stdout, "\n== %s (%s)\n   where: %s\n\n%s", cl.Name, cl.ID, cl.Where, cl.Text)
 	}
+	return exitOK, nil
+}
+
+// mcpBundle packs a binary (by default this one) into securenetes-OS-ARCH.mcpb.
+func mcpBundle(c *ctx, args []string) (int, error) {
+	o, err := parse(spec{strs: map[string]string{"binary": "", "os": runtime.GOOS, "arch": runtime.GOARCH,
+		"version": version, "out": "."}, usage: "securenetes mcp bundle [--binary PATH --os linux|darwin|windows " +
+		"--arch amd64|arm64 --version V] [--out DIR]"}, args, nil)
+	if err != nil {
+		return 0, err
+	}
+	bin := o.str("binary")
+	if bin == "" {
+		if o.str("os") != runtime.GOOS || o.str("arch") != runtime.GOARCH {
+			return 0, refuse("give --binary for another platform (build it with GOOS/GOARCH first).",
+				"this binary is "+runtime.GOOS+"/"+runtime.GOARCH)
+		}
+		if bin, err = os.Executable(); err != nil {
+			return 0, err
+		}
+	}
+	body, err := os.ReadFile(bin)
+	if err != nil {
+		return 0, refuse("check the --binary path.", err.Error())
+	}
+	var zip bytes.Buffer
+	if err := mcp.Bundle(&zip, body, o.str("os"), o.str("version")); err != nil {
+		return 0, err
+	}
+	if err := os.MkdirAll(o.str("out"), 0o755); err != nil {
+		return 0, err
+	}
+	dest := filepath.Join(o.str("out"), "securenetes-"+o.str("os")+"-"+o.str("arch")+".mcpb")
+	if err := os.WriteFile(dest, zip.Bytes(), 0o644); err != nil {
+		return 0, err
+	}
+	fmt.Fprintf(c.stdout, "SOLUTION: open %s in Claude Desktop (double-click, or Settings > Extensions > Install "+
+		"extension) to add Securenetes in one click.\n  %d KB, version %s, %s/%s\n", dest, zip.Len()>>10,
+		mcp.BundleVersion(o.str("version")), o.str("os"), o.str("arch"))
 	return exitOK, nil
 }

@@ -131,8 +131,9 @@ securenetes mcp config cursor                                             # Curs
 securenetes mcp config                                                    # every agent: Claude Desktop, VS Code, Codex, Windsurf, ...
 ```
 
-Ready-made files: [`mcp/cursor/mcp.json`](mcp/cursor/mcp.json), [`mcp/vscode/mcp.json`](mcp/vscode/mcp.json),
-[`mcp/claude-plugin/`](mcp/claude-plugin) (Claude Code plugin), [`gemini-extension.json`](gemini-extension.json).
+Claude Desktop installs in one click from `securenetes-<os>-<arch>.mcpb` (binary and logo inside) on the
+[latest release](https://github.com/mzpworkspace/Securenetes/releases/latest); a `v*` tag builds the binaries and
+bundles for Linux, macOS and Windows. Everything about the group: [`mcp/README.md`](mcp/README.md).
 
 | Tool | What it does |
 |---|---|

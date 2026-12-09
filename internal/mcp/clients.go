@@ -56,8 +56,11 @@ func CursorLink() string {
 	return "cursor://anysphere.cursor-deeplink/mcp/install?name=securenetes&config=" + base64.StdEncoding.EncodeToString(b)
 }
 
-// Repo is where agents that install from git fetch the MCP group.
-const Repo = "mzpworkspace/Securenetes"
+// Repo is where agents that install from git fetch the MCP group; Releases has the binaries and bundles.
+const (
+	Repo     = "mzpworkspace/Securenetes"
+	Releases = "https://github.com/" + Repo + "/releases/latest"
+)
 
 // Clients are the agents with a known way in; any other MCP client takes Command.
 func Clients() []Client {
@@ -66,7 +69,9 @@ func Clients() []Client {
 			"claude plugin marketplace add " + Repo + "\nclaude plugin install securenetes@securenetes\n" +
 				"# or only the server:\nclaude mcp add --transport stdio securenetes -- securenetes mcp\n"},
 		{"claude-desktop", "Claude Desktop",
-			"claude_desktop_config.json (macOS: ~/Library/Application Support/Claude/, Windows: %APPDATA%\\Claude\\)", MCPServers()},
+			"one click: securenetes-OS-ARCH.mcpb from " + Releases + " (or `securenetes mcp bundle`); or by hand " +
+				"in claude_desktop_config.json (macOS: ~/Library/Application Support/Claude/, Windows: %APPDATA%\\Claude\\)",
+			MCPServers()},
 		{"cursor", "Cursor", ".cursor/mcp.json in the project, or ~/.cursor/mcp.json for every project",
 			CursorJSON() + "# one click: " + CursorLink() + "\n"},
 		{"gemini", "Gemini CLI", "run in a terminal",

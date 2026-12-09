@@ -292,7 +292,9 @@ func (s *Server) handle(line []byte) (response, bool) {
 		r.Result = map[string]any{
 			"protocolVersion": v,
 			"capabilities":    map[string]any{"tools": map[string]any{"listChanged": false}},
-			"serverInfo":      map[string]any{"name": "securenetes", "title": "Securenetes", "version": s.Version},
+			"serverInfo": map[string]any{"name": "securenetes", "title": "Securenetes", "version": s.Version,
+				"description": "Infrastructure holes found, every heal proven on a duplicate, then locked.",
+				"websiteUrl":  Website, "icons": Icons()},
 			"instructions": "Securenetes finds the holes in infrastructure, proves each heal on a duplicate (never the " +
 				"live system) and locks it. Start with securenetes_auto on the repo root. Every answer leads with " +
 				"SOLUTION. No tool applies changes to real files or live systems: tell the person the --apply command.",
