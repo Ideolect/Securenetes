@@ -108,6 +108,10 @@ fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 .none { background: #f4f6f5; border-radius: var(--r-sm); padding: .85rem; color: var(--muted); font-size: .92rem; margin-bottom: 1.1rem; }
 .none button { background: none; border: 0; padding: 0; color: var(--heal-ink); font-weight: 700; text-decoration: underline; cursor: pointer; }
 .field { margin-bottom: 1.1rem; }
+.who { border: 0; padding: 0; margin: 0 0 1rem; }
+.ghost.wide { width: 100%; margin-top: .6rem; padding: .7rem; }
+.check { display: flex; gap: .55rem; align-items: center; margin: 1rem 0 .8rem; font-weight: 600; font-size: .92rem; cursor: pointer; }
+.check input { width: 1.1rem; height: 1.1rem; accent-color: var(--heal); }
 .field input { width: 100%; padding: .7rem .8rem; border: 1px solid #aab5b2; border-radius: var(--r-sm); background: var(--surface); }
 .field input:focus { border-color: var(--heal); }
 .help { color: var(--muted); font-size: .84rem; margin-top: .35rem; }
@@ -210,12 +214,46 @@ footer { max-width: 1120px; margin: 0 auto; padding: 0 1.25rem 2.5rem; color: va
           <legend class="lbl">Pay with</legend>
           <div class="methods" id="methods"></div>
         </fieldset>
-        <div class="field">
+        <fieldset class="who">
+          <legend class="lbl">Your company</legend>
+          <div class="light seg" role="radiogroup" aria-label="Your company">
+            <input type="radio" name="who" id="who-new" value="new" checked><label for="who-new">New company</label>
+            <input type="radio" name="who" id="who-key" value="key"><label for="who-key">I have a key</label>
+          </div>
+        </fieldset>
+        <div id="newco">
+          <div class="field">
+            <label class="lbl" for="coname">Company name</label>
+            <input id="coname" autocomplete="organization" maxlength="200">
+          </div>
+          <div class="field">
+            <label class="lbl" for="coemail">Work email</label>
+            <input id="coemail" type="email" autocomplete="email" maxlength="254" aria-describedby="emailhelp">
+            <div class="help" id="emailhelp">Your company key is made for this email, one key per email.</div>
+          </div>
+        </div>
+        <div class="field" id="haskey" hidden>
           <label class="lbl" for="key">Company key</label>
           <input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="snk_…" aria-describedby="keyhelp">
-          <div class="help" id="keyhelp">Starts with snk_. You get it when your company account is created. Keep it private.</div>
+          <div class="help" id="keyhelp">Starts with snk_. Paying adds the days to this same key, so nothing else changes.</div>
         </div>
         <button class="go" id="pay" type="button">Pay</button>
+        <button class="ghost wide" id="freekey" type="button">Only get a free key</button>
+      </div>
+
+      <div class="panel" id="keypanel" hidden>
+        <h3>Your company key</h3>
+        <p class="help">Shown once: we keep only its hash. Copy it now and keep it private, like a password.</p>
+        <code class="cmd" id="newkey"></code>
+        <button class="ghost" type="button" id="copykey">Copy key</button>
+        <div id="keypay">
+          <label class="check"><input type="checkbox" id="saved"> I have saved my key</label>
+          <button class="go" id="continue" type="button" disabled>Continue to pay</button>
+        </div>
+        <div id="keyfree" hidden>
+          <p class="help">Your key is on Free now: the whole loop once on your machine. On each machine run
+            <b>securenetes license login</b> and paste the key. Paying later adds the days to this same key.</p>
+        </div>
       </div>
 
       <div class="panel" id="upi" hidden>
@@ -236,10 +274,13 @@ footer { max-width: 1120px; margin: 0 auto; padding: 0 1.25rem 2.5rem; color: va
 
       <div class="panel done" id="done" hidden>
         <h3 id="donetitle"></h3>
-        <p class="help">Unlock each machine or cluster with:</p>
+        <p class="help" id="doneuntil"></p>
+        <p class="help">On each machine, run this and paste your company key (it renews itself; the key never changes):</p>
+        <code class="cmd">securenetes license login</code>
+        <p class="help">Then switch the guard on: <b>securenetes guard on .</b> In CI, set the secret SECURENETES_API_KEY.</p>
+        <p class="help">Or unlock one machine with this licence (valid up to 35 days at a time):</p>
         <code class="cmd" id="cmd"></code>
-        <button class="ghost" type="button" id="copycmd">Copy command</button>
-        <p class="help">Or set SECURENETES_BILLING_URL and SECURENETES_API_KEY, then run <b>securenetes license pull</b>.</p>
+        <button class="ghost" type="button" id="copycmd">Copy licence command</button>
       </div>
 
       <div class="msg" id="msg" role="status" aria-live="polite"></div>
@@ -251,7 +292,8 @@ footer { max-width: 1120px; margin: 0 auto; padding: 0 1.25rem 2.5rem; color: va
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
-const S = { plans: [], methods: [], cur: "INR", cycle: "monthly", plan: null, method: null, offer: null, upiOrder: null };
+const S = { plans: [], methods: [], cur: "INR", cycle: "monthly", plan: null, method: null, offer: null, upiOrder: null,
+  key: "", who: "new" };
 const NAMES = { razorpay: ["UPI, cards, netbanking", "Through Razorpay"], upi: ["UPI", "Any UPI app, confirmed by us"],
   paypal: ["PayPal or card", "Through PayPal"], stripe: ["Card", "Through Stripe"] };
 const CYCLE = { monthly: ["Monthly", "/month"], yearly: ["Yearly", "/year"], day: ["1-day test", "for 1 day"] };
@@ -388,7 +430,7 @@ function setCurrency(cur, remember) {
 
 async function api(path, body) {
   const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json",
-    "Authorization": "Bearer " + $("key").value.trim() }, body: JSON.stringify(body) });
+    "Authorization": "Bearer " + S.key }, body: JSON.stringify(body) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || ("The server answered " + r.status + ". Try again in a minute."));
   return j;
@@ -405,8 +447,12 @@ function loadRazorpay() {
 }
 
 function unlocked(res) {
-  const until = new Date(res.tenant.period_end * 1000).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" });
-  $("donetitle").textContent = "Your " + res.tenant.plan + " plan is active until " + until;
+  const until = new Date(res.tenant.period_end * 1000).toLocaleString("en-IN", { day: "numeric", month: "long", year: "numeric",
+    hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" });
+  const st = res.status || {};
+  $("donetitle").textContent = "Your " + res.tenant.plan + " plan is active";
+  $("doneuntil").textContent = "Valid for " + (st.days_remaining || "the paid") + " days, until " + until + " IST." +
+    " Renew before then and the new days follow these, on the same key.";
   $("cmd").textContent = "securenetes license activate '" + res.license + "'";
   $("form").hidden = true; $("upi").hidden = true; $("done").hidden = false; say("");
   $("done").scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -422,7 +468,7 @@ $("copycmd").onclick = e => copy($("cmd").textContent, e.currentTarget);
 // The server decides whether this company gets the welcome-back offer; the page only shows it.
 $("key").addEventListener("change", async () => {
   S.offer = null; $("offer").hidden = true;
-  const k = $("key").value.trim();
+  const k = $("key").value.trim(); S.key = k;
   if (k.startsWith("snk_")) {
     try { const r = await fetch("/v1/offer", { headers: { "Authorization": "Bearer " + k } }); if (r.ok) S.offer = await r.json(); } catch (e) {}
   }
@@ -435,12 +481,61 @@ $("key").addEventListener("change", async () => {
   keepPlan(); draw();
 });
 
+// A new company gets its key here first (Free until it pays); a company with a key pays onto the same key.
+function setWho(who) {
+  S.who = who; $("newco").hidden = who !== "new"; $("haskey").hidden = who !== "key"; $("freekey").hidden = who !== "new";
+  S.key = who === "key" ? $("key").value.trim() : (S.newKey || "");
+}
+["new", "key"].forEach(w => { $("who-" + w).onchange = () => setWho(w); });
+
+async function signup() {
+  const name = $("coname").value.trim(), email = $("coemail").value.trim();
+  if (!name) { $("coname").focus(); throw new Error("Enter your company name."); }
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { $("coemail").focus(); throw new Error("Enter a work email like you@company.com."); }
+  const ref = new URLSearchParams(location.search).get("ref") || "";
+  const r = await fetch("/v1/signup", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name, email, ref }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || ("The server answered " + r.status + ". Try again in a minute."));
+  S.newKey = S.key = j.api_key;
+  $("newkey").textContent = j.api_key;
+  $("coname").disabled = $("coemail").disabled = true;
+}
+
+function showKey(paying) {
+  $("form").hidden = true; $("keypanel").hidden = false;
+  $("keypay").hidden = !paying; $("keyfree").hidden = paying;
+  $("keypanel").scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+$("copykey").onclick = e => copy($("newkey").textContent, e.currentTarget);
+$("saved").onchange = () => { $("continue").disabled = !$("saved").checked; };
+$("continue").onclick = () => { $("keypanel").hidden = true; $("form").hidden = false; startPayment(); };
+
+$("freekey").onclick = async () => {
+  const btn = $("freekey"); btn.disabled = true; say("");
+  try { if (!S.newKey) await signup(); showKey(false); say("Your free key is ready."); }
+  catch (e) { btn.disabled = false; say(e.message, "err"); }
+};
+
 $("pay").onclick = async () => {
-  const key = $("key").value.trim();
   if (!S.plan) return say("Choose a plan first.", "err");
   if (!S.method) return say("Choose how to pay.", "err");
-  if (!key.startsWith("snk_")) { $("key").focus(); return say("Enter your company key. It starts with snk_.", "err"); }
-  const btn = $("pay"); btn.disabled = true; say("Starting your payment…");
+  if (S.who === "key") {
+    S.key = $("key").value.trim();
+    if (!S.key.startsWith("snk_")) { $("key").focus(); return say("Enter your company key. It starts with snk_.", "err"); }
+    return startPayment();
+  }
+  const btn = $("pay"); btn.disabled = true; say("");
+  try {
+    if (!S.newKey) await signup();
+    btn.disabled = false; showKey(true); say("Save your key, then continue to pay.");
+  } catch (e) { btn.disabled = false; say(e.message, "err"); }
+};
+
+
+async function startPayment() {
+  const btn = $("pay"); btn.disabled = true; $("continue").disabled = true; say("Starting your payment…");
   try {
     const o = await api("/v1/checkout", { plan: S.plan, cycle: S.cycle, method: S.method });
     if (S.method === "upi") {
@@ -465,10 +560,10 @@ $("pay").onclick = async () => {
         try { unlocked(await api("/v1/checkout/confirm", resp)); }
         catch (e) { say("Payment received, not confirmed yet: " + e.message + " It unlocks on its own within a few minutes; then run securenetes license pull.", "err"); }
       },
-      modal: { ondismiss: () => { btn.disabled = false; say("Payment cancelled. Nothing was charged.", "err"); } }
+      modal: { ondismiss: () => { btn.disabled = false; $("continue").disabled = !$("saved").checked; say("Payment cancelled. Nothing was charged.", "err"); } }
     }).open();
-  } catch (e) { btn.disabled = false; say(e.message, "err"); }
-};
+  } catch (e) { btn.disabled = false; $("continue").disabled = !$("saved").checked; say(e.message, "err"); }
+}
 
 $("utr").addEventListener("input", e => { e.target.value = e.target.value.replace(/\D/g, "").slice(0, 12); });
 $("claim").onclick = async () => {
@@ -487,6 +582,9 @@ const [cur, guessed] = detectCurrency();
 S.cur = cur; $("cur-" + cur).checked = true; $("curwhy").textContent = guessed ? "Prices for your region" : "";
 fetch("/v1/plans").then(r => { if (!r.ok) throw new Error(); return r.json(); }).then(j => {
   S.plans = j.plans || []; S.methods = j.methods || [];
+  if (guessed && S.cur === "USD" && !payMethods().length && S.methods.some(m => (m.currencies || []).includes("INR"))) {
+    setCurrency("INR", false); $("curwhy").textContent = "Paying in dollars is not switched on yet";
+  }
   if (!sold().length && S.plans.some(p => p.prices[S.cur] && p.prices[S.cur].day)) S.cycle = "day";
   keepPlan(); draw();
 }).catch(() => {

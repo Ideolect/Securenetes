@@ -83,20 +83,17 @@ Live → create a REST app → client id + secret. The business email itself is 
 
 ## 6. The ₹1 test
 
-```sh
-# on the VPS: a tenant for yourself (the API key is shown once)
-sudo -u securenetes env $(sudo cat /etc/securenetes/billing.env | xargs) securenetes billing tenant-create "Your Business" you@example.com
-```
-
-1. Open `https://billing.example.com/pay`, pick **1 day (payment test)**, a method, paste the `snk_...` key.
+1. Open `https://billing.example.com/pay`, pick **1 day (payment test)** and a method. Under *Your company* choose
+   **New company**, give a name and email, press *Pay*: your `snk_...` key shows once. Copy it, tick *I have saved
+   my key*, *Continue to pay*. (Admin-made keys still work: `securenetes billing tenant-create NAME EMAIL`.)
 2. **UPI direct:** tap *Open UPI app* (or pay ₹1 to the UPI ID shown), enter the 12-digit UTR, *I have paid*.
    On the VPS: `securenetes billing upi-pending`, check the UTR and ₹1 in your bank app, then
    `securenetes billing upi-confirm ORDER UTR`.
    **Razorpay / Stripe / PayPal:** pay; it unlocks by itself (return page + webhook).
 3. On your laptop (binary built with your key):
    ```sh
-   export SECURENETES_BILLING_URL=https://billing.example.com SECURENETES_API_KEY=snk_...
-   securenetes license pull && securenetes license status     # plan: test, expires in one day
+   export SECURENETES_BILLING_URL=https://billing.example.com
+   securenetes license login && securenetes license status    # paste the key; plan: test, 1 day left
    securenetes fix examples/vulnerable                         # a paid feature now runs
    ```
 4. Refund the ₹1 from the provider dashboard: the webhook revokes the plan (Razorpay / Stripe / PayPal).

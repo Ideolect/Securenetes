@@ -27,6 +27,9 @@ var FreeFeatures = []string{"scan", "viz", "json", "intel", "switch", "chokepoin
 // Cycles: days of access one payment buys. "day" is used only by the test plan.
 var Cycles = map[string]int{"monthly": 30, "yearly": 365, "day": 1}
 
+// RenewReminderDays: from this many days before the paid days end, every status says to renew.
+const RenewReminderDays = 3
+
 // GraceDays after a paid period ends, by cycle (the test plan gets none).
 var GraceDays = map[string]int{"monthly": 7, "yearly": 7, "day": 0}
 
@@ -93,6 +96,16 @@ var Plans = map[string]Plan{
 	"test": {ID: "test", Name: "Payment test (1 day)", TenantType: "founder: proves a payment path end to end",
 		Features: Features, Limits: map[string]int{"max_resources": 500, "max_clusters": 1, "max_repos": 5},
 		Prices: map[string]map[string]int64{"INR": {"day": 100}, "USD": {"day": 100}}, Hidden: true, AIMonthCents: 2_00},
+}
+
+// BillingURL is the billing server `license pull` and `license login` talk to: SECURENETES_BILLING_URL when it is
+// https (or this machine, for testing), else the server behind PayPage.
+func BillingURL() string {
+	s := strings.TrimRight(os.Getenv("SECURENETES_BILLING_URL"), "/")
+	if strings.HasPrefix(s, "https://") || strings.HasPrefix(s, "http://127.0.0.1") {
+		return s
+	}
+	return strings.TrimSuffix(PayPage, "/pay")
 }
 
 // PayPage is where a company buys a plan (a release build may set it with -ldflags "-X .../plans.PayPage=URL").

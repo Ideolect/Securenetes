@@ -167,14 +167,14 @@ func guardWatch(c *ctx, o opts, r *onResult, repo, lockPath string) {
 			return
 		}
 		detail = append(detail, "GitHub: every pull request and push runs the check and comments the report; add your "+
-			"licence as the repository secret SECURENETES_LICENSE")
+			"company key as the repository secret SECURENETES_API_KEY (renewing keeps the same key)")
 	}
 	others := 0
 	for _, f := range []string{".gitlab-ci.yml", "Jenkinsfile", "azure-pipelines.yml", "bitbucket-pipelines.yml", ".drone.yml"} {
 		if exists(filepath.Join(repo, f)) {
 			others++
 			detail = append(detail, f+": add one step, `sh .securenetes/guard.sh`, with Securenetes installed and "+
-				"SECURENETES_LICENSE set (your pipeline file is yours, so it is not edited)")
+				"SECURENETES_API_KEY set (your pipeline file is yours, so it is not edited)")
 		}
 	}
 	if others == 0 && !exists(filepath.Join(repo, ".github")) {
@@ -359,7 +359,7 @@ func guardStatus(c *ctx, args []string) (int, error) {
 	script := guard.Ours(filepath.Join(repo, guard.Script))
 	plan := c.ent.Plan
 	if c.ent.Paid() {
-		plan += ", until " + time.Unix(c.ent.ExpiresAt, 0).UTC().Format("2006-01-02")
+		plan += ", licence until " + time.Unix(c.ent.ExpiresAt, 0).UTC().Format("2006-01-02") + " (license pull renews it)"
 	}
 	switch {
 	case !c.ent.Allows("gate"):

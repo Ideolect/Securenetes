@@ -62,6 +62,7 @@ var migrations = []string{
 	"ALTER TABLE tenants ADD COLUMN bonus_until INTEGER",                      // +50% capacity until this time (sharing reward)
 	"ALTER TABLE tenants ADD COLUMN referral_paid INTEGER NOT NULL DEFAULT 0", // its first payment rewarded the sharer
 	"CREATE UNIQUE INDEX IF NOT EXISTS tenants_referral_code ON tenants(referral_code)",
+	"ALTER TABLE tenants ADD COLUMN join_pending INTEGER NOT NULL DEFAULT 0", // shared, signed up alone: rewarded on first payment
 }
 
 // Error carries an HTTP status.
@@ -210,15 +211,25 @@ func (s *Service) CreateTenant(name, email, typ string) (Tenant, string, error) 
 
 // CreateTenantReferred creates a company that another company shared Securenetes with (ref = its share code).
 func (s *Service) CreateTenantReferred(name, email, typ, ref string) (Tenant, string, error) {
+	return s.createTenant(name, email, typ, ref, false)
+}
+
+// newKey is a company key: 32 random bytes, never stored in clear.
+func newKey() string {
+	kb := make([]byte, 32)
+	if _, err := rand.Read(kb); err != nil {
+		panic(err) // never fall back to a predictable key
+	}
+	return "snk_" + base64.RawURLEncoding.EncodeToString(kb)
+}
+
+// createTenant makes a company and its key. deferJoin: the sharer is rewarded when this company first pays, not now.
+func (s *Service) createTenant(name, email, typ, ref string, deferJoin bool) (Tenant, string, error) {
 	name, email = strings.TrimSpace(name), strings.ToLower(strings.TrimSpace(email))
 	if name == "" || len(name) > 200 || !strings.Contains(email, "@") || len(email) > 254 {
 		return Tenant{}, "", bad(400, "tenant needs a name and a valid email")
 	}
-	kb := make([]byte, 32)
-	if _, err := rand.Read(kb); err != nil {
-		return Tenant{}, "", err
-	}
-	key := "snk_" + base64.RawURLEncoding.EncodeToString(kb)
+	key := newKey()
 	id := "tn_" + randHex(8)
 	err := s.tx(func(t *sql.Tx) error {
 		var sharer any
@@ -229,11 +240,15 @@ func (s *Service) CreateTenantReferred(name, email, typ, ref string) (Tenant, st
 			}
 			sharer = sid
 		}
-		if _, err := t.Exec("INSERT INTO tenants (id,name,email,tenant_type,api_key_hash,created_at,referral_code,referred_by) VALUES (?,?,?,?,?,?,?,?)",
-			id, name, email, typ, HashKey(key), s.Now(), "ref_"+randHex(5), sharer); err != nil {
+		pending := 0
+		if sharer != nil && deferJoin {
+			pending = 1
+		}
+		if _, err := t.Exec("INSERT INTO tenants (id,name,email,tenant_type,api_key_hash,created_at,referral_code,referred_by,join_pending) VALUES (?,?,?,?,?,?,?,?,?)",
+			id, name, email, typ, HashKey(key), s.Now(), "ref_"+randHex(5), sharer, pending); err != nil {
 			return err
 		}
-		if sharer != nil {
+		if sharer != nil && !deferJoin {
 			if err := s.rewardJoin(t, sharer.(string), id); err != nil {
 				return err
 			}
@@ -428,9 +443,10 @@ func (s *Service) orderBy(where string, args ...any) (*order, error) {
 
 // Activation is the result of a payment.
 type Activation struct {
-	Activated bool    `json:"activated"`
-	License   *string `json:"license"`
-	Tenant    Tenant  `json:"tenant"`
+	Activated bool      `json:"activated"`
+	License   *string   `json:"license"`
+	Tenant    Tenant    `json:"tenant"`
+	Status    KeyStatus `json:"status"` // what the key is good for now: days left, until when
 }
 
 // Confirm asks the provider about a payment for one of its orders and activates on a match. tenantID ""
@@ -688,12 +704,30 @@ func (s *Service) activate(o *order, provider, paymentID string, amount int64, c
 			return err
 		}
 		days := int64(plans.Cycles[o.Cycle]) * 86400
-		start := now
-		if tn.Plan == o.Plan && tn.Status == "active" && tn.PeriodEnd > now {
-			start = tn.PeriodEnd // renewal of the same plan stacks; a plan change starts a fresh period
+		start, carried := now, int64(0)
+		if tn.Plan != "free" && tn.Status == "active" && tn.PeriodEnd > now {
+			if tn.Plan == o.Plan {
+				start = tn.PeriodEnd // renewal before the end: the new days follow the days still left
+			} else {
+				carried = carry(tn.Plan, o.Plan, tn.PeriodEnd-now) // a plan change keeps what was paid, at the new price
+				start = now + carried
+			}
 		}
 		end := start + days
 		if first {
+			var pending int
+			var sharer sql.NullString
+			if err := t.QueryRow("SELECT join_pending, referred_by FROM tenants WHERE id=?", o.TenantID).Scan(&pending, &sharer); err != nil {
+				return err
+			}
+			if pending == 1 && sharer.Valid {
+				if _, err := t.Exec("UPDATE tenants SET join_pending=0 WHERE id=?", o.TenantID); err != nil {
+					return err
+				}
+				if err := s.rewardJoin(t, sharer.String, o.TenantID); err != nil {
+					return err
+				}
+			}
 			if err := s.rewardSharer(t, o.TenantID); err != nil {
 				return err
 			}
@@ -706,7 +740,7 @@ func (s *Service) activate(o *order, provider, paymentID string, amount int64, c
 			return err
 		}
 		return s.audit(t, o.TenantID, "plan.activated", map[string]any{"order": o.ID, "plan": o.Plan, "payment": paymentID,
-			"provider": provider, "source": source, "period_end": end, "by": by})
+			"provider": provider, "source": source, "period_end": end, "carried_seconds": carried, "by": by})
 	})
 	if err != nil {
 		return Activation{}, err
@@ -716,7 +750,7 @@ func (s *Service) activate(o *order, provider, paymentID string, amount int64, c
 		return Activation{}, err
 	}
 	tn, err := s.Tenant(o.TenantID)
-	return Activation{!already, lic, tn}, err
+	return Activation{!already, lic, tn, s.Status(tn)}, err
 }
 
 func (s *Service) refund(provider, paymentID string) (string, error) {
@@ -799,7 +833,7 @@ func (s *Service) IssueLicense(tenantID string) (*string, error) {
 	}
 	now := s.Now()
 	g := s.grace(tenantID)
-	if t.Plan == "free" || t.Status != "active" || t.PeriodEnd+g <= now {
+	if !s.paid(t) { // fail closed: no licence once the paid days and grace are over
 		return nil, nil
 	}
 	p, err := plans.Get(t.Plan)

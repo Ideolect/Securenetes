@@ -2,6 +2,7 @@ package guard
 
 import (
 	"bytes"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -168,5 +169,48 @@ func TestWriteNeverOverwritesTheCompanysOwnFile(t *testing.T) {
 	left, _ := filepath.Glob(filepath.Join(d, "sub", ".*"))
 	if len(left) != 0 {
 		t.Fatalf("temp files left: %v", left)
+	}
+}
+
+// In CI the company key fetches a fresh licence first; a key that does not work stops the check (fail closed).
+func TestCheckScriptPullsALicenceWithTheCompanyKey(t *testing.T) {
+	sh, err := exec.LookPath("sh")
+	if err != nil {
+		t.Skip("no sh")
+	}
+	repo := t.TempDir()
+	b, _ := CheckScript(Paths{K8s: []string{"."}}, "dev")
+	script := filepath.Join(repo, Script)
+	if err := Write(script, b, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		pull, code int
+		env        []string
+		want       string
+	}{
+		{0, 0, []string{"SECURENETES_API_KEY=snk_x"}, "license pull|--lock .securenetes-lock.json"},
+		{1, 4, []string{"SECURENETES_API_KEY=snk_x"}, "license pull"},
+		{0, 0, []string{"SECURENETES_API_KEY=snk_x", "SECURENETES_LICENSE=SN1.x"}, "--lock .securenetes-lock.json"},
+		{0, 0, nil, "--lock .securenetes-lock.json"},
+	} {
+		bin := t.TempDir()
+		log := filepath.Join(t.TempDir(), "calls")
+		stub := "#!/bin/sh\necho \"$1 $2\" >> \"$CALLS\"\n[ \"$1\" = license ] && exit " + fmt.Sprint(c.pull) + "\nexit 0\n"
+		if err := os.WriteFile(filepath.Join(bin, "securenetes"), []byte(stub), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command(sh, script)
+		cmd.Env = append([]string{"PATH=" + bin + ":" + filepath.Dir(sh) + ":/usr/bin:/bin", "CALLS=" + log}, c.env...)
+		err := cmd.Run()
+		code := 0
+		if ee, ok := err.(*exec.ExitError); ok {
+			code = ee.ExitCode()
+		}
+		got, _ := os.ReadFile(log)
+		first := strings.Split(strings.TrimSpace(string(got)), "\n")
+		if code != c.code || strings.Join(first, "|") != c.want {
+			t.Fatalf("%v: exit %d, calls %q", c.env, code, first)
+		}
 	}
 }

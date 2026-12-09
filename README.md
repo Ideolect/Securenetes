@@ -79,12 +79,28 @@ docker build -t securenetes .                   # 24 MB distroless image, non-ro
 Exit codes: `0` ok, `1` a heal or the mirror failed, `2` `--fail-on` hit, `3` a locked hole came back,
 `4` your plan does not include that.
 
+### Your company key
+
+Get a key at [pay.storive.in/pay](https://pay.storive.in/pay): a new company gives its name and work email and
+gets a `snk_` key on the spot (Free, one per email; shown once, stored only as a hash). Paying adds exactly the
+days bought to the same key (30 monthly, 365 yearly); renewing before the end stacks the new days; moving to
+another plan carries the paid time at the new price. After the paid days and the grace days the key falls back
+to Free on its own (no licence, AI hunters or certificate), and renewing brings it back with nothing to change.
+
+```bash
+securenetes license login     # paste the key (read from stdin, kept 0600); pulls the licence
+securenetes license pull      # renews the licence (35 days at most at a time) while the plan is paid
+securenetes license status    # plan, days left, and a reminder from 3 days before the end
+```
+
+In CI, set the secret `SECURENETES_API_KEY` (the guard's `.securenetes/guard.sh` pulls a fresh licence with it).
+
 ### Environment
 
 | Variable | Used by | What |
 |---|---|---|
 | `SECURENETES_LICENSE` / `SECURENETES_LICENSE_FILE` | CLI, gate | licence token / file (default `~/.config/securenetes/license`) |
-| `SECURENETES_BILLING_URL`, `SECURENETES_API_KEY` | `license pull` | where to fetch this tenant's licence |
+| `SECURENETES_API_KEY` (else the key `license login` saved), `SECURENETES_BILLING_URL` (default `https://pay.storive.in`) | `license pull` | the company key and where to fetch its licence |
 | `SN_DOCKER` | `prove`, `on` | docker command, e.g. `sudo docker` |
 | `SN_MIRROR_BUILD_NETWORK`, `SN_MIRROR_CA` (+ standard `HTTPS_PROXY`) | host mirror builds | build network (e.g. `host` for a proxy on localhost) and a proxy CA certificate to trust |
 | `ANTHROPIC_API_KEY`, `SN_AGENT_MODEL` (default `claude-opus-5-5`), `ANTHROPIC_BASE_URL` | `hunt`, `on` | turns the AI hunters on; without a key they stay off and `on` says so |

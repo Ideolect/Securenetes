@@ -43,8 +43,8 @@ var adminPath = regexp.MustCompile(`^/v1/admin/tenants/(tn_[0-9a-f]{16})/(revoke
 
 // Handler is the billing HTTP API:
 //
-//	public:  GET /healthz, GET /v1/plans, GET /pay, POST /v1/webhooks/razorpay (signed by Razorpay)
-//	tenant:  GET /v1/me, POST /v1/checkout, POST /v1/checkout/confirm, GET /v1/license  (Bearer snk_...)
+//	public:  GET /healthz, GET /v1/plans, GET /pay, POST /v1/signup (Free key, rate limited), POST /v1/webhooks/...
+//	tenant:  GET /v1/me, POST /v1/checkout, POST /v1/checkout/confirm, GET /v1/license, POST /v1/key/rotate  (Bearer snk_...)
 //	admin:   POST /v1/admin/tenants, POST /v1/admin/payments, POST /v1/admin/tenants/<id>/revoke|limits
 //
 // Put it behind a TLS reverse proxy with rate limiting.
@@ -52,9 +52,10 @@ func Handler(svc *Service, adminToken string) (http.Handler, error) {
 	if len(adminToken) < 32 {
 		return nil, errors.New("SN_ADMIN_TOKEN must be at least 32 characters")
 	}
+	signups := newLimiter(SignupsPerClient, SignupsPerHour, time.Hour)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
-		status := serve(svc, adminToken, w, r)
+		status := serve(svc, adminToken, signups, w, r)
 		// no request bodies or keys in logs
 		log.Printf("billing: %s %s %d %s", r.Method, r.URL.Path, status, time.Since(start).Round(time.Millisecond))
 	}), nil
@@ -122,8 +123,8 @@ func bearer(r *http.Request) string {
 	return ""
 }
 
-func serve(svc *Service, admin string, w http.ResponseWriter, r *http.Request) int {
-	out, status, err := route(svc, admin, w, r)
+func serve(svc *Service, admin string, signups *limiter, w http.ResponseWriter, r *http.Request) int {
+	out, status, err := route(svc, admin, signups, w, r)
 	if err != nil {
 		var be *Error
 		if errors.As(err, &be) {
@@ -138,7 +139,7 @@ func serve(svc *Service, admin string, w http.ResponseWriter, r *http.Request) i
 	return send(w, status, out)
 }
 
-func route(svc *Service, admin string, w http.ResponseWriter, r *http.Request) (any, int, error) {
+func route(svc *Service, admin string, signups *limiter, w http.ResponseWriter, r *http.Request) (any, int, error) {
 	path := r.URL.Path
 	tenant := func() (Tenant, error) { return svc.TenantByKey(bearer(r)) }
 	isAdmin := func() error {
@@ -216,7 +217,10 @@ func route(svc *Service, admin string, w http.ResponseWriter, r *http.Request) (
 			return o, 200, err
 		case "/v1/me":
 			t, err := tenant()
-			return map[string]any{"tenant": t}, 200, err
+			if err != nil {
+				return nil, 0, err
+			}
+			return map[string]any{"tenant": t, "status": svc.Status(t)}, 200, nil
 		case "/v1/license":
 			t, err := tenant()
 			if err != nil {
@@ -226,13 +230,35 @@ func route(svc *Service, admin string, w http.ResponseWriter, r *http.Request) (
 			if err != nil {
 				return nil, 0, err
 			}
+			st := svc.Status(t)
 			if tok == nil {
-				return nil, 0, bad(402, "no active paid plan: pay at /pay to unlock")
+				return nil, 0, bad(402, "no paid plan on this key (%s): %s", st.State, st.Message)
 			}
-			return map[string]string{"license": *tok, "plan": t.Plan}, 200, nil
+			return map[string]any{"license": *tok, "plan": t.Plan, "status": st}, 200, nil
 		}
 	case http.MethodPost:
 		switch path {
+		case "/v1/signup":
+			if !signups.allow(clientIP(r)) {
+				return nil, 0, bad(429, "too many new company keys from here this hour; try again later")
+			}
+			b, err := object(r)
+			if err != nil {
+				return nil, 0, err
+			}
+			t, key, err := svc.Signup(str(b, "name", ""), str(b, "email", ""), str(b, "ref", ""))
+			if err != nil {
+				return nil, 0, err
+			}
+			return map[string]any{"tenant": t, "api_key": key, "status": svc.Status(t),
+				"note": "copy this key now: it is shown once and stored only as a hash"}, 201, nil
+		case "/v1/key/rotate":
+			t, err := tenant()
+			if err != nil {
+				return nil, 0, err
+			}
+			key, err := svc.RotateKey(t.ID)
+			return map[string]string{"api_key": key, "note": "the old key stopped working; this one is shown once"}, 200, err
 		case "/v1/webhooks/razorpay", "/v1/webhooks/stripe", "/v1/webhooks/paypal":
 			b, err := raw(r)
 			if err != nil {
