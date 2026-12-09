@@ -74,8 +74,7 @@ func Manifest(goos, version string) (map[string]any, error) {
 		"name":             "securenetes",
 		"display_name":     "Securenetes",
 		"version":          BundleVersion(version),
-		"description": "Find the holes in your infrastructure, prove each heal on a duplicate (never the live system) " +
-			"and lock it.",
+		"description":      Pitch,
 		"long_description": "Securenetes reads Kubernetes, CI/CD pipelines, dependencies, Linux hosts and AWS " +
 			"accounts, finds the holes with the solution first, heals them in a copy and proves every heal on a " +
 			"duplicate (attack, heal, attack again, health). Free and limited, with no account or licence. No tool " +
@@ -130,3 +129,8 @@ func Bundle(w io.Writer, binary []byte, goos, version string) error {
 }
 
 func fsMode(m uint32) fs.FileMode { return fs.FileMode(m) }
+
+// Pitch is how every agent hears what Securenetes does, in the founder's order: the duplicate first, the attack and
+// the test only there, then the same tested heal on the real system.
+const Pitch = "Securenetes finds the holes in your infrastructure, builds a duplicate (mirror) of your system, " +
+	"attacks and tests the heal only on the duplicate, then heals the real system with the same tested fix."

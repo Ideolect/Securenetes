@@ -178,7 +178,12 @@ func isYAML(p string) bool {
 	return ext == ".yaml" || ext == ".yml"
 }
 
+// StateDir is Securenetes' own folder in a repo: the guard's check script and its output.
+const StateDir = ".securenetes"
+
 // YAMLFiles lists .yaml/.yml files under the given paths (folders recursively, sorted like Python's sorted(rglob)).
+// Securenetes keeps its own output (healed copies, runtime defences, the gate) in StateDir: never read as the
+// company's infrastructure, unless that folder itself is the path given.
 func YAMLFiles(paths []string) []string {
 	var files []string
 	for _, p := range paths {
@@ -192,6 +197,9 @@ func YAMLFiles(paths []string) []string {
 		}
 		var found []string
 		_ = filepath.WalkDir(p, func(path string, de fs.DirEntry, err error) error {
+			if err == nil && de.IsDir() && path != p && de.Name() == StateDir {
+				return filepath.SkipDir
+			}
 			if err == nil && !de.IsDir() && isYAML(path) {
 				found = append(found, path)
 			}
@@ -252,6 +260,9 @@ func chartDirs(paths []string) []string {
 		}
 		var found []string
 		_ = filepath.WalkDir(p, func(path string, de fs.DirEntry, err error) error {
+			if err == nil && de.IsDir() && path != p && de.Name() == StateDir {
+				return filepath.SkipDir
+			}
 			if err == nil && !de.IsDir() && de.Name() == "Chart.yaml" {
 				found = append(found, filepath.Dir(path))
 			}

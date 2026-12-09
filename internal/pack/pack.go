@@ -55,7 +55,7 @@ func Register(p Pack) { registry = append(registry, p) }
 func All() []Pack { return registry }
 
 var skipDirs = map[string]bool{".git": true, "node_modules": true, "vendor": true, ".venv": true, "venv": true,
-	"__pycache__": true, ".terraform": true, "dist": true, "build": true}
+	"__pycache__": true, ".terraform": true, "dist": true, "build": true, k8s.StateDir: true}
 
 // Profile is what analysis found.
 type Profile struct {

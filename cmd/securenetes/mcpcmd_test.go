@@ -3,8 +3,11 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/mzpworkspace/securenetes/internal/mcp"
@@ -89,5 +92,47 @@ func TestMCPConfigPrintsEveryClient(t *testing.T) {
 	out.Reset()
 	if code := run([]string{"mcp", "config", "nope"}, &out, &errb); code == exitOK {
 		t.Fatal("an unknown client must be refused")
+	}
+}
+
+// The public door runs the real core for many agents at once: answers stay whole and separate (run with -race).
+func TestHostedHTTPRunsTheCoreForManyAgentsAtOnce(t *testing.T) {
+	h := &mcp.HTTP{Server: &mcp.Server{Run: runFree, Version: "test", Hosted: true}, Burst: 1000, PerMinute: 6000}
+	calls := []string{
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"securenetes_intel","arguments":{"tools":["Mimikatz","Pacu"]}}}`,
+		`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"securenetes_intel","arguments":{"tools":["nuclei"]}}}`,
+		`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"securenetes_coverage","arguments":{}}}`,
+	}
+	var wg sync.WaitGroup
+	errs := make(chan string, 24)
+	for i := 0; i < 24; i++ {
+		wg.Add(1)
+		go func(body string) {
+			defer wg.Done()
+			req := httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(body))
+			req.Header.Set("Content-Type", "application/json")
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, req)
+			if w.Code == http.StatusServiceUnavailable {
+				return // busy is an honest answer
+			}
+			var r struct {
+				Result struct {
+					IsError bool `json:"isError"`
+					Content []struct {
+						Text string `json:"text"`
+					} `json:"content"`
+				} `json:"result"`
+			}
+			if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &r) != nil || r.Result.IsError || len(r.Result.Content) != 1 ||
+				!json.Valid([]byte(strings.SplitN(r.Result.Content[0].Text, "\n\n(exit code", 2)[0])) {
+				errs <- w.Body.String()
+			}
+		}(calls[i%len(calls)])
+	}
+	wg.Wait()
+	close(errs)
+	for e := range errs {
+		t.Fatalf("bad answer: %.300s", e)
 	}
 }

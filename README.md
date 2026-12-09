@@ -41,6 +41,7 @@ flowchart LR
 | Capability | Command |
 |---|---|
 | Switch everything on: analyze, select packs, scan, heal, defend, mirror, lock, apply | `securenetes on PATH [--apply]` |
+| Stay on guard after buying a plan, in one command: the loop, then what fits this repo: the check on every change (`.securenetes/guard.sh` for any CI, plus a GitHub workflow that comments the report), the lock once the heal is applied, live defence (block/watch policies only) and the admission gate on the cluster with `--apply --context`, only after the mirror passed. Never overwrites a file it did not write | `guard on PATH [--apply --context C --image I]`, `guard status PATH` |
 | Kubernetes: 42 rules (all OWASP K8s Top 10, databases), attack graph, choke points | `scan`, `graph`, `chokepoints`, `viz` |
 | CI/CD: 13 rules (9/10 OWASP CI/CD Top 10) for GitHub Actions, GitLab CI, Jenkins, Azure Pipelines, Bitbucket Pipelines and Drone, with safe fixes (the Jenkins credential-interpolation fix is proven by running the Jenkinsfile in Groovy) | `cicd PATH [--fix]` |
 | Dependencies: npm, composer, pip, poetry, pipenv via OSV; same-major safe bumps | `deps PATH [--fix]` |
@@ -132,11 +133,17 @@ claude mcp add --transport stdio securenetes -- securenetes mcp            # Cla
 gemini extensions install https://github.com/mzpworkspace/Securenetes     # Gemini CLI
 securenetes mcp config cursor                                             # Cursor (also a one-click link)
 securenetes mcp config                                                    # every agent: Claude Desktop, VS Code, Codex, Windsurf, ...
+securenetes mcp --http 127.0.0.1:7777                                      # agents that take a URL: http://127.0.0.1:7777/mcp (this machine only)
 ```
 
 Claude Desktop installs in one click from `securenetes-<os>-<arch>.mcpb` (binary and logo inside) on the
 [latest release](https://github.com/mzpworkspace/Securenetes/releases/latest); a `v*` tag builds the binaries and
 bundles for Linux, macOS and Windows. Everything about the group: [`mcp/README.md`](mcp/README.md).
+
+The public door, with no install: `securenetes mcp --http 127.0.0.1:7777 --hosted` behind HTTPS
+([`deploy/mcp/`](deploy/mcp/README.md), planned at `https://mcp.storive.in/mcp`, not live until deployed). It offers
+only the tools that read no file (`securenetes_intel` heal plans against attack tools, `securenetes_coverage`); a
+company's own holes are found on its own machine, so its code never leaves it.
 
 | Tool | What it does |
 |---|---|

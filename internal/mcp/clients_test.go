@@ -85,3 +85,28 @@ func TestEveryClientHasAWayIn(t *testing.T) {
 		}
 	}
 }
+
+// Every agent hears the same order: the duplicate first, attack and test only there, then the real system healed.
+func TestEveryDescriptionSaysDuplicateTestThenRealHeal(t *testing.T) {
+	core := strings.TrimSuffix(Pitch, ".")
+	for _, p := range []string{".claude-plugin/marketplace.json", "gemini-extension.json", "mcp/claude-plugin/.claude-plugin/plugin.json"} {
+		if !strings.Contains(string(read(t, p)), core) {
+			t.Errorf("%s must say: %s", p, Pitch)
+		}
+	}
+	for _, w := range []string{"duplicate (mirror)", "attacks and tests the heal only on the duplicate", "heals the real system"} {
+		if !strings.Contains(Pitch, w) {
+			t.Errorf("the pitch lost %q", w)
+		}
+	}
+	m, _ := Manifest("linux", "v1")
+	if m["description"] != Pitch {
+		t.Error("the Claude Desktop bundle must use the pitch")
+	}
+	for _, tool := range Tools() {
+		if (tool.Name == "securenetes_on" || tool.Name == "securenetes_prove") &&
+			(!strings.Contains(tool.Description, "duplicate") || !strings.Contains(tool.Description, "real system")) {
+			t.Errorf("%s must say duplicate and real system", tool.Name)
+		}
+	}
+}

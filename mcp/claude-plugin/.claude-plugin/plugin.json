@@ -2,7 +2,7 @@
   "name": "securenetes",
   "displayName": "Securenetes",
   "version": "0.1.0",
-  "description": "Find the holes in your infrastructure (Kubernetes, CI/CD, dependencies, Linux hosts, AWS and more), prove each heal on a duplicate, never on the live system, and lock it.",
+  "description": "Securenetes finds the holes in your infrastructure, builds a duplicate (mirror) of your system, attacks and tests the heal only on the duplicate, then heals the real system with the same tested fix. Kubernetes, CI/CD, dependencies, Linux hosts, AWS and more.",
   "author": {
     "name": "Mhdali Palsaniya (Ideolect)",
     "url": "https://pay.storive.in/"

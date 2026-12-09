@@ -157,30 +157,44 @@ func defaultPath() string {
 	return filepath.Join(base, "securenetes", "license")
 }
 
-// Load finds the licence (flag, $SECURENETES_LICENSE, $SECURENETES_LICENSE_FILE, ~/.config/securenetes/license).
-func Load(flagValue string) Entitlement {
-	token := ""
+// Token finds the licence text (flag, $SECURENETES_LICENSE, $SECURENETES_LICENSE_FILE, ~/.config/securenetes/license)
+// without checking it; when there is none, problem says why ("" = simply no licence on this machine).
+func Token(flagValue string) (token, problem string) {
 	switch {
 	case strings.HasPrefix(strings.TrimSpace(flagValue), prefix+"."):
-		token = flagValue
+		return flagValue, ""
 	case flagValue != "":
 		b, err := os.ReadFile(flagValue)
 		if err != nil {
-			return Free("could not read the licence file")
+			return "", "could not read the licence file"
 		}
-		token = string(b)
+		return nonBlank(b)
 	case os.Getenv("SECURENETES_LICENSE") != "":
-		token = os.Getenv("SECURENETES_LICENSE")
-	default:
-		path := os.Getenv("SECURENETES_LICENSE_FILE")
-		if path == "" {
-			path = defaultPath()
-		}
-		b, err := os.ReadFile(path)
-		if err != nil {
-			return Free("")
-		}
-		token = string(b)
+		return os.Getenv("SECURENETES_LICENSE"), ""
+	}
+	path := os.Getenv("SECURENETES_LICENSE_FILE")
+	if path == "" {
+		path = defaultPath()
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return "", ""
+	}
+	return nonBlank(b)
+}
+
+func nonBlank(b []byte) (string, string) {
+	if strings.TrimSpace(string(b)) == "" {
+		return "", "the licence file is empty"
+	}
+	return string(b), ""
+}
+
+// Load finds the licence (see Token) and checks it; no valid licence is the Free plan.
+func Load(flagValue string) Entitlement {
+	token, problem := Token(flagValue)
+	if token == "" {
+		return Free(problem)
 	}
 	p, err := Verify(token, time.Now(), nil)
 	if err != nil {

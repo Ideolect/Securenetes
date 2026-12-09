@@ -7,7 +7,6 @@ import (
 
 	"github.com/mzpworkspace/securenetes/internal/graph"
 	"github.com/mzpworkspace/securenetes/internal/k8s"
-	"github.com/mzpworkspace/securenetes/internal/license"
 	"github.com/mzpworkspace/securenetes/internal/rules"
 )
 
@@ -68,8 +67,8 @@ func cmdChokepoints(c *ctx, args []string) (int, error) {
 	res := graph.ChokePoints(graph.Build(docs), rules.Scan(docs, nil))
 	if !ent.Allows("chokepoints") && res.Paths > 0 {
 		fmt.Fprintf(stdout, "%d fix(es) would close all %d attack paths.\n\n", len(res.Actions), res.Paths)
-		fmt.Fprintf(stdout, "SOLUTION: upgrade to %s to see exactly which fixes, and apply them with `securenetes fix`.\n",
-			license.CheapestPlanWith("chokepoints"))
+		fmt.Fprintf(stdout, "SOLUTION: see exactly which fixes with %s, and apply them with `securenetes fix`.\n",
+			planAndUp("chokepoints"))
 		return 0, nil
 	}
 	if asJSON {
