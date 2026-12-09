@@ -16,6 +16,7 @@ import (
 const billingUsage = `securenetes billing: the vendor-side tool (your server, never a customer's cluster)
 
   securenetes billing keygen                         new licence signing key pair
+  securenetes billing pubkey                         the public key to build into customer binaries (safe to share)
   securenetes billing serve [--host H --port P]      billing API + /pay page (put TLS in front)
   securenetes billing tenant-create NAME EMAIL [--type T] [--ref SHARE_CODE]   (the sharer earns +50% / +15 days)
   securenetes billing referral TENANT               a company's share code and what sharing earned it
@@ -134,6 +135,26 @@ func cmdBilling(c *ctx, args []string) (int, error) {
 		fmt.Fprintf(c.stdout, "go build -ldflags \"-X %s.BuildKID=%s -X %s.BuildPublicKey=%s\" ./cmd/securenetes\n",
 			"github.com/mzpworkspace/securenetes/internal/license", kid, "github.com/mzpworkspace/securenetes/internal/license", pub)
 		fmt.Fprintln(c.stdout, "#    (or paste it into PublicKeys in internal/license/license.go)")
+		return exitOK, nil
+	}
+	if sub == "pubkey" { // the public half of the server's signing key: safe to share, goes into every customer build
+		key, err := need("SN_SIGNING_KEY")
+		if err != nil {
+			return 0, err
+		}
+		kid, err := need("SN_SIGNING_KID")
+		if err != nil {
+			return 0, err
+		}
+		signer, err := license.NewSigner(key, kid)
+		if err != nil {
+			return 0, refuse("check SN_SIGNING_KEY (from `securenetes billing keygen`).", err.Error())
+		}
+		fmt.Fprintln(c.stdout, "# Public key: safe to share. Put this line in PublicKeys in internal/license/license.go:")
+		fmt.Fprintf(c.stdout, "\t%q: %q,\n", kid, signer.PublicKey())
+		if _, trusted := license.PublicKeys[kid]; !trusted {
+			fmt.Fprintln(c.stdout, "# This build does not trust it yet: licences it signs will be refused until it does.")
+		}
 		return exitOK, nil
 	}
 	svc, err := billingService()
