@@ -19,7 +19,8 @@ type ErrNotEntitled struct{ Msg string }
 func (e ErrNotEntitled) Error() string { return e.Msg }
 
 // FreeLimits are the Free plan's limits (0 = unlimited).
-var FreeLimits = map[string]int{"max_resources": 100, "max_clusters": 1, "max_repos": 1, "ask_per_day": 3}
+var FreeLimits = map[string]int{"max_resources": 100, "max_clusters": 1, "max_repos": 1, "ask_per_day": 3,
+	"max_members": 1, "history_days": 1}
 
 // Paid reports whether a licence is in use.
 func (e Entitlement) Paid() bool { return e.Plan != "free" }

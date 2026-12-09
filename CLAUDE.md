@@ -78,13 +78,13 @@ Do not ask him to repeat these points.
   Securenetes on guard inside the company while it pays: lock, gate (pehra), live defence and fight-back for
   availability, integrity, consistency, AI hunters, certificate. Plans differ only in limits (resources, clusters, repos, AI budget).
   Prices live in `internal/plans/plans.go`. Never name other companies or compare with them in product or docs.
-- Comeback offer: a new company that left without paying and came back gets 50% off its first monthly payment
-  (₹2,499 / ₹5,499 / ₹14,999) for 48 hours; existing customers never get it (`internal/billing/offer.go`).
-- Gift with every paid plan: the **Mirror Proof Certificate** (`certify`: every heal proven on the mirror, signed SNC1
-  by the billing server, public page `/c/<id>`, `certificate verify` offline; it says the tests ran on the company's side).
+- Comeback offer (`billing/offer.go`): a company that left unpaid and came back gets 50% off its first month
+  (₹2,499 / ₹5,499 / ₹14,999) for 48 hours, never an existing customer. Paid-plan gift: **Mirror Proof Certificate**
+  (`certify`: every heal proven on the mirror, signed SNC1, public `/c/<id>`, `certificate verify`; tests ran company-side).
 - Prepaid company key (`internal/billing/keys.go`): anyone gets a Free `snk_` key on /pay (one per email); paying adds
   exactly the days bought (30 / 365) to the same key, renewing stacks, a plan change carries the paid time at the new
-  price; after the days + grace it fails closed to Free. `license login` keeps it (0600); CI uses SECURENETES_API_KEY.
+  price; after the days + grace it fails closed to Free. `license login` keeps it; CI: SECURENETES_API_KEY. Team dashboard
+  `/app` (`billing/team.go`, `internal/dash`) fed by `report --push` (findings + graph only); seats/history by plan.
 - Sharing (`billing referral`): when a shared company joins the sharer gets +50% capacity for its period, when it buys
   any plan +15 days (once each). A self sign-up counts as joining at its first payment. The shared company gets nothing.
 - 80% of yearly net profit goes to public benefit.

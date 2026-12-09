@@ -99,6 +99,10 @@ fi
 if [ -n "${SECURENETES_API_KEY:-}" ] && [ -z "${SECURENETES_LICENSE:-}" ]; then
   securenetes license pull >&2 || { echo "SOLUTION: check the SECURENETES_API_KEY secret and that the plan is paid." >&2; exit 4; }
 fi
+# with the company key, the same check also updates the team's dashboard (findings and graph only, never files)
+if [ -n "${SECURENETES_API_KEY:-}" ]; then
+  exec ` + strings.Join(args, " ") + ` --push
+fi
 exec ` + strings.Join(args, " ") + "\n"), nil
 }
 

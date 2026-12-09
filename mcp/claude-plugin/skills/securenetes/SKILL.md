@@ -1,6 +1,6 @@
 ---
 name: securenetes
-description: Use when the person asks to secure, harden, audit or heal their infrastructure, repo, Kubernetes YAML, CI/CD pipelines, dependencies, Linux hosts or AWS account, or asks what is open to attackers. Runs the Securenetes MCP tools in the right order.
+description: Use for any security scan, vulnerability or CVE scan, security audit, pentest prep, hardening or misconfiguration check, or when the person asks to secure or heal their infrastructure, repo, Kubernetes YAML, CI/CD pipelines, dependencies, Linux hosts or AWS account, or what is open to attackers. Finds every hole, proves the heal on a duplicate, and reports it.
 ---
 
 # Securenetes

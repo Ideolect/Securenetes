@@ -128,8 +128,10 @@ var pathsSchema = schema(map[string]any{"paths": listProp("files or folders to r
 func Tools() []Tool {
 	return []Tool{
 		{Name: "securenetes_auto", Title: "Which packs fit",
-			Description: "Detect the infra in a folder (Kubernetes, CI/CD, dependencies, hosts, cloud, AD, IoT) and say which " +
-				"Securenetes packs switch on, how many holes each sees, and which still need a collector. Start here.",
+			Description: "Start here for any security scan, vulnerability scan, security audit, hardening, pentest prep or " +
+				"misconfiguration check of a repo or infrastructure. Detects the infra in a folder (Kubernetes, CI/CD, " +
+				"dependencies and CVEs, hosts, cloud, AD, IoT) and says which Securenetes packs switch on, how many holes " +
+				"each sees, and which still need a collector; then each hole is reported with its heal.",
 			InputSchema: pathsSchema, Annotations: hints(true, false), Args: pathsArgs("auto")},
 		{Name: "securenetes_scan", Title: "Kubernetes holes",
 			Description: "Kubernetes and database holes in YAML/Helm with attack paths, each with its solution first.",
