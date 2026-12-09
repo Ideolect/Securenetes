@@ -10,13 +10,17 @@ import (
 
 // cmdCollect reads a live system without changing it, so the packs and the mirror can work on a copy.
 func cmdCollect(c *ctx, args []string) (int, error) {
+	if len(args) > 0 && args[0] == "aws" {
+		return collectAWS(c, args[1:])
+	}
 	o, err := parse(spec{strs: map[string]string{"root": "/", "out": ".", "role": ""}, minPos: 1,
 		usage: "securenetes collect host [--root /] [--out DIR] [--role foothold|admin]"}, args, nil)
 	if err != nil {
 		return 0, err
 	}
 	if len(o.pos) != 1 || o.pos[0] != "host" {
-		return 0, refuse("run `securenetes collect host` on a Linux host.", fmt.Sprintf("unknown collector %q", o.pos[0]))
+		return 0, refuse("run `securenetes collect host` on a Linux host, or `securenetes collect aws` with AWS credentials.",
+			fmt.Sprintf("unknown collector %q", o.pos[0]))
 	}
 	s, err := host.Collect(o.str("root"))
 	if err != nil {

@@ -208,6 +208,76 @@ func TestHostsPackHealsWithAScriptAndKeepsTheHost(t *testing.T) {
 	}
 }
 
+func TestAWSPackHealsWithAScriptAndKeepsTheSnapshot(t *testing.T) {
+	tok := businessLicence(t)
+	out := t.TempDir()
+	src := "../../examples/aws/vulnerable/acme-shop.snaws.json"
+	before, _ := os.ReadFile(src)
+	// no Docker here on purpose: the twin cannot run, so the mirror stage must say so, never pass
+	r := runOn(t, "--license", tok, "--out", out, "--docker", "/nonexistent/docker", "../../examples/aws/vulnerable")
+	st := status(r)
+	if r.Packs["cloud"]["status"] != "on" || st["scan"] != "done" || st["heal"] != "done" || st["mirror"] != "skipped" {
+		t.Fatalf("got %+v %+v", r.Packs, r.Stages)
+	}
+	var scan, heal string
+	for _, s := range r.Stages {
+		switch s.Name {
+		case "scan":
+			scan = s.Summary
+		case "heal":
+			heal = s.Summary
+		}
+	}
+	if !strings.Contains(scan, "AWS holes") || !strings.Contains(heal, "healed by a script a person runs with the account's credentials") {
+		t.Fatalf("scan %q heal %q", scan, heal)
+	}
+	script, err := os.ReadFile(filepath.Join(out, "cloud", "heal-aws-123456789012.sh"))
+	if err != nil || !strings.Contains(string(script), "aws ec2 modify-instance-metadata-options") {
+		t.Fatalf("heal script: %v", err)
+	}
+	r = runOn(t, "--license", tok, "--out", out, "--docker", "/nonexistent/docker", "--apply", "../../examples/aws/vulnerable")
+	if status(r)["apply"] != "failed" {
+		t.Fatal("without a passed twin nothing may be applied")
+	}
+	after, _ := os.ReadFile(src)
+	if !bytes.Equal(before, after) {
+		t.Fatal("the snapshot is evidence: it never changes")
+	}
+}
+
+// The whole loop on a real AWS twin: scan, heal, twin (LocalStack in Docker) passes, then --apply hands the
+// proven script to a person (the account itself never changes here). Runs when SN_DOCKER_MIRROR=1.
+func TestAWSOnWithRealTwin(t *testing.T) {
+	if os.Getenv("SN_DOCKER_MIRROR") != "1" {
+		t.Skip("set SN_DOCKER_MIRROR=1")
+	}
+	tok := businessLicence(t)
+	out := t.TempDir()
+	r := runOn(t, "--license", tok, "--out", out, "--apply", "../../examples/aws/vulnerable")
+	if r.MirrorPassed == nil || !*r.MirrorPassed {
+		t.Fatalf("the twin must pass: %+v", r.Stages)
+	}
+	var apply stage
+	for _, s := range r.Stages {
+		if s.Name == "apply" {
+			apply = s
+		}
+	}
+	if apply.Status != "done" || !strings.Contains(strings.Join(apply.Detail, "\n"), "run with the account's credentials") {
+		t.Fatalf("apply must hand the proven AWS heal to a person: %+v", apply)
+	}
+}
+
+func TestIaCWithoutAWSSnapshotWaitsForTheCollector(t *testing.T) {
+	tok := businessLicence(t)
+	dir := t.TempDir()
+	_ = os.WriteFile(filepath.Join(dir, "main.tf"), []byte(`resource "aws_s3_bucket" "b" {}`), 0o644)
+	r := runOn(t, "--license", tok, "--out", t.TempDir(), dir)
+	if r.Packs["cloud"]["status"] != "collector needed" || !strings.Contains(r.Packs["cloud"]["collector"].(string), "collect aws") {
+		t.Fatalf("Terraform alone is not a read account: %+v", r.Packs["cloud"])
+	}
+}
+
 func TestHostEvidenceWithoutSnapshotWaitsForTheCollector(t *testing.T) {
 	tok := businessLicence(t)
 	dir := t.TempDir()

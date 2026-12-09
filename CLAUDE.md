@@ -43,8 +43,7 @@ Do not ask him to repeat these points.
    refused if any tool or technique would be left without a heal plan (and a prevent layer).
    Attackers bring many tools together, so `securenetes intel --tool A B C ...` answers with one
    combined heal plan against all of them.
-5. **Honesty**: a domain that Securenetes cannot read yet is shown as "collector needed" with its heal
-   plan, never as covered.
+5. **Honesty**: a domain Securenetes cannot read yet is shown as "collector needed" with its heal plan, never covered.
 6. Every message to the user leads with **SOLUTION:** first.
 
 ## What really runs today (tested on real systems, in CI on every PR)
@@ -57,17 +56,18 @@ Do not ask him to repeat these points.
 - Linux hosts and the network between them: `securenetes collect host` reads a host without changing it (no password
   hashes, no keys; also addresses, listening sockets, live flows, host firewall). `prove DIR` rebuilds each host on
   the same OS release (accounts, SSH/sudo files, setuid bits, modes) and the network (same subnets and addresses, a
-  router at the hosts' gateway, an attacker per segment), attacks, runs the real heal scripts inside, attacks again
-  and checks health, incl. the flows the business uses (`internal/host`, `internal/prove/host.go`, `network.go`). CI:
-  Ubuntu 24.04, Debian 12, Amazon Linux 2023, Rocky 9, Alpine 3.20, a 3-segment network. Scripts reach live hosts only
-  with `--apply`. Not read: routers/network firewalls between segments (the mirror says so). Not yet: Windows hosts,
-  cloud, AD. A heal may change only the files it declares (integrity gate).
-- AI hunters (`hunt`, `on`): parallel LLM attackers, alone, mirror only; a claim counts only if Securenetes re-runs it
-  and sees the canary; then heal, re-attack, replay every run without a model (`internal/agent`). The model runs behind
-  our gateway (Securenetes AI, per-plan monthly budget). Scripted-model mirror test only; live model NOT RUN yet.
+  router at the hosts' gateway, an attacker per segment), attacks, runs the real heal scripts inside, attacks again and
+  checks health, incl. business flows (`internal/host`, `prove/host.go`, `network.go`). CI: Ubuntu 24.04, Debian 12,
+  Amazon Linux 2023, Rocky 9, Alpine 3.20, 3 segments. Scripts reach live hosts only with `--apply`. Not read: routers
+  between segments. A heal may change only what it declares (integrity gate).
+- AWS (`internal/aws`, `prove/aws.go`): `collect aws` reads an account read-only (no secrets), 17 rules; `prove` rebuilds
+  it in an AWS API twin (LocalStack 4.14.0, no network), runs the real heal script (AWS CLI), reads it back with the same
+  collector, integrity gate. Config-level proof; live account NOT RUN yet. Not yet: GCP, Azure, AD, Windows hosts.
+- AI hunters (`hunt`, `on`): parallel LLM attackers, mirror only; a claim counts only if Securenetes re-runs it and sees
+  the canary; then heal, re-attack, replay without a model (`internal/agent`), via Securenetes AI (per-plan budget).
+  Scripted-model mirror test only; live model NOT RUN yet.
 - `verify`/`respond --twin-context sn-mirror`: a real API server (`tools/mirror-plane.sh`, Pod Security "restricted",
-  Tetragon/KubeArmor CRDs) judges every fix and runtime policy. `respond`: KubeArmor, Tetragon, NetworkPolicy
-  quarantine, OWASP CRS WAF, respawn plan (auto/audit/approval).
+  Tetragon/KubeArmor CRDs) judges every fix and runtime policy; `respond` also quarantines, WAFs and plans respawns.
 - Anything not yet tested on a real system must say so; never claim it works.
 
 ## Plans

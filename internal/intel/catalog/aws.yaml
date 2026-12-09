@@ -1,0 +1,95 @@
+# AWS pack: how attackers get into an AWS account, take it over, and take data out of it.
+# Read with `securenetes collect aws` (read-only; the managed policy SecurityAudit is enough); every heal below is
+# first run against an AWS API twin of the account (`securenetes prove ACCOUNT.snaws.json`) before the heal
+# script reaches the real account, and then only with --apply and approval.
+# Rules: AWS001-AWS005, AWS014, AWS017 (T1078.004), AWS006 (T1199), AWS007-AWS008 (T1530), AWS009 (T1133),
+# AWS010 (T1552.005), AWS011 (T1562.008), AWS012 (T1537), AWS013 (T1110), AWS015 (T1098.003), AWS016 (T1021, network pack).
+pack: aws
+domain: cloud
+collector: "AWS snapshot (`securenetes collect aws`, read-only)"
+
+techniques:
+  - {id: T1078.004, name: "Valid Accounts: Cloud Accounts", tactic: "Initial Access",
+     approach: "Signs in with a leaked access key or a console password without MFA; root keys give the whole account.",
+     detect: "CloudTrail ConsoleLogin and API calls from new places; GuardDuty credential findings"}
+  - {id: T1199, name: "Trusted Relationship (open role trust)", tactic: "Initial Access",
+     approach: "Assumes a role whose trust policy names Principal \"*\" or any GitHub repository through OIDC.",
+     detect: "CloudTrail AssumeRole / AssumeRoleWithWebIdentity from unknown accounts or repositories"}
+  - {id: T1530, name: "Data from Cloud Storage (public bucket)", tactic: "Collection",
+     approach: "Lists and downloads a bucket that a policy or ACL opens to everyone.",
+     detect: "S3 server access logs and CloudTrail data events from anonymous callers"}
+  - {id: T1133, name: "External Remote Services (world-open admin port)", tactic: "Initial Access",
+     approach: "Scans the internet for SSH, RDP, Redis, Elasticsearch, Docker or databases open to 0.0.0.0/0 and logs in.",
+     detect: "VPC Flow Logs: inbound connections to admin ports from the internet"}
+  - {id: T1552.005, name: "Unsecured Credentials: Cloud Instance Metadata API", tactic: "Credential Access",
+     approach: "Uses an SSRF in an app to read the instance role's keys from IMDSv1 (169.254.169.254) without a token.",
+     detect: "GuardDuty InstanceCredentialExfiltration; requests to the metadata IP from apps"}
+  - {id: T1562.008, name: "Impair Defenses: Disable or Modify Cloud Logs", tactic: "Defense Evasion",
+     approach: "Works in a region or account where no multi-region trail records API calls, or stops the trail.",
+     detect: "CloudTrail StopLogging / DeleteTrail events; GuardDuty Stealth findings"}
+  - {id: T1537, name: "Transfer Data to Cloud Account (unencrypted snapshot)", tactic: "Exfiltration",
+     approach: "Shares an unencrypted EBS snapshot with an account the attacker owns and reads the disk there.",
+     detect: "CloudTrail ModifySnapshotAttribute with createVolumePermission to outside accounts"}
+  - {id: T1110, name: "Brute Force (weak IAM passwords)", tactic: "Credential Access",
+     approach: "Sprays short or reused passwords at IAM console users.",
+     detect: "CloudTrail ConsoleLogin failures per user"}
+  - {id: T1098.003, name: "Account Manipulation: Additional Cloud Roles", tactic: "Privilege Escalation",
+     approach: "Uses IAM write rights (put or attach a policy, new policy version, PassRole) to make itself admin.",
+     detect: "CloudTrail AttachUserPolicy, PutUserPolicy, CreatePolicyVersion, PassRole by non-admins"}
+
+heal_tools:
+  "Securenetes AWS heal": {layer: cloud, url: "https://github.com/mzpworkspace/securenetes",
+    note: "heal script per account, proven on an AWS API twin first; dry run by default, --apply with approval"}
+  "IAM Access Analyzer": {layer: cloud, url: "https://docs.aws.amazon.com/IAM/latest/UserGuide/what-is-access-analyzer.html",
+    note: "finds roles, buckets and keys shared outside the account or organization"}
+  "Service control policies": {layer: cloud, url: "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps.html",
+    note: "organization guardrails no one in the account can switch off"}
+  "IAM permissions boundary": {layer: cloud, url: "https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_boundaries.html",
+    note: "caps what a user or role can ever be granted, even by itself"}
+  GuardDuty: {layer: cloud, url: "https://docs.aws.amazon.com/guardduty/latest/ug/what-is-guardduty.html",
+    note: "threat detection on CloudTrail, VPC Flow Logs and DNS"}
+  "CloudTrail alarms": {layer: cloud, url: "https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudwatch-alarms-for-cloudtrail.html",
+    note: "metric filters and alarms on IAM, trail and security group changes"}
+  "VPC Flow Logs": {layer: network, url: "https://docs.aws.amazon.com/vpc/latest/userguide/flow-logs.html",
+    note: "records every connection in and between VPC subnets"}
+
+attack_tools:
+  Pacu: {tactic: Privilege Escalation, techniques: [T1078.004, T1098.003, T1530, T1552.005, T1562.008],
+    url: "https://github.com/RhinoSecurityLabs/pacu"}
+  CloudFox: {tactic: Discovery, techniques: [T1078.004, T1199, T1552.005, T1537],
+    url: "https://github.com/BishopFox/cloudfox"}
+  PMapper: {tactic: Privilege Escalation, techniques: [T1098.003, T1199], url: "https://github.com/nccgroup/PMapper"}
+  S3Scanner: {tactic: Collection, techniques: [T1530], url: "https://github.com/sa7mon/S3Scanner"}
+
+heal:
+  T1078.004:
+    - ["Securenetes AWS heal", prevent, approval, "deactivate access keys unused for 90 days (reversible); report root keys, users without MFA and admin users"]
+    - ["MFA", prevent, approval, "on root and every console user; deny all without aws:MultiFactorAuthPresent"]
+    - ["GuardDuty", detect, auto, "alert on credential use from unusual places"]
+  T1199:
+    - ["Service control policies", prevent, approval, "deny sts:AssumeRole* unless aws:PrincipalOrgID is yours; GitHub OIDC must pin sub to the repo and branch"]
+    - ["IAM Access Analyzer", detect, auto, "alert on roles anyone outside the organization can assume"]
+  T1530:
+    - ["Securenetes AWS heal", prevent, approval, "Block Public Access on every public bucket and on the account"]
+    - ["IAM Access Analyzer", detect, auto, "alert on buckets shared publicly or outside the account"]
+  T1133:
+    - ["Securenetes AWS heal", prevent, approval, "revoke world-open rules on admin and database ports"]
+    - ["VPC Flow Logs", detect, auto, "record inbound connections to admin ports"]
+    - ["GuardDuty", detect, auto, "alert on port probes and brute force against instances"]
+  T1552.005:
+    - ["Securenetes AWS heal", prevent, approval, "require IMDSv2 tokens on every instance (hop limit kept)"]
+    - ["GuardDuty", detect, auto, "InstanceCredentialExfiltration: instance keys used outside the instance"]
+  T1562.008:
+    - ["Service control policies", prevent, approval, "deny cloudtrail:StopLogging, DeleteTrail and UpdateTrail to everyone but the security role"]
+    - ["CloudTrail alarms", detect, auto, "alarm when a trail stops or changes"]
+  T1537:
+    - ["Securenetes AWS heal", prevent, approval, "EBS encryption by default in every region read"]
+    - ["CloudTrail alarms", detect, auto, "alarm on snapshot sharing to outside accounts"]
+  T1110:
+    - ["Securenetes AWS heal", prevent, approval, "IAM password policy: 14+ characters, all classes, no reuse of the last 24"]
+    - ["MFA", prevent, approval, "a sprayed password alone no longer signs in"]
+  T1098.003:
+    - ["IAM permissions boundary", prevent, approval, "cap every non-admin user and role so IAM write rights cannot reach admin"]
+    - ["CloudTrail alarms", detect, auto, "alarm on policy attach, put and new versions by non-admins"]
+# AWS016 (default security group, T1021): T1021 belongs to the network pack, which loads after this one; its AWS
+# heal layers are there.

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/mzpworkspace/securenetes/internal/agent"
+	"github.com/mzpworkspace/securenetes/internal/aws"
 	"github.com/mzpworkspace/securenetes/internal/heal"
 	"github.com/mzpworkspace/securenetes/internal/host"
 	"github.com/mzpworkspace/securenetes/internal/intel"
@@ -172,6 +173,9 @@ func cmdOn(c *ctx, args []string, lockGiven bool) (int, error) {
 	if readyPack["hosts"] != nil {
 		hostNote = fmt.Sprintf(", %d Linux host holes", len(before["hosts"]))
 	}
+	if readyPack["cloud"] != nil {
+		hostNote += fmt.Sprintf(", %d AWS holes", len(before["cloud"]))
+	}
 	r.add("scan", "done", fmt.Sprintf("%d Kubernetes, %d CI/CD, %d dependency holes%s%s", len(before["kubernetes"]),
 		len(before["cicd"]), len(before["deps"]), hostNote, note))
 
@@ -220,6 +224,19 @@ func cmdOn(c *ctx, args []string, lockGiven bool) (int, error) {
 			manual = append(manual, "host heal script: "+w)
 		}
 		hostSum = fmt.Sprintf("; %d Linux host holes healed by a script a person runs on the host", len(hh.Manual))
+	}
+	if hc := heals["cloud"]; hc != nil {
+		auto := 0
+		for _, f := range hc.Manual {
+			if f.Fixable {
+				auto++
+			}
+		}
+		for _, w := range hc.Written {
+			manual = append(manual, "AWS heal script: "+w)
+		}
+		hostSum += fmt.Sprintf("; %d AWS holes: %d healed by a script a person runs with the account's credentials, %d "+
+			"need a person", len(hc.Manual), auto, len(hc.Manual)-auto)
 	}
 	r.add("heal", "done", fmt.Sprintf("healed %d Kubernetes and %d CI/CD holes in %s; %d need a person%s",
 		count("kubernetes"), count("cicd"), out, nManual, hostSum), manual...)
@@ -336,6 +353,13 @@ func cmdOn(c *ctx, args []string, lockGiven bool) (int, error) {
 				results = append(results, *ok)
 			}
 		}
+		if heals["cloud"] != nil && len(heals["cloud"].Written) > 0 {
+			ok, d := proveClouds(roots, o.str("docker"))
+			detail = append(detail, d...)
+			if ok != nil {
+				results = append(results, *ok)
+			}
+		}
 		if len(results) == 0 {
 			r.add("mirror", "skipped", "no mirror on this machine: run tools/mirror-plane.sh start and/or install "+
 				"Docker, then run again", detail...)
@@ -413,6 +437,12 @@ func cmdOn(c *ctx, args []string, lockGiven bool) (int, error) {
 		if hh := heals["hosts"]; hh != nil {
 			for _, w := range hh.Written {
 				written = append(written, "run on its host, with your approval: sudo sh "+filepath.Base(w)+" --apply ("+w+")")
+			}
+		}
+		if hc := heals["cloud"]; hc != nil {
+			for _, w := range hc.Written {
+				written = append(written, "run with the account's credentials, with your approval: sh "+filepath.Base(w)+
+					" --apply ("+w+")")
 			}
 		}
 		r.add("apply", "done", fmt.Sprintf("healed %d real files (proven in the mirror first)", nFiles), written...)
@@ -523,6 +553,59 @@ func proveHosts(learnedRoots, roots []string, docker, outDir string) (*bool, []s
 	return &all, detail
 }
 
+// proveClouds rebuilds every snapshotted AWS account in an AWS API twin (LocalStack, no network), runs its heal
+// script there with the AWS CLI and reads the twin again. ok is nil when there is no Docker to run the twin on.
+func proveClouds(roots []string, docker string) (*bool, []string) {
+	files := aws.Find(roots)
+	if len(files) == 0 {
+		return nil, nil
+	}
+	m, err := prove.New(docker)
+	if err != nil {
+		return nil, []string{"AWS twin: docker not installed"}
+	}
+	if !m.Available() {
+		return nil, []string{"AWS twin: docker daemon not reachable"}
+	}
+	if err := m.Open(); err != nil {
+		f := false
+		return &f, []string{"AWS twin: " + err.Error()}
+	}
+	defer m.Close()
+	all := true
+	var detail []string
+	for _, f := range files {
+		s, err := aws.Load(f)
+		if err != nil {
+			all = false
+			detail = append(detail, "AWS twin: "+err.Error())
+			continue
+		}
+		if len(aws.Steps(s)) == 0 {
+			continue
+		}
+		proofs, twin, err := prove.ProveAWS(m, s, f)
+		if err != nil {
+			all = false
+			detail = append(detail, "AWS twin "+s.Account+": "+err.Error())
+			continue
+		}
+		for _, p := range proofs {
+			all = all && p.Proven
+			word := "HOLD"
+			if p.Proven {
+				word = "PROVEN"
+			}
+			detail = append(detail, fmt.Sprintf("%s %s %s: attack %s -> %s, health %s", word, p.Target, p.Hole,
+				p.AttackBefore, p.AttackAfter, p.HealthAfter))
+		}
+		for _, d := range twin.Differences {
+			detail = append(detail, "AWS twin "+s.Account+" differs: "+d)
+		}
+	}
+	return &all, detail
+}
+
 func finishOn(c *ctx, r onResult, o opts) int {
 	failed := false
 	for _, s := range r.Stages {
@@ -598,13 +681,13 @@ func cmdAuto(c *ctx, args []string) (int, error) {
 			}
 		case "databases":
 			// shown from the evidence; their rules run in the Kubernetes pack
-		case "hosts":
-			if pack.StatusOf(p, prof.Evidence["hosts"]) == pack.Ready {
+		case "hosts", "cloud":
+			if pack.StatusOf(p, prof.Evidence[p.Name()]) == pack.Ready {
 				f, err := p.Scan(o.pos, po)
 				if err != nil {
 					return 0, err
 				}
-				packs["hosts"] = map[string]any{"holes": len(f)}
+				packs[p.Name()] = map[string]any{"holes": len(f)}
 				break
 			}
 			fallthrough
@@ -740,7 +823,7 @@ func cmdRespond(c *ctx, args []string) (int, error) {
 // attack, heal, attack again, check health.
 func cmdProve(c *ctx, args []string) (int, error) {
 	o, err := parse(spec{bools: []string{"json", "no-waf"}, strs: map[string]string{"docker": "", "out": "securenetes-healed"},
-		minPos: 1, usage: "securenetes prove PATH|HOST.snhost.json... [--docker 'sudo docker'] [--out DIR] [--no-waf] [--json]"}, args, nil)
+		minPos: 1, usage: "securenetes prove PATH|HOST.snhost.json|ACCOUNT.snaws.json... [--docker 'sudo docker'] [--out DIR] [--no-waf] [--json]"}, args, nil)
 	if err != nil {
 		return 0, err
 	}
@@ -805,6 +888,32 @@ func cmdProve(c *ctx, args []string) (int, error) {
 		return 0, err
 	}
 	proofs, diffs, scripts = append(proofs, np...), append(diffs, nd...), append(scripts, ns...)
+	var cloudScripts []string
+	for _, f := range aws.Find(o.pos) {
+		s, err := aws.Load(f)
+		if err != nil {
+			m.Close()
+			return 0, err
+		}
+		if len(aws.Steps(s)) == 0 {
+			continue
+		}
+		ps, twin, err := prove.ProveAWS(m, s, f)
+		if err != nil {
+			m.Close()
+			return 0, err
+		}
+		proofs = append(proofs, ps...)
+		for _, d := range twin.Differences {
+			diffs = append(diffs, "aws "+s.Account+": "+d)
+		}
+		dest, err := writeFile0700(filepath.Join(o.str("out"), "cloud", "heal-aws-"+s.Account+".sh"), aws.Script(s))
+		if err != nil {
+			m.Close()
+			return 0, err
+		}
+		cloudScripts = append(cloudScripts, dest)
+	}
 	m.Close()
 	good := 0
 	for _, p := range proofs {
@@ -822,7 +931,7 @@ func cmdProve(c *ctx, args []string) (int, error) {
 	}
 	if len(proofs) == 0 {
 		fmt.Fprintln(c.stdout, "SOLUTION: nothing to prove here: no database without auth, no internet-facing web workload "+
-			"and no host hole (collect hosts with `securenetes collect host`).")
+			"and no host or AWS hole (collect them with `securenetes collect host` / `securenetes collect aws`).")
 		return exitOK, nil
 	}
 	fmt.Fprintf(c.stdout, "SOLUTION: ship the %d proven heal(s); hold the rest. Mirror: real containers, canary passwords, "+
@@ -840,6 +949,9 @@ func cmdProve(c *ctx, args []string) (int, error) {
 	}
 	for _, sc := range scripts {
 		fmt.Fprintf(c.stdout, "  host heal (proven above; changes the live host only with your approval): sudo sh %s --apply\n", sc)
+	}
+	for _, sc := range cloudScripts {
+		fmt.Fprintf(c.stdout, "  AWS heal (proven on the twin above; changes the live account only with your approval): sh %s --apply\n", sc)
 	}
 	return code, nil
 }

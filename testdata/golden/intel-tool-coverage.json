@@ -12,10 +12,11 @@
  "catalog_packs": {
   "iot": 24,
   "hosts": 5,
-  "network": 3
+  "network": 3,
+  "aws": 4
  },
- "catalog_tools": 32,
- "catalog_tools_with_heal_plan": 32,
+ "catalog_tools": 36,
+ "catalog_tools_with_heal_plan": 36,
  "k8s_tools_fully_mapped": [
   "AORT (All in One Recon Tool)",
   "BeRoot",

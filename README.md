@@ -26,8 +26,8 @@ flowchart LR
     L --> AP[apply real files, only if the mirror passed]
   end
   subgraph packs
-    K[kubernetes] --- DB[databases] --- CI[cicd] --- DP[deps] --- HO[Linux hosts]
-    C[containers / cloud / windows-ad / iot: collector needed]
+    K[kubernetes] --- DB[databases] --- CI[cicd] --- DP[deps] --- HO[Linux hosts] --- AW[AWS]
+    C[containers / GCP / Azure / windows-ad / iot: collector needed]
   end
   S -.-> packs
   plugin --> G[admission gate]
@@ -49,6 +49,7 @@ flowchart LR
 | Linux hosts: read-only snapshot (no hashes or keys), 5 rules (root SSH password, empty passwords, sudo NOPASSWD, GTFOBins setuid, world-writable system files); a same-OS mirror (Ubuntu, Debian, Amazon Linux, Rocky/RHEL, Alma, Fedora, Alpine) is attacked, healed by the real heal script, attacked again | `collect host`, `prove HOST.snhost.json`, `on` |
 | AI hunters: parallel LLM attackers (access, privilege, files, services) attack the mirror on their own with nmap, hydra, sqlmap, nikto, headless Chromium and more; Securenetes re-runs every claim and counts it only if the planted canary shows; confirmed attacks are healed, re-attacked, and replayed on every later run with no model | `hunt HOST.snhost.json`, `on` (with `ANTHROPIC_API_KEY`) |
 | Network between segments: addresses, listening sockets, live flows and host firewall in each snapshot; 3 rules (management and database ports across segments, no default deny); mirror with the same subnets and addresses, a router at the hosts' gateway and an attacker per segment; per-host firewall heal (nftables or iptables) keeps the flows the business uses | `collect host [--role foothold\|admin]`, `prove DIR`, `on` |
+| AWS: read-only account snapshot (IAM, S3, security groups, instances, EBS defaults, CloudTrail; no secret, password or token; SecurityAudit is enough), 17 rules mapped to ATT&CK (root keys and MFA, console users without MFA, idle and old keys, idle console sign-ins, admin users, privilege escalation through IAM write rights, roles anyone or any GitHub repo can assume, public buckets, account Block Public Access, world-open admin and database ports, open default security group, IMDSv1, no multi-region trail, EBS encryption off, weak passwords); 7 heal automatically through a script (dry run by default, `--apply` checks the account first) that is first run on an AWS API twin (LocalStack in Docker, no network) rebuilt from the snapshot, read back by the same collector, and integrity-checked (the heal may change only what it declares). Not run yet against a live AWS account | `collect aws`, `prove ACCOUNT.snaws.json`, `on` |
 | Fight back live: KubeArmor / Tetragon / NetworkPolicy quarantine / OWASP CRS WAF / respawn | `respond PATH [--compromised W]` |
 | Admission gate (ValidatingWebhook) | `gate --cert --key` |
 | Knowledge index (SQLite FTS5, Hinglish words), answers fixes first | `knowledge build`, `ask "..."` |
@@ -69,6 +70,8 @@ tools/mirror-plane.sh start                     # real API-server mirror (contex
 sudo ./securenetes collect host                 # on a Linux host: read-only snapshot <hostname>.snhost.json
 ./securenetes --license TOKEN prove web-01.snhost.json   # same-OS mirror: attack, heal script, re-attack, health
 ./securenetes --license TOKEN prove examples/network     # 3 segments: lateral movement, firewall heal, re-attack, flows still work
+./securenetes collect aws --region ap-south-1   # read-only AWS snapshot aws-<account>.snaws.json (any AWS credentials)
+./securenetes --license TOKEN prove aws-123456789012.snaws.json   # AWS API twin: rebuild, heal script, read back, integrity
 docker build -t securenetes .                   # 24 MB distroless image, non-root
 ```
 
