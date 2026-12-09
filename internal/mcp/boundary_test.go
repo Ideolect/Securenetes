@@ -39,7 +39,7 @@ func imports(t *testing.T, dir string) map[string][]string {
 }
 
 // The two groups stay apart, so neither can confuse the other:
-//   - the core (internal/*: packs, rules, heal, mirror, intel, billing ...) never imports the MCP group;
+//   - the core (the skeleton) and its packs (internal/*: rules, heal, mirror, intel, billing ...) never import the MCP group;
 //   - the MCP group imports no core package: it only runs core commands through the Runner cmd/ gives it,
 //     so it has no security logic of its own to drift from the CLI.
 func TestTheCoreAndTheMCPGroupStayApart(t *testing.T) {

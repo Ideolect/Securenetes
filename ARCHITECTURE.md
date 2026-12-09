@@ -28,11 +28,12 @@ fit run: scan -> heal (a copy) -> defend -> mirror (test attack and heal on a du
  └──────────────────────────────────────────────────────────────────────────┘
 ```
 
-**Two groups, never mixed.** The **core** is everything above: one plugin whose packs switch on by themselves,
-from a startup to a large infra company. The **MCP group** (`internal/mcp`, `mcp/`) only serves the core to AI
-agents: each tool is one core command, no tool can `--apply`, and a test (`internal/mcp/boundary_test.go`)
-fails if the core ever imports the MCP group or the MCP group imports a core package. `cmd/securenetes/mcpcmd.go`
-is the one door between them.
+**The core is the skeleton, not a feature.** It is the shape above: one plugin, analyze, packs that say whether
+they fit, and the loop scan -> heal -> defend -> mirror -> lock -> apply with the mirror always in the middle. The
+packs are the features it switches on, from a startup to a large infra company. **Beside it, never mixed in**, the
+**MCP group** (`internal/mcp`, `mcp/`) only relays what the core says to AI agents: each tool is one core command,
+no tool can `--apply`, and a test (`internal/mcp/boundary_test.go`) fails if the core or a pack ever imports the
+MCP group, or the MCP group imports any of them. `cmd/securenetes/mcpcmd.go` is the one door between them.
 
 ## Rules of the house
 
