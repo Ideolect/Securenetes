@@ -27,6 +27,15 @@ var FreeFeatures = []string{"scan", "viz", "json", "intel", "switch", "chokepoin
 // Cycles: days of access one payment buys. "day" is used only by the test plan.
 var Cycles = map[string]int{"monthly": 30, "yearly": 365, "day": 1}
 
+// Launch offer: a company that signs up while the billing server runs the launch (SN_LAUNCH_UNTIL) gets LaunchPlan
+// for LaunchDays free, with no card, and a Securenetes AI budget of LaunchAICents. Then the same key is on Free
+// unless the company buys; there is no grace after a free month.
+const (
+	LaunchPlan    = "pro"
+	LaunchDays    = 30
+	LaunchAICents = 5_00
+)
+
 // RenewReminderDays: from this many days before the paid days end, every status says to renew.
 const RenewReminderDays = 3
 

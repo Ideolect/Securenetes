@@ -31,6 +31,7 @@ Environment (server only; never commit these):
   SN_ADMIN_TOKEN             admin API token, 32+ chars
   SN_PUBLIC_URL              https://your-billing-host (Stripe / PayPal send buyers back here)
   SN_ENABLE_TEST_PLAN=1      sell the hidden ₹1 / $1 one-day test plan
+  SN_LAUNCH_UNTIL=2027-01-08 launch offer: every sign-up until the end of that day (IST) gets a free month of Pro
   SN_UPI_VPA, SN_UPI_NAME    direct UPI to your own UPI ID (you confirm each payment)
   RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, RAZORPAY_WEBHOOK_SECRET
   STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET
@@ -57,6 +58,13 @@ func billingService() (*billing.Service, error) {
 		return nil, refuse("run `securenetes billing keygen` and set its output.", err.Error())
 	}
 	opts := billing.Options{PublicURL: os.Getenv("SN_PUBLIC_URL"), TestPlan: os.Getenv("SN_ENABLE_TEST_PLAN") == "1"}
+	if v := os.Getenv("SN_LAUNCH_UNTIL"); v != "" {
+		until, err := launchUntil(v)
+		if err != nil {
+			return nil, refuse("set SN_LAUNCH_UNTIL to the last day of the launch, like 2027-01-08 (or an RFC 3339 time).", err.Error())
+		}
+		opts.Launch = until
+	}
 	if id := os.Getenv("RAZORPAY_KEY_ID"); id != "" {
 		rp, err := billing.NewRazorpay(id, os.Getenv("RAZORPAY_KEY_SECRET"), os.Getenv("RAZORPAY_WEBHOOK_SECRET"))
 		if err != nil {
@@ -269,4 +277,16 @@ func aiGateway() (*billing.AI, error) {
 			up.Model+", or leave the model at Claude Opus 5.5.", "AI prices are not set")
 	}
 	return &billing.AI{Upstream: up, Model: up.Model, InPerM: pi, OutPerM: po}, nil
+}
+
+// launchUntil reads SN_LAUNCH_UNTIL: a day (the launch runs to its end, India time) or an exact RFC 3339 time.
+func launchUntil(v string) (int64, error) {
+	if t, err := time.Parse(time.RFC3339, v); err == nil {
+		return t.Unix(), nil
+	}
+	d, err := time.ParseInLocation("2006-01-02", v, time.FixedZone("IST", 19800))
+	if err != nil {
+		return 0, fmt.Errorf("%q is neither a day (2027-01-08) nor an RFC 3339 time", v)
+	}
+	return d.AddDate(0, 0, 1).Unix(), nil
 }

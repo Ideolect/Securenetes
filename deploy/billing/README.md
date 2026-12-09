@@ -47,6 +47,7 @@ SN_SIGNING_KEY=...                 # from keygen
 SN_ADMIN_TOKEN=...                 # openssl rand -base64 36
 SN_PUBLIC_URL=https://billing.example.com
 SN_ENABLE_TEST_PLAN=1              # remove after the test
+SN_LAUNCH_UNTIL=2027-01-08         # launch: every sign-up until the end of this day (IST) gets a free month of Pro
 SN_UPI_VPA=yourid@bank             # your UPI ID
 SN_UPI_NAME=Your Business Name
 # RAZORPAY_KEY_ID=... RAZORPAY_KEY_SECRET=... RAZORPAY_WEBHOOK_SECRET=...

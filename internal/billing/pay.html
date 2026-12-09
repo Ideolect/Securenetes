@@ -180,6 +180,7 @@ footer { max-width: 1120px; margin: 0 auto; padding: 0 1.25rem 2.5rem; color: va
 
   <div class="grid">
     <div class="choose">
+      <div class="offer launch" id="launch" role="status" hidden></div>
       <div class="offer" id="offer" role="status" hidden></div>
       <div class="head">
         <h2><span class="step">1</span>Choose a plan</h2>
@@ -251,8 +252,9 @@ footer { max-width: 1120px; margin: 0 auto; padding: 0 1.25rem 2.5rem; color: va
           <button class="go" id="continue" type="button" disabled>Continue to pay</button>
         </div>
         <div id="keyfree" hidden>
-          <p class="help">Your key is on Free now: the whole loop once on your machine. On each machine run
-            <b>securenetes license login</b> and paste the key. Paying later adds the days to this same key.</p>
+          <p class="help"><span id="keyplan">Your key is on Free now: the whole loop once on your machine.</span> On each machine run
+            <b>securenetes license login</b> and paste the key, then <b>securenetes guard on .</b> Paying later adds the days to
+            this same key.</p>
         </div>
       </div>
 
@@ -498,6 +500,7 @@ async function signup() {
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || ("The server answered " + r.status + ". Try again in a minute."));
   S.newKey = S.key = j.api_key;
+  if (j.status && j.status.trial) $("keyplan").textContent = "Your key has " + j.status.message.replace(/; then .*/, "") + ", with the guard, team dashboard and AI hunters.";
   $("newkey").textContent = j.api_key;
   $("coname").disabled = $("coemail").disabled = true;
 }
@@ -514,7 +517,7 @@ $("continue").onclick = () => { $("keypanel").hidden = true; $("form").hidden = 
 
 $("freekey").onclick = async () => {
   const btn = $("freekey"); btn.disabled = true; say("");
-  try { if (!S.newKey) await signup(); showKey(false); say("Your free key is ready."); }
+  try { if (!S.newKey) await signup(); showKey(false); say(S.launch ? "Your key is ready: Pro is on for your first month." : "Your free key is ready."); }
   catch (e) { btn.disabled = false; say(e.message, "err"); }
 };
 
@@ -582,6 +585,14 @@ const [cur, guessed] = detectCurrency();
 S.cur = cur; $("cur-" + cur).checked = true; $("curwhy").textContent = guessed ? "Prices for your region" : "";
 fetch("/v1/plans").then(r => { if (!r.ok) throw new Error(); return r.json(); }).then(j => {
   S.plans = j.plans || []; S.methods = j.methods || [];
+  if (j.launch && j.launch.active) {
+    S.launch = j.launch;
+    const until = new Date(j.launch.until * 1000 - 1000).toLocaleDateString("en-IN", { day: "numeric", month: "long", timeZone: "Asia/Kolkata" });
+    $("launch").textContent = "Launch offer: your first month of " + j.launch.plan[0].toUpperCase() + j.launch.plan.slice(1) +
+      " is free, with no card. Sign up by " + until + ". After the month your key stays, on Free, unless you buy.";
+    $("launch").hidden = false;
+    $("freekey").textContent = "Start my free month of " + j.launch.plan[0].toUpperCase() + j.launch.plan.slice(1);
+  }
   if (guessed && S.cur === "USD" && !payMethods().length && S.methods.some(m => (m.currencies || []).includes("INR"))) {
     setCurrency("INR", false); $("curwhy").textContent = "Paying in dollars is not switched on yet";
   }
