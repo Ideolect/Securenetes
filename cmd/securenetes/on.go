@@ -19,6 +19,7 @@ import (
 	"github.com/mzpworkspace/securenetes/internal/license"
 	"github.com/mzpworkspace/securenetes/internal/mirror"
 	"github.com/mzpworkspace/securenetes/internal/pack"
+	"github.com/mzpworkspace/securenetes/internal/plans"
 	"github.com/mzpworkspace/securenetes/internal/prove"
 	"github.com/mzpworkspace/securenetes/internal/respond"
 	"github.com/mzpworkspace/securenetes/internal/rules"
@@ -38,6 +39,7 @@ type onResult struct {
 	MirrorPassed *bool                     `json:"mirror_passed"` // nil = no mirror ran
 	Applied      bool                      `json:"applied"`
 	Stages       []stage                   `json:"stages"`
+	Headline     string                    `json:"headline,omitempty"` // the guard's own SOLUTION line, when set
 }
 
 func (r *onResult) add(name, status, summary string, detail ...string) {
@@ -68,6 +70,11 @@ func twinContext(wanted string) string {
 		}
 	}
 	return ""
+}
+
+// planAndUp names the cheapest plan with a feature and where to buy it, for every locked stage.
+func planAndUp(feature string) string {
+	return license.CheapestPlanWith(feature) + " plan and up, at " + plans.PayURL()
 }
 
 func byAutonomy(objs []map[string]any) (map[string][]map[string]any, []string) {
@@ -112,6 +119,11 @@ func cmdOn(c *ctx, args []string, lockGiven bool) (int, error) {
 	if err := c.ent.Require("scan"); err != nil {
 		return 0, err
 	}
+	return finishOn(c, onLoop(c, o, lockGiven), o), nil
+}
+
+// onLoop runs the loop and returns what each stage did; `on` prints it, `guard on` builds on it.
+func onLoop(c *ctx, o opts, lockGiven bool) onResult {
 	roots, out := o.pos, o.str("out")
 	po := pack.Opts{Online: o.b["online"], Warn: c.stderr}
 	r := onResult{Plan: c.ent.Plan, Packs: map[string]map[string]any{}}
@@ -142,7 +154,7 @@ func cmdOn(c *ctx, args []string, lockGiven bool) (int, error) {
 	if len(sel) == 0 {
 		r.add("analyze", "failed", "nothing Securenetes can read here (Kubernetes YAML, pipelines, lockfiles, "+
 			"Terraform, AD exports)")
-		return finishOn(c, r, o), nil
+		return r
 	}
 	sort.Strings(names)
 	r.add("analyze", "done", fmt.Sprintf("infra profile %s: %s", prof.Size, strings.Join(names, ", ")))
@@ -161,7 +173,7 @@ func cmdOn(c *ctx, args []string, lockGiven bool) (int, error) {
 		f, err := readyPack[n].Scan(roots, po)
 		if err != nil {
 			r.add("scan", "failed", n+": "+err.Error())
-			return finishOn(c, r, o), nil
+			return r
 		}
 		before[n] = f
 	}
@@ -187,16 +199,16 @@ func cmdOn(c *ctx, args []string, lockGiven bool) (int, error) {
 				n++
 			}
 		}
-		r.add("heal", "locked", fmt.Sprintf("%d Kubernetes holes can be healed automatically: %s plan and up", n,
-			license.CheapestPlanWith("fix")))
-		return finishOn(c, r, o), nil
+		r.add("heal", "locked", fmt.Sprintf("%d Kubernetes holes can be healed automatically: %s", n,
+			planAndUp("fix")))
+		return r
 	}
 	heals := map[string]*pack.Heal{}
 	for _, n := range ready {
 		h, err := readyPack[n].Heal(roots, out, po)
 		if err != nil {
 			r.add("heal", "failed", n+": "+err.Error())
-			return finishOn(c, r, o), nil
+			return r
 		}
 		heals[n] = h
 	}
@@ -250,19 +262,19 @@ func cmdOn(c *ctx, args []string, lockGiven bool) (int, error) {
 	}
 	if k8sHeal != nil && !c.ent.Allows("gate") {
 		r.add("defend", "locked", "live defence that fights an attack while it happens, for as long as you are "+
-			"subscribed: "+license.CheapestPlanWith("gate")+" plan and up")
+			"subscribed: "+planAndUp("gate"))
 	} else if k8sHeal != nil {
 		plan, err := respond.Build(docs, nil)
 		if err != nil {
 			r.add("defend", "failed", err.Error())
-			return finishOn(c, r, o), nil
+			return r
 		}
 		runtime = plan.Objects
 		dir := filepath.Join(out, "runtime")
 		g, modes, err := writeDefences(dir, runtime)
 		if err != nil {
 			r.add("defend", "failed", err.Error())
-			return finishOn(c, r, o), nil
+			return r
 		}
 		var d []string
 		for _, m := range modes {
@@ -274,8 +286,7 @@ func cmdOn(c *ctx, args []string, lockGiven bool) (int, error) {
 
 	// 5 MIRROR: the real API-server twin and the Docker duplicate judge the heal
 	if !c.ent.Allows("mirror") {
-		r.add("mirror", "locked", "testing the heal on a duplicate (API-server twin + Docker attack/heal): "+
-			license.CheapestPlanWith("mirror")+" plan and up")
+		r.add("mirror", "locked", "testing the heal on a duplicate (API-server twin + Docker attack/heal): "+planAndUp("mirror"))
 	} else {
 		var results []bool
 		var detail []string
@@ -384,8 +395,7 @@ func cmdOn(c *ctx, args []string, lockGiven bool) (int, error) {
 
 	// 6 LOCK: every rule the heal closed completely; a change that brings one back fails
 	if !c.ent.Allows("lock") {
-		r.add("lock", "locked", "locking closed holes so they never come back: "+license.CheapestPlanWith("lock")+
-			" plan and up")
+		r.add("lock", "locked", "locking closed holes so they never come back: "+planAndUp("lock"))
 	} else {
 		var b4, after []rules.Finding
 		for _, n := range []string{"kubernetes", "cicd"} {
@@ -433,7 +443,7 @@ func cmdOn(c *ctx, args []string, lockGiven bool) (int, error) {
 				written = append(written, w...)
 				if err != nil {
 					r.add("apply", "failed", n+": "+err.Error(), written...)
-					return finishOn(c, r, o), nil
+					return r
 				}
 			}
 		}
@@ -452,7 +462,7 @@ func cmdOn(c *ctx, args []string, lockGiven bool) (int, error) {
 		}
 		r.add("apply", "done", fmt.Sprintf("healed %d real files (proven in the mirror first)", nFiles), written...)
 	}
-	return finishOn(c, r, o), nil
+	return r
 }
 
 // proveHosts rebuilds every snapshotted host in Docker and proves its heal script there, replaying the
@@ -475,8 +485,7 @@ func proveHosts(learnedRoots, roots []string, docker, outDir string, guard bool)
 	model, hunters := agent.FromEnv()
 	if hunters && !guard {
 		hunters = false
-		detail = append(detail, "AI hunters: off (they keep watch every day for as long as you are subscribed: "+
-			license.CheapestPlanWith("gate")+" plan and up)")
+		detail = append(detail, "AI hunters: off (they keep watch every day for as long as you are subscribed: "+planAndUp("gate")+")")
 	} else if !hunters {
 		detail = append(detail, "AI hunters: off (set SECURENETES_API_KEY and SECURENETES_BILLING_URL for Securenetes AI, part of every paid plan, and they hunt the mirror on their own every run)")
 	}
@@ -631,10 +640,13 @@ func finishOn(c *ctx, r onResult, o opts) int {
 			}
 		}
 		switch {
+		case r.Headline != "" && !failed:
+			fmt.Fprintf(c.stdout, "SOLUTION: %s.\n", r.Headline)
 		case r.Applied:
 			fmt.Fprintln(c.stdout, "SOLUTION: done. The heal passed the mirror and is now in your real files; holes are locked.")
 		case first != nil && first.Status == "locked":
-			fmt.Fprintf(c.stdout, "SOLUTION: %s. Upgrade with `securenetes license` or see /pricing.\n", first.Summary)
+			fmt.Fprintf(c.stdout, "SOLUTION: %s; then run `securenetes license pull` and `securenetes guard on %s`.\n",
+				first.Summary, strings.Join(o.pos, " "))
 		case first != nil:
 			fmt.Fprintf(c.stdout, "SOLUTION: %s.\n", first.Summary)
 		default:

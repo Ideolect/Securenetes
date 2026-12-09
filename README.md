@@ -41,6 +41,7 @@ flowchart LR
 | Capability | Command |
 |---|---|
 | Switch everything on: analyze, select packs, scan, heal, defend, mirror, lock, apply | `securenetes on PATH [--apply]` |
+| Stay on guard after buying a plan, in one command: the loop, then what fits this repo: the check on every change (`.securenetes/guard.sh` for any CI, plus a GitHub workflow that comments the report), the lock once the heal is applied, live defence (block/watch policies only) and the admission gate on the cluster with `--apply --context`, only after the mirror passed. Never overwrites a file it did not write | `guard on PATH [--apply --context C --image I]`, `guard status PATH` |
 | Kubernetes: 42 rules (all OWASP K8s Top 10, databases), attack graph, choke points | `scan`, `graph`, `chokepoints`, `viz` |
 | CI/CD: 13 rules (9/10 OWASP CI/CD Top 10) for GitHub Actions, GitLab CI, Jenkins, Azure Pipelines, Bitbucket Pipelines and Drone, with safe fixes (the Jenkins credential-interpolation fix is proven by running the Jenkinsfile in Groovy) | `cicd PATH [--fix]` |
 | Dependencies: npm, composer, pip, poetry, pipenv via OSV; same-major safe bumps | `deps PATH [--fix]` |

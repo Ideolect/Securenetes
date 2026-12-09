@@ -1,6 +1,6 @@
 # Securenetes admission gate. Needs cert-manager for the webhook's TLS cert.
 # Start with failurePolicy: Ignore (audit-style); switch to Fail once tuned.
-# Needs a Business or Infra licence, stored as a Secret before applying:
+# Needs a paid plan's licence, stored as a Secret before applying (`securenetes guard on --apply` does it):
 #   kubectl -n securenetes create secret generic securenetes-license --from-file=license=./license
 apiVersion: v1
 kind: Namespace

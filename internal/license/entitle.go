@@ -7,6 +7,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/mzpworkspace/securenetes/internal/plans"
 )
 
 // ErrNotEntitled is returned when the plan does not include something (exit code 4).
@@ -33,15 +35,15 @@ func (e Entitlement) Require(feature string) error {
 	if e.Problem != "" {
 		why = " (" + e.Problem + ")"
 	}
-	return ErrNotEntitled{fmt.Sprintf("SOLUTION: upgrade to %s or higher, then run `securenetes license pull` or "+
-		"`securenetes license activate TOKEN`.\n    problem:  '%s' is not in your %s plan%s.", plan, feature, e.Plan, why)}
+	return ErrNotEntitled{fmt.Sprintf("SOLUTION: buy %s or higher at %s, then run `securenetes license pull` and "+
+		"`securenetes guard on PATH`.\n    problem:  '%s' is not in your %s plan%s.", plan, plans.PayURL(), feature, e.Plan, why)}
 }
 
 // CheckLimit refuses work over a plan limit.
 func (e Entitlement) CheckLimit(name string, used int) error {
 	if c := e.Limits[name]; c > 0 && used > c {
-		return ErrNotEntitled{fmt.Sprintf("SOLUTION: split the scan into smaller folders or upgrade your plan.\n"+
-			"    problem:  %d %s is over the %s limit of %d.", used, strings.TrimPrefix(name, "max_"), e.Plan, c)}
+		return ErrNotEntitled{fmt.Sprintf("SOLUTION: split the scan into smaller folders, or get a bigger plan at %s.\n"+
+			"    problem:  %d %s is over the %s limit of %d.", plans.PayURL(), used, strings.TrimPrefix(name, "max_"), e.Plan, c)}
 	}
 	return nil
 }
@@ -90,8 +92,8 @@ func (e Entitlement) AskQuota() error {
 		}
 	}
 	if used >= c {
-		return ErrNotEntitled{fmt.Sprintf("SOLUTION: upgrade for unlimited answers, or ask again tomorrow.\n"+
-			"    problem:  the %s plan includes %d answers a day.", e.Plan, c)}
+		return ErrNotEntitled{fmt.Sprintf("SOLUTION: get unlimited answers with a plan at %s, or ask again tomorrow.\n"+
+			"    problem:  the %s plan includes %d answers a day.", plans.PayURL(), e.Plan, c)}
 	}
 	_ = os.MkdirAll(filepath.Dir(f), 0o700)
 	return os.WriteFile(f, []byte(fmt.Sprintf("%s %d\n", today, used+1)), 0o600)

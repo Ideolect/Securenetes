@@ -6,6 +6,7 @@ package plans
 
 import (
 	"fmt"
+	"os"
 	"strings"
 )
 
@@ -92,6 +93,18 @@ var Plans = map[string]Plan{
 	"test": {ID: "test", Name: "Payment test (1 day)", TenantType: "founder: proves a payment path end to end",
 		Features: Features, Limits: map[string]int{"max_resources": 500, "max_clusters": 1, "max_repos": 5},
 		Prices: map[string]map[string]int64{"INR": {"day": 100}, "USD": {"day": 100}}, Hidden: true, AIMonthCents: 2_00},
+}
+
+// PayPage is where a company buys a plan (a release build may set it with -ldflags "-X .../plans.PayPage=URL").
+var PayPage = "https://pay.storive.in/pay"
+
+// PayURL is the pay page every upgrade message names: this company's own billing server when one is set
+// (SECURENETES_BILLING_URL, https only, the same setting `license pull` uses), else PayPage.
+func PayURL() string {
+	if s := strings.TrimRight(os.Getenv("SECURENETES_BILLING_URL"), "/"); strings.HasPrefix(s, "https://") {
+		return s + "/pay"
+	}
+	return PayPage
 }
 
 // Every paid plan comes with one gift: the Mirror Proof Certificate (`securenetes certify`).

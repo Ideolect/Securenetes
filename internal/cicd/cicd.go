@@ -113,6 +113,9 @@ func Load(paths []string, warn io.Writer) []Pipeline {
 		}
 		var all []string
 		_ = filepath.WalkDir(p, func(path string, d fs.DirEntry, err error) error {
+			if err == nil && d.IsDir() && path != p && d.Name() == k8s.StateDir {
+				return filepath.SkipDir
+			}
 			if err == nil {
 				all = append(all, path)
 			}

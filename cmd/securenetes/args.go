@@ -133,6 +133,7 @@ func parse(sp spec, args []string, stopList func(name, v string) bool) (opts, er
 // ctx is one run of the CLI.
 type ctx struct {
 	ent            license.Entitlement
+	lic            string // the --license value, for the guard to hand the licence to the cluster's gate
 	lock           string
 	stdout, stderr io.Writer
 }

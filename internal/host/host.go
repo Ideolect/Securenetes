@@ -508,7 +508,7 @@ func Find(roots []string) []string {
 			if err != nil {
 				return nil
 			}
-			if e.IsDir() && (e.Name() == ".git" || e.Name() == "node_modules") {
+			if e.IsDir() && (e.Name() == ".git" || e.Name() == "node_modules" || e.Name() == ".securenetes") {
 				return fs.SkipDir
 			}
 			if !e.IsDir() && strings.HasSuffix(p, Suffix) {

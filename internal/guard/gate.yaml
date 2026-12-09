@@ -1,0 +1,140 @@
+# Securenetes admission gate. Needs cert-manager for the webhook's TLS cert.
+# Start with failurePolicy: Ignore (audit-style); switch to Fail once tuned.
+# Needs a paid plan's licence, stored as a Secret before applying (`securenetes guard on --apply` does it):
+#   kubectl -n securenetes create secret generic securenetes-license --from-file=license=./license
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: securenetes
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: securenetes-selfsigned
+  namespace: securenetes
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: securenetes-gate
+  namespace: securenetes
+spec:
+  secretName: securenetes-gate-tls
+  dnsNames: ["securenetes-gate.securenetes.svc"]
+  issuerRef:
+    name: securenetes-selfsigned
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: securenetes-gate
+  namespace: securenetes
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: securenetes-gate
+  template:
+    metadata:
+      labels:
+        app: securenetes-gate
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: gate
+          image: ghcr.io/YOUR_ORG/securenetes:0.1.0   # build from the Dockerfile
+          args: ["gate", "--port", "8443", "--cert", "/tls/tls.crt", "--key", "/tls/tls.key"]
+          env:
+            - name: SECURENETES_LICENSE_FILE
+              value: /license/license
+          ports:
+            - containerPort: 8443
+          securityContext:
+            runAsUser: 65532   # the image user (distroless nonroot)
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            limits:
+              cpu: 200m
+              memory: 128Mi
+          volumeMounts:
+            - name: tls
+              mountPath: /tls
+              readOnly: true
+            - name: license
+              mountPath: /license
+              readOnly: true
+      volumes:
+        - name: license
+          secret:
+            secretName: securenetes-license
+        - name: tls
+          secret:
+            secretName: securenetes-gate-tls
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: gate-only-8443
+  namespace: securenetes
+spec:
+  podSelector:
+    matchLabels:
+      app: securenetes-gate
+  policyTypes: ["Ingress", "Egress"]
+  ingress:
+    # The API server calls the gate from the control-plane network. Replace with your
+    # control-plane CIDR to clear SN027; left open so the gate works on any cluster.
+    - ports:
+        - port: 8443
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: securenetes-gate
+  namespace: securenetes
+spec:
+  selector:
+    app: securenetes-gate
+  ports:
+    - port: 443
+      targetPort: 8443
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingWebhookConfiguration
+metadata:
+  name: securenetes-gate
+  annotations:
+    cert-manager.io/inject-ca-from: securenetes/securenetes-gate
+webhooks:
+  - name: gate.securenetes.dev
+    admissionReviewVersions: ["v1"]
+    sideEffects: None
+    failurePolicy: Ignore
+    timeoutSeconds: 5
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: NotIn
+          values: ["kube-system", "securenetes"]
+    clientConfig:
+      service:
+        name: securenetes-gate
+        namespace: securenetes
+        path: /validate
+    rules:
+      - apiGroups: ["", "apps", "batch", "rbac.authorization.k8s.io"]
+        apiVersions: ["*"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["pods", "deployments", "statefulsets", "daemonsets", "jobs", "cronjobs",
+                    "roles", "clusterroles", "rolebindings", "clusterrolebindings"]

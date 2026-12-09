@@ -52,7 +52,9 @@ Do not ask him to repeat these points.
 
 - **`securenetes on <path>`: the core in one switch** (one Go binary, full loop incl. the real mirror): analyze ->
   select packs -> scan -> heal (to a copy) -> defend -> mirror (API-server twin + Docker attack/heal) -> lock -> apply
-  (`--apply`, only after the mirror passed). Free runs it once; the guard (lock, gate, live defence) is a plan's.
+  (`--apply`, only after the mirror passed). Free runs it once; the guard is a plan's: `guard on <path>` switches it
+  on to fit (check on every change in CI, lock, live defence + gate on the cluster with `--apply --context`). Every
+  locked stage names the pay page (`plans.PayURL`). Real-cluster guard apply NOT RUN yet (tested with a stand-in kubectl).
 - `securenetes prove`: real containers duplicate the company's databases and web apps on an isolated Docker network;
   attack -> heal -> re-attack -> health. A heal ships only when all three gates pass.
 - Linux hosts and their network: `collect host` reads a host read-only (no hashes or keys; addresses, sockets, flows,

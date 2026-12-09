@@ -34,7 +34,7 @@ const (
 )
 
 var skipDirs = map[string]bool{"node_modules": true, "vendor": true, ".git": true, ".venv": true, "venv": true,
-	"__pycache__": true}
+	"__pycache__": true, ".securenetes": true} // .securenetes: Securenetes' own output (k8s.StateDir)
 
 // Package is one pinned dependency.
 type Package struct {

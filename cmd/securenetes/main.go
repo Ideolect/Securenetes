@@ -26,6 +26,8 @@ const usage = `SOLUTION: run ` + "`securenetes on <folder>`" + ` to switch every
 usage: securenetes [--license TOKEN|FILE] [--lock FILE] COMMAND ...
 
   on       PATH... [--apply]            analyze, select packs, scan, heal, defend, mirror, lock, apply
+  guard    on PATH... [--apply --context C --image I]   with a plan: lock, the check on every change, live
+           defence and the admission gate, switched on to fit this infra (guard status PATH: what is on)
   auto     PATH...                      which packs fit this infra, and what each finds
   scan     PATH... [--json --fail-on L --cve]   Kubernetes holes + attack paths (solution first)
   cicd     PATH... [--fix]              CI/CD pipeline holes (GitHub Actions, GitLab CI)
@@ -113,7 +115,7 @@ func runWith(args []string, stdout, stderr io.Writer, entitle func(lic string) l
 	if lock == "" {
 		lock = heal.LockFile
 	}
-	c := &ctx{ent: entitle(lic), lock: lock, stdout: stdout, stderr: stderr}
+	c := &ctx{ent: entitle(lic), lic: lic, lock: lock, stdout: stdout, stderr: stderr}
 	cmd, rest := args[0], args[1:]
 	var code int
 	switch cmd {
@@ -129,6 +131,8 @@ func runWith(args []string, stdout, stderr io.Writer, entitle func(lic string) l
 		return exitOK
 	case "on":
 		code, err = cmdOn(c, rest, lockGiven)
+	case "guard":
+		code, err = cmdGuard(c, rest)
 	case "auto":
 		code, err = cmdAuto(c, rest)
 	case "scan":
