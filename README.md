@@ -207,7 +207,7 @@ internal/knowledge/  SQLite FTS5 index                 internal/visualize/ HTML 
 internal/license/    Ed25519 licences, plans gating    internal/plans/  prices (paise)
 internal/billing/    UPI/Razorpay/Stripe/PayPal           internal/api/   control plane
 action/  GitHub Action    deploy/  admission gate    examples/  test companies    testdata/  edge cases + golden
-schemas/ contracts        tools/mirror-plane.sh      web/  dashboard (Next.js)
+schemas/ contracts        tools/mirror-plane.sh      internal/billing/app/  team dashboard (/app)
 ```
 
 ## Tests

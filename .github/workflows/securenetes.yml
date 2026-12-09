@@ -68,6 +68,6 @@ jobs:
         with:
           k8s-path: deploy
           cicd-path: .github
-          deps-path: web   # examples/deps holds deliberately vulnerable test fixtures
+          deps-path: ""    # no npm/composer/pip lockfile of our own (examples/deps are deliberately vulnerable fixtures)
           fail-on: high
           license: ${{ secrets.SECURENETES_LICENSE }}
