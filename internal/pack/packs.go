@@ -27,9 +27,9 @@ func readHead(path string, n int) string {
 
 func ext(p string) string { return strings.ToLower(filepath.Ext(p)) }
 
+// isCI: a pipeline file of any CI system the CI/CD pack reads.
 func isCI(p string) bool {
-	switch filepath.Base(p) {
-	case ".gitlab-ci.yml", "Jenkinsfile", "azure-pipelines.yml", "bitbucket-pipelines.yml", ".drone.yml":
+	if cicd.KindOf(p) != "" {
 		return true
 	}
 	s := filepath.ToSlash(p)

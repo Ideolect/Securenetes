@@ -1,0 +1,28 @@
+// Shop API: build, publish and deploy (hardened example for `securenetes cicd`).
+@Library('shared-pipeline@3f2c9a1b7d4e5f60718293a4b5c6d7e8f9012345') _
+
+pipeline {
+  agent { label 'linux-ephemeral' }
+  environment {
+    REGISTRY_TOKEN = credentials('registry-token')
+  }
+  stages {
+    stage('Build') {
+      steps {
+        sh 'curl -fsSLo install.sh https://get.example.com/install.sh && sha256sum -c install.sh.sha256 && bash install.sh'
+        sh 'echo "$REGISTRY_TOKEN" | docker login -u ci --password-stdin registry.example.com'
+        sh 'docker build -t registry.example.com/shop/api:${BUILD_NUMBER} .'
+        sh 'docker push registry.example.com/shop/api:${BUILD_NUMBER}'
+        sh 'cosign sign --yes registry.example.com/shop/api:${BUILD_NUMBER}'
+      }
+    }
+    stage('Deploy') {
+      input { message 'Deploy to production?' }
+      steps {
+        withCredentials([string(credentialsId: 'deploy-token', variable: 'DEPLOY_TOKEN')]) {
+          sh 'kubectl apply -f k8s/ --token="$DEPLOY_TOKEN"'
+        }
+      }
+    }
+  }
+}
