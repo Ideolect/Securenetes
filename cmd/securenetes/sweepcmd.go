@@ -92,9 +92,9 @@ func mins(d time.Duration) string {
 // hour, ultra up to six. Web scanners attack the company's apps rebuilt in the mirror, never the real ones.
 func cmdSweep(c *ctx, args []string) (int, error) {
 	o, err := parse(spec{bools: []string{"plan", "push", "push-dry-run", "json", "no-apps"}, lists: []string{"app", "only"},
-		strs:   map[string]string{"mode": "normal", "source": "", "out": "", "docker": ""},
+		strs:   map[string]string{"mode": "normal", "source": "", "out": "", "docker": "", "parallel": "1"},
 		choice: map[string][]string{"mode": {"normal", "deep", "ultra"}}, short: map[string]string{"-o": "--out"},
-		minPos: 1, usage: "securenetes sweep PATH... [--mode normal|deep|ultra] [--app IMAGE[=PORT]]... [--only NAME...] [--plan] [--push|--push-dry-run]"},
+		minPos: 1, usage: "securenetes sweep PATH... [--mode normal|deep|ultra] [--app IMAGE[=PORT]]... [--only NAME...] [--parallel N] [--plan] [--push|--push-dry-run]"},
 		args, nil)
 	if err != nil {
 		return 0, err
@@ -130,6 +130,11 @@ func cmdSweep(c *ctx, args []string) (int, error) {
 	}
 	plan := scanners.Plan{Mode: mode, Src: o.pos, Cache: cacheDir(), HostNet: os.Getenv("SN_SCANNER_HOSTNET") == "1",
 		Log: c.stderr, Only: o.l["only"]}
+	par, perr := strconv.Atoi(o.str("parallel"))
+	if perr != nil || par < 1 || par > 16 {
+		return 0, usageErr("--parallel takes 1 to 16 (scanners at once)")
+	}
+	plan.Parallel = par
 	for _, n := range plan.Only {
 		known := false
 		for _, s := range cat.For(mode) {
@@ -289,14 +294,18 @@ func sweepMarkdown(r *scanners.Result) string {
 		b.WriteString("SOLUTION: nothing to fix: no scanner reported a lead.\n\n")
 	}
 	fmt.Fprintf(&b, "## Securenetes %s check: took %s (estimate %s, at most %s)\n\n", r.Mode, mins(r.Took), mins(r.Estimate), mins(r.Mode.Cap()))
-	proven := 0
+	proven, holes := 0, map[string]bool{}
 	for _, f := range r.Findings {
-		if strings.HasPrefix(f.Detail, scanners.ProvenPrefix) {
+		if ev, ok := strings.CutPrefix(f.Detail, scanners.ProvenPrefix); ok {
 			proven++
+			// several scanners can report one hole; the mirror proves it once (one app, path, parameter, kind), so
+			// its evidence, attack URL included, is the same for each of them: count it once
+			ev, _, _ = strings.Cut(ev, " (reported by ")
+			holes[ev] = true
 		}
 	}
-	fmt.Fprintf(&b, "%d critical, %d high, %d medium, %d low, %d info. **%d proven on the mirror** (Securenetes attacked the app's mirror copy again with its own payloads and saw its own canary, marker or answer come back); the rest are leads a scanner reported.\n",
-		count["critical"], count["high"], count["medium"], count["low"], count["info"], proven)
+	fmt.Fprintf(&b, "%d critical, %d high, %d medium, %d low, %d info. **%d distinct holes proven on the mirror** (%d scanner reports; Securenetes attacked the app's mirror copy again with its own payloads and saw its own canary, marker or answer come back); the rest are leads a scanner reported.\n",
+		count["critical"], count["high"], count["medium"], count["low"], count["info"], len(holes), proven)
 	if failed+skipped > 0 {
 		fmt.Fprintf(&b, "\n%d scanner runs failed and %d did not fit in the time budget: see the table. A scanner that did not run found nothing, it did not clear anything.\n", failed, skipped)
 	}
@@ -336,7 +345,7 @@ func sweepMarkdown(r *scanners.Result) string {
 }
 
 // sweepStage runs the scanners of a mode as one stage of `on`. Web apps join only where the plan has the mirror.
-func sweepStage(c *ctx, r *onResult, roots []string, modeName, docker string) {
+func sweepStage(c *ctx, r *onResult, roots []string, modeName, docker string, parallel int) {
 	mode, _ := scanners.ParseMode(modeName)
 	cat, err := scanners.Load()
 	if err != nil {
@@ -348,7 +357,7 @@ func sweepStage(c *ctx, r *onResult, roots []string, modeName, docker string) {
 		apps = appsFrom(roots)
 	}
 	plan := scanners.Plan{Mode: mode, Src: roots, Cache: cacheDir(), HostNet: os.Getenv("SN_SCANNER_HOSTNET") == "1",
-		Log: c.stderr}
+		Log: c.stderr, Parallel: parallel}
 	res, err := runSweep(c, cat, plan, apps, docker)
 	if err != nil {
 		r.add("sweep", "failed", err.Error())

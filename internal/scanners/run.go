@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/mzpworkspace/securenetes/internal/rules"
@@ -27,18 +28,19 @@ type App struct {
 
 // Plan is one check: what to read, which apps in the mirror to attack, and how long it may take.
 type Plan struct {
-	Mode    Mode
-	Src     []string  // the company's folders (read-only)
-	Apps    []App     // apps already running on Net
-	Net     string    // the mirror's internal network ("" when no app runs)
-	Docker  []string  // docker command, e.g. ["docker"] or ["sudo", "docker"]
-	Work    string    // scratch folder for scanner output
-	Cache   string    // where pinned assets are kept between checks
-	HostNet bool      // repo scanners that need the internet use the host network (a proxy on 127.0.0.1)
-	Day     time.Time // which day's pool order to use (zero: today)
-	Prover  *Prover   // proves web leads on the mirror (nil: they stay leads)
-	Only    []string  // run only these scanners (by name); empty runs the whole mode
-	Log     io.Writer
+	Mode     Mode
+	Src      []string  // the company's folders (read-only)
+	Apps     []App     // apps already running on Net
+	Net      string    // the mirror's internal network ("" when no app runs)
+	Docker   []string  // docker command, e.g. ["docker"] or ["sudo", "docker"]
+	Work     string    // scratch folder for scanner output
+	Cache    string    // where pinned assets are kept between checks
+	HostNet  bool      // repo scanners that need the internet use the host network (a proxy on 127.0.0.1)
+	Day      time.Time // which day's pool order to use (zero: today)
+	Prover   *Prover   // proves web leads on the mirror (nil: they stay leads)
+	Only     []string  // run only these scanners (by name); empty runs the whole mode
+	Parallel int       // scanners at once (1, the default: one after another; at most 16)
+	Log      io.Writer
 }
 
 // Run is what one scanner run did.
@@ -151,55 +153,87 @@ func (c *Catalog) Execute(ctx context.Context, p Plan) (*Result, error) {
 		p.Log = io.Discard
 	}
 	jobs, est := c.Jobs(p)
+	workers := min(max(p.Parallel, 1), 16)
+	if workers > 1 { // with N at once the whole check takes about 1/N as long
+		est = est / time.Duration(workers)
+	}
 	res := &Result{Mode: p.Mode, Estimate: est}
 	budget := p.Mode.Cap()
 	start := time.Now()
 	proved := map[string]string{} // kind, app, path, param -> evidence, so a lead two scanners report is proved once
 	ctx, cancel := context.WithTimeout(ctx, budget)
 	defer cancel()
-	for _, j := range jobs {
+
+	runs := make([]Run, len(jobs))
+	found := make([][]rules.Finding, len(jobs))
+	var mu sync.Mutex // guards proved and the log
+	one := func(i int) {
+		j := jobs[i]
 		left := budget - time.Since(start)
 		r := Run{Scanner: j.Scanner.Name, Mode: j.Scanner.Mode, Target: j.Name}
+		defer func() { runs[i] = r }()
 		if j.Scanner.estimate > left {
 			r.Status, r.Note = "skipped", fmt.Sprintf("no time left in the %s budget (%s left, needs about %s)",
 				p.Mode, left.Round(time.Second), j.Scanner.estimate)
 			if j.Scanner.Rotate {
 				r.Note += "; it is in the daily pool, which turns by one place a day, so it runs first on a coming day"
 			}
-			res.Runs = append(res.Runs, r)
-			continue
+			return
 		}
 		if j.Scanner.Target == Repo && len(j.Scanner.Files) > 0 && !hasFiles(j.Target, j.Scanner.Files) {
 			r.Status, r.Note = "skipped", "nothing of its kind here ("+strings.Join(j.Scanner.Files, ", ")+")"
-			res.Runs = append(res.Runs, r)
-			continue
+			return
 		}
 		limit := min(j.Scanner.timeout, left)
+		mu.Lock()
 		fmt.Fprintf(p.Log, "%s: %s on %s (up to %s)\n", p.Mode, j.Scanner.Name, j.Name, limit.Round(time.Second))
+		mu.Unlock()
 		t0 := time.Now()
 		leads, err := c.runOne(ctx, p, j, limit)
 		r.Took = time.Since(t0)
 		if err != nil {
 			r.Status, r.Note = "failed", err.Error()
-		} else {
-			r.Status, r.Leads = "done", len(leads)
-			if j.Scanner.Target == Web && p.Prover != nil {
-				r.Proven = proveAll(ctx, p.Prover, j.Target, leads, proved)
-			}
-			fs := j.Scanner.Findings(leads, j.Name)
-			if j.Scanner.Target == Web { // name the company's app, not its address inside the mirror
-				short := strings.TrimSuffix(strings.TrimSuffix(j.Target, ":80"), ":443") // scanners drop default ports
-				for i := range fs {
-					r := strings.Replace(fs[i].Resource, j.Target, j.Name+" (mirror) ", 1)
-					if r == fs[i].Resource {
-						r = strings.Replace(r, short, j.Name+" (mirror) ", 1)
-					}
-					fs[i].Resource = clean(r, 580)
-				}
-			}
-			res.Findings = append(res.Findings, fs...)
+			return
 		}
-		res.Runs = append(res.Runs, r)
+		r.Status, r.Leads = "done", len(leads)
+		if j.Scanner.Target == Web && p.Prover != nil {
+			mu.Lock() // proofs run one at a time: they share one record of what was proved
+			r.Proven = proveAll(ctx, p.Prover, j.Target, leads, proved)
+			mu.Unlock()
+		}
+		fs := j.Scanner.Findings(leads, j.Name)
+		if j.Scanner.Target == Web { // name the company's app, not its address inside the mirror
+			short := strings.TrimSuffix(strings.TrimSuffix(j.Target, ":80"), ":443") // scanners drop default ports
+			for k := range fs {
+				res := strings.Replace(fs[k].Resource, j.Target, j.Name+" (mirror) ", 1)
+				if res == fs[k].Resource {
+					res = strings.Replace(res, short, j.Name+" (mirror) ", 1)
+				}
+				fs[k].Resource = clean(res, 580)
+			}
+		}
+		found[i] = fs
+	}
+	// workers take the jobs in order: with one worker, one after another; with more, that many at a time
+	next := make(chan int)
+	var wg sync.WaitGroup
+	for w := 0; w < workers; w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range next {
+				one(i)
+			}
+		}()
+	}
+	for i := range jobs {
+		next <- i
+	}
+	close(next)
+	wg.Wait()
+	res.Runs = runs
+	for _, fs := range found { // in job order, whatever finished first
+		res.Findings = append(res.Findings, fs...)
 	}
 	res.Findings = dedupe(res.Findings)
 	res.Took = time.Since(start)

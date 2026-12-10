@@ -173,6 +173,7 @@ for a in "$@"; do
 done
 case "$*" in
   *hang*) sleep 30;;
+  *nap*) sleep 1; cp "` + filepath.Join(dir, "fixture.sarif") + `" "$out/o.sarif";;
   *broken*) echo "boom" >&2; exit 3;;
   *) cp "` + filepath.Join(dir, "fixture.sarif") + `" "$out/o.sarif";;
 esac
@@ -375,5 +376,40 @@ func TestWebParsersCarryWhatTheMirrorProves(t *testing.T) {
 	 <port protocol="tcp" portid="22"><state state="closed"/></port></ports></host></nmaprun>`
 	if leads, err = Parse(Nmap, []byte(nm)); err != nil || len(leads) != 2 || leads[1].Severity != "high" || leads[0].Where != "app-1:80/tcp" {
 		t.Fatalf("nmap: %v %+v", err, leads)
+	}
+}
+
+// With --parallel, that many scanners run at once; results keep the catalog order whatever finishes first.
+func TestExecuteInParallel(t *testing.T) {
+	dir := t.TempDir()
+	docker := fakeDocker(t, dir)
+	var all []*Scanner
+	for i, n := range []string{"na", "nb", "nc"} {
+		s := good()
+		s.Name, s.Args, s.Rule = n, []string{"nap", "{src}"}, "SCN92"+string(rune('0'+i))
+		all = append(all, s)
+	}
+	c, err := build(all)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := Plan{Mode: Normal, Src: []string{t.TempDir()}, Docker: docker, Work: t.TempDir(), Cache: t.TempDir(), Parallel: 3}
+	t0 := time.Now()
+	res, err := c.Execute(context.Background(), p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if took := time.Since(t0); took > 2500*time.Millisecond {
+		t.Fatalf("3 one-second scanners took %s in parallel", took)
+	}
+	for i, n := range []string{"na", "nb", "nc"} {
+		if res.Runs[i].Scanner != n || res.Runs[i].Status != "done" {
+			t.Fatalf("runs out of order or not done: %+v", res.Runs)
+		}
+	}
+	// the same lead from three scanners is one finding, and the one kept is the last in catalog order (not the
+	// last to finish), so a parallel check reads the same as a serial one
+	if len(res.Findings) != 1 || res.Findings[0].RuleID != "SCN922" {
+		t.Fatalf("findings: %+v", res.Findings)
 	}
 }

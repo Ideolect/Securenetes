@@ -182,7 +182,7 @@ func TestSweepDeepProvesOnRealDocker(t *testing.T) {
 	if code != exitFailOn {
 		t.Fatalf("exit %d\n%s", code, all)
 	}
-	for _, want := range []string{"**6 proven on the mirror**", "SQL injection confirmed by sqlmap", "printed the planted canary through host",
+	for _, want := range []string{"**5 distinct holes proven on the mirror** (6 scanner reports", "SQL injection confirmed by sqlmap", "printed the planted canary through host",
 		"read the planted canary file through name", "the database ran Securenetes's own query through id",
 		"marker as live markup through q", "a host that exists nowhere through to", "| sqlmap | deep |"} {
 		if !strings.Contains(all, want) {
