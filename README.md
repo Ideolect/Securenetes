@@ -12,6 +12,47 @@ all (choke points), heal a copy, test attack and heal on a mirror (a real Kubern
 Docker containers), apply only what passed, lock it so the hole never comes back, and fight live attacks with
 runtime defences.
 
+## See it run
+
+Every picture below is a real run on this repo's own test infrastructure (a demo company, demo keys, the test app
+`testdata/sweep/vuln-app` with nine planted holes); nothing is mocked. Remake them with the same commands.
+
+**Three checks, one switch each**: the whole loop with a 15-minute, 1-hour or 6-hour check.
+
+![normal, deep, ultra](docs/screenshots/commands.png)
+
+**`securenetes deep ./infra`**: holes found, nine proven on the mirror by Securenetes's own attack, all nine healed there
+by a virtual patch (the same attacks fail through it, the app's 17 requests answer the same), Kubernetes heal judged
+by a real API server, runtime defences accepted, the healed rules locked.
+
+![securenetes deep: the whole loop](docs/screenshots/run-deep.png)
+
+**The report**: solution first, what each scanner did round by round (the crawl finds a page seven links deep in round
+3), every proven hole with its proof and fix.
+
+![the deep check's report](docs/screenshots/sweep-report.png)
+
+**The virtual patch**: one rule per proven page, field and kind; written only after it passed on the mirror.
+
+![the virtual patch](docs/screenshots/heal-patch.png)
+
+**Team dashboard** (`/app`, fed by `--push`): where you stand, the attack graph with the cut that breaks the most paths,
+every bug with its solution and whether the mirror proved it.
+
+| | |
+|---|---|
+| ![overview](docs/screenshots/app-overview.png) | ![attack graph](docs/screenshots/app-graph.png) |
+| ![bugs](docs/screenshots/app-bugs.png) | ![team](docs/screenshots/app-team.png) |
+| ![activity](docs/screenshots/app-activity.png) | ![invoices](docs/screenshots/app-invoices.png) |
+
+**Buying a plan, the GST invoice, the Mirror Proof Certificate** (public, signed, checkable offline):
+
+| | | |
+|---|---|---|
+| ![pay](docs/screenshots/pay.png) | ![GST invoice](docs/screenshots/invoice.png) | ![certificate](docs/screenshots/certificate.png) |
+
+Sign-in: ![sign in](docs/screenshots/app-signin.png)
+
 ## Architecture
 
 ```mermaid

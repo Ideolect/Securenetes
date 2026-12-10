@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -414,7 +415,7 @@ func (c *Catalog) runRaw(ctx context.Context, p Plan, j Job, limit time.Duration
 	}
 	name := randName()
 	args := []string{"run", "--rm", "--name", name, "--label", "securenetes.io/scan=1",
-		"--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--pids-limit", "1024", "--memory", "3g",
+		"--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--pids-limit", "1024", "--memory", strconv.Itoa(ScannerMemory),
 		"-v", out + ":" + s.OutMount + ":rw"}
 	repl := map[string]string{"{out}": s.OutMount}
 	switch s.Target {
@@ -496,25 +497,22 @@ func (c *Catalog) runRaw(ctx context.Context, p Plan, j Job, limit time.Duration
 		}
 	}
 	if err != nil {
-		msg := strings.TrimSpace(tail.String())
-		if r := []rune(msg); len(r) > 300 {
-			msg = string(r[len(r)-300:])
-		}
+		msg := why(tail.String(), 300)
 		if runErr != nil {
-			return nil, fmt.Errorf("%v: %s", runErr, clean(msg, 300))
+			return nil, fmt.Errorf("%v: %s", runErr, clean(msg, 320))
 		}
-		return nil, fmt.Errorf("no output (%v): %s", err, clean(msg, 300))
+		return nil, fmt.Errorf("no output (%v): %s", err, clean(msg, 320))
 	}
 	if (s.Format == Nuclei || s.Crawler()) && len(bytes.TrimSpace(raw)) == 0 {
 		// nuclei and katana write nothing when they find nothing, and also when they die: only a clean exit is "none"
 		if runErr != nil || bytes.Contains(tail.Bytes(), []byte("FTL")) {
-			return nil, fmt.Errorf("%v: %s", runErr, clean(lastRunes(tail.String(), 300), 300))
+			return nil, fmt.Errorf("%v: %s", runErr, clean(why(tail.String(), 300), 320))
 		}
 		return nil, nil
 	}
 	if len(bytes.TrimSpace(raw)) == 0 && s.Output != "-" {
 		// an empty report is never "nothing found": the scanner stopped before writing it, and says why
-		return nil, fmt.Errorf("wrote an empty report: %s", clean(lastRunes(tail.String(), 300), 300))
+		return nil, fmt.Errorf("wrote an empty report: %s", clean(why(tail.String(), 300), 320))
 	}
 	return raw, nil
 }
@@ -546,6 +544,19 @@ func hasFiles(root string, patterns []string) bool {
 		return nil
 	})
 	return found
+}
+
+// why is what a scanner said last, led by the line that says why it died when it crashed (a Go "fatal error:" or
+// "panic:", or an "FTL" log line), which a crash buries under its register and goroutine dump.
+func why(out string, n int) string {
+	for _, ln := range strings.Split(out, "\n") {
+		t := strings.TrimSpace(ln)
+		if strings.HasPrefix(t, "fatal error:") || strings.HasPrefix(t, "panic:") || strings.Contains(t, "[FTL]") ||
+			strings.HasPrefix(t, "runtime: ") {
+			return lastRunes(t, n/2) + " ... " + lastRunes(out, n/2)
+		}
+	}
+	return lastRunes(out, n)
 }
 
 func lastRunes(s string, n int) string {
@@ -669,4 +680,26 @@ func fetchAsset(ctx context.Context, cache string, a *Asset) (string, error) {
 		return "", err
 	}
 	return dir, nil
+}
+
+// ScannerMemory is the memory each scanner container may use.
+const ScannerMemory = 3 << 30
+
+// FitParallel is how many scanners this Docker host can run at once without starving them: its memory, less 1 GiB
+// for the mirror's apps and the heal, over ScannerMemory each; at least 1, at most want. mem is 0 when Docker did
+// not say (then want stands).
+func FitParallel(docker []string, want int) (fit int, mem int64) {
+	if want <= 1 || len(docker) == 0 {
+		return want, 0
+	}
+	out, err := exec.Command(docker[0], append(docker[1:], "info", "--format", "{{.MemTotal}}")...).Output()
+	if err != nil {
+		return want, 0
+	}
+	mem, err = strconv.ParseInt(strings.TrimSpace(string(out)), 10, 64)
+	if err != nil || mem <= 0 {
+		return want, 0
+	}
+	fit = int((mem - 1<<30) / ScannerMemory)
+	return min(max(fit, 1), want), mem
 }
