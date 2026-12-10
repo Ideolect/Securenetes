@@ -8,6 +8,9 @@
 //	deep    up to 1 hour      web fuzzing and active scans
 //	ultra   up to 6 hours     the widest template sets and the slowest, most thorough scans
 //
+// Core scanners always run; the rest form a daily pool that runs in a different order each day as far as the time
+// allows, so over a few days every scanner in the catalog has run even when one day's budget cannot hold them all.
+//
 // Web scanners only ever reach the mirror: they run on the mirror's internal Docker network, which has no route to
 // the internet or to the company's real systems. What a scanner reports is a lead until the mirror proves it.
 package scanners
@@ -106,6 +109,9 @@ type Scanner struct {
 	Licence    string   `yaml:"licence"`
 	URL        string   `yaml:"url"`
 	Asset      *Asset   `yaml:"asset"`
+	// Rotate puts the scanner in the daily pool: core scanners always run first, then the pool in an order that
+	// changes every day, as far as the mode's time allows. A tool left out today leads the line on another day.
+	Rotate bool `yaml:"rotate"`
 
 	mode     Mode
 	estimate time.Duration
@@ -163,8 +169,8 @@ func (s *Scanner) check() error {
 	if s.Format != SARIF && s.Format != Nuclei && s.Format != ZAP {
 		return bad("format must be sarif, nuclei or zap")
 	}
-	if s.Output == "" || strings.ContainsAny(s.Output, "/\\") || strings.HasPrefix(s.Output, ".") {
-		return bad("output must be a plain file name")
+	if s.Output != "-" && (s.Output == "" || strings.ContainsAny(s.Output, "/\\") || strings.HasPrefix(s.Output, ".")) {
+		return bad("output must be a plain file name, or - for what the scanner prints")
 	}
 	if s.OutMount == "" {
 		s.OutMount = "/out"

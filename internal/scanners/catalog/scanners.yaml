@@ -90,6 +90,115 @@ scanners:
     url: https://github.com/projectdiscovery/nuclei
     asset: {git: "https://github.com/projectdiscovery/nuclei-templates", ref: v10.5.4, mount: /templates}
 
+  # ---------------- normal, daily pool (run after the core, in an order that turns each day) ----------------
+  - name: checkov
+    mode: normal
+    rotate: true
+    target: repo
+    image: bridgecrew/checkov:3.2.334@sha256:888060aaaa6f4499fd3b00a1a03185ed760937b049d438fa6e00b3203a5d613e
+    args: [-d, /src, -o, sarif, --output-file-path, /out, --quiet, --soft-fail, --skip-download]
+    output: results_sarif.sarif
+    format: sarif
+    network: none
+    estimate: 1m
+    timeout: 6m
+    rule: SCN104
+    domain: code
+    techniques: [T1190, T1530, T1611]
+    solution: "Fix the infrastructure-as-code setting named (Terraform, CloudFormation, Kubernetes, Dockerfile, Helm) before it is applied."
+    licence: Apache-2.0
+    url: https://github.com/bridgecrewio/checkov
+
+  - name: kics
+    mode: normal
+    rotate: true
+    target: repo
+    image: checkmarx/kics:v2.1.3@sha256:8b191adbd156038cfbc163fd1ab1b210c839bd9e065777287eadc8d267a60b9d
+    args: [scan, -p, /src, -o, /out, --report-formats, sarif, --output-name, kics, --no-progress, --ignore-on-exit, results]
+    output: kics.sarif
+    format: sarif
+    network: none
+    estimate: 1m
+    timeout: 6m
+    rule: SCN105
+    domain: code
+    techniques: [T1190, T1530, T1611]
+    solution: "Fix the infrastructure-as-code setting named; the query's description says what the safe value is."
+    licence: Apache-2.0
+    url: https://github.com/Checkmarx/kics
+
+  - name: kube-linter
+    mode: normal
+    rotate: true
+    target: repo
+    image: stackrox/kube-linter:v0.7.1@sha256:100986020f980d875999437a7d48be4ddb5fc112367193f3c68b53a6389fb3b5
+    args: [lint, /src, --format, sarif]
+    output: "-"
+    format: sarif
+    network: none
+    estimate: 30s
+    timeout: 4m
+    rule: SCN106
+    domain: kubernetes
+    techniques: [T1611, T1068]
+    solution: "Fix the Kubernetes object named: drop privileges, pin the image, set limits and a read-only root filesystem."
+    licence: Apache-2.0
+    url: https://github.com/stackrox/kube-linter
+
+  - name: gosec
+    mode: normal
+    rotate: true
+    target: repo
+    image: securego/gosec:2.21.4@sha256:b7ea2a183d57acaf069936794e20d3f93ae54639276c72d7228d01c82be6167c
+    args: [-fmt, sarif, -out, /out/gosec.sarif, -no-fail, /src/...]
+    output: gosec.sarif
+    format: sarif
+    network: none
+    estimate: 30s
+    timeout: 5m
+    rule: SCN107
+    domain: code
+    techniques: [T1190]
+    solution: "Fix the Go code at the line named: parameterise SQL, never pass input to a shell, check errors, set timeouts."
+    licence: Apache-2.0
+    url: https://github.com/securego/gosec
+
+  - name: osv-scanner
+    mode: normal
+    rotate: true
+    target: repo
+    image: ghcr.io/google/osv-scanner:v1.9.2@sha256:239d47ec1a70af430c3cd57524d18e8b2d2dc2f28869384217b64f409ab6650a
+    args: [--format, sarif, --output, /out/osv.sarif, -r, /src]
+    output: osv.sarif
+    format: sarif
+    network: internet # asks osv.dev about the packages; only names and versions leave
+    estimate: 1m
+    timeout: 6m
+    rule: SCN108
+    domain: deps
+    techniques: [T1190]
+    solution: "Upgrade the package to a version the advisory names as fixed."
+    licence: Apache-2.0
+    url: https://github.com/google/osv-scanner
+
+  - name: grype
+    mode: normal
+    rotate: true
+    target: repo
+    image: anchore/grype:v0.86.1@sha256:0c38ef49c355345ebd52a967e54699a6ce2eaaff92ed10928ee280103d6429da
+    args: ["dir:/src", -o, sarif, --file, /out/grype.sarif]
+    output: grype.sarif
+    format: sarif
+    network: internet # downloads its vulnerability database; the files are mounted read-only
+    estimate: 1m
+    timeout: 8m
+    rule: SCN109
+    domain: deps
+    techniques: [T1190]
+    solution: "Upgrade the package to the fixed version grype names."
+    licence: Apache-2.0
+    url: https://github.com/anchore/grype
+
   # ---------------- deep (a check of up to 1 hour) ----------------
   - name: nuclei-full
     mode: deep

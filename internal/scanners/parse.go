@@ -21,18 +21,33 @@ type Lead struct {
 	Severity string // critical, high, medium, low, info
 	Where    string // file:line or URL
 	Fix      string // what the scanner says fixes it (may be empty)
+	Ref      string // the scanner's https reference for it (may be empty)
 	Count    int    // how many places (one lead per id and place group)
 }
 
 // What a lead may keep: never a snippet, a request, a response or anything that looks like a key.
 var (
-	tokenRe = regexp.MustCompile(`[A-Za-z0-9_\-+/=]{24,}`)
+	tokenRe = regexp.MustCompile(`[A-Za-z0-9+]{20,}`) // one unbroken run: keys are; GHSA/UUID-style ids are not
 	tagRe   = regexp.MustCompile(`<[^>]*>`)
 	spaceRe = regexp.MustCompile(`\s+`)
 )
 
-// clean makes scanner text safe to store and show: tags and whitespace go, anything key-shaped is redacted, and the
-// result is cut to n runes.
+// cleanID keeps a scanner's own id (CVE, GHSA, rule, template, plugin) as written, minus control characters.
+func cleanID(s string, n int) string {
+	s = strings.TrimSpace(spaceRe.ReplaceAllString(strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f {
+			return ' '
+		}
+		return r
+	}, s), " "))
+	if r := []rune(s); len(r) > n {
+		s = string(r[:n-1]) + "…"
+	}
+	return s
+}
+
+// clean makes scanner text safe to store and show: tags and whitespace go, anything key-shaped (a long unbroken run
+// of letters and digits) is redacted, and the result is cut to n runes.
 func clean(s string, n int) string {
 	s = html.UnescapeString(tagRe.ReplaceAllString(s, " "))
 	s = strings.Map(func(r rune) rune {
@@ -44,7 +59,7 @@ func clean(s string, n int) string {
 	s = tokenRe.ReplaceAllStringFunc(s, func(t string) string {
 		letters, digits := strings.IndexFunc(t, func(r rune) bool { return r >= 'A' && r <= 'z' }) >= 0,
 			strings.IndexFunc(t, func(r rune) bool { return r >= '0' && r <= '9' }) >= 0
-		if letters && digits && !strings.HasPrefix(strings.ToUpper(t), "CVE-") {
+		if letters && digits {
 			return "[redacted]"
 		}
 		return t
@@ -170,7 +185,7 @@ func parseSARIF(raw []byte) ([]Lead, error) {
 		}
 		for _, res := range run.Results {
 			r := byID[res.RuleID]
-			l := Lead{ID: clean(res.RuleID, 120)}
+			l := Lead{ID: cleanID(res.RuleID, 120)}
 			l.Name = clean(r.Short.Text, 200)
 			if l.Name == "" {
 				l.Name = clean(firstLine(res.Message.Text), 200)
@@ -194,8 +209,7 @@ func parseSARIF(raw []byte) ([]Lead, error) {
 			l.Severity = sev
 			if len(res.Locations) > 0 {
 				p := res.Locations[0].Phys
-				uri := strings.TrimPrefix(strings.TrimPrefix(p.Artifact.URI, "file://"), "/src/")
-				l.Where = clean(uri, 300)
+				l.Where = clean(srcPath(p.Artifact.URI), 300)
 				if p.Region.StartLine > 0 {
 					l.Where += ":" + strconv.Itoa(p.Region.StartLine)
 				}
@@ -209,13 +223,23 @@ func parseSARIF(raw []byte) ([]Lead, error) {
 			if fixed != "" {
 				l.Fix = clean("upgrade "+pkg+" to "+fixed, 200)
 			}
-			if r.HelpURI != "" && strings.HasPrefix(r.HelpURI, "https://") {
-				l.Fix = strings.TrimSpace(clean(l.Fix+" ("+r.HelpURI+")", 300))
+			if strings.HasPrefix(r.HelpURI, "https://") {
+				l.Ref = clean(r.HelpURI, 250)
 			}
 			out = append(out, l)
 		}
 	}
 	return out, nil
+}
+
+// srcPath turns a scanner's path for a file under the read-only mount into the company's own path.
+func srcPath(u string) string {
+	u = strings.TrimPrefix(u, "file://")
+	for strings.HasPrefix(u, "../") {
+		u = u[3:]
+	}
+	u = strings.TrimPrefix(u, "/")
+	return strings.TrimPrefix(u, "src/")
 }
 
 func firstLine(s string) string {
@@ -268,7 +292,7 @@ func parseNuclei(raw []byte) ([]Lead, error) {
 		default:
 			sev = "info"
 		}
-		out = append(out, Lead{ID: clean(r.Template, 120), Name: clean(name, 200), Severity: sev,
+		out = append(out, Lead{ID: cleanID(r.Template, 120), Name: clean(name, 200), Severity: sev,
 			Where: clean(r.Matched, 300), Fix: clean(r.Info.Remediation, 300)})
 	}
 	if err := sc.Err(); err != nil {
@@ -321,7 +345,7 @@ func parseZAP(raw []byte) ([]Lead, error) {
 					where += " (" + in.Param + ")"
 				}
 			}
-			out = append(out, Lead{ID: clean(id, 120), Name: clean(a.Name, 200), Severity: sev,
+			out = append(out, Lead{ID: cleanID(id, 120), Name: clean(a.Name, 200), Severity: sev,
 				Where: clean(where, 300), Fix: clean(a.Solution, 300), Count: max(len(a.Instances), 1)})
 		}
 	}
@@ -343,8 +367,12 @@ func (s *Scanner) Findings(leads []Lead, where string) []rules.Finding {
 		}
 		fix := s.Solution // the scanner's own fix for this lead wins; the catalog's is for leads that name none
 		if l.Fix != "" {
-			fix = clean(l.Fix, 580)
+			fix = l.Fix
 		}
+		if l.Ref != "" {
+			fix += " (" + l.Ref + ")"
+		}
+		fix = clean(fix, 580)
 		out = append(out, rules.Finding{RuleID: s.Rule, Severity: l.Severity, Resource: clean(res, 580),
 			Title:  clean(s.Name+": "+l.ID+" "+l.Name, 580),
 			Detail: "reported by " + s.Name + "; a lead until the mirror proves it", Solution: fix, Source: s.Name})

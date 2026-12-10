@@ -113,8 +113,20 @@ func TestSweepNormalOnRealDocker(t *testing.T) {
 		key += string(abc[n.Int64()])
 	}
 	files := map[string]string{"settings.py": "SLACK = \"" + key + "\"\n", "requirements.txt": "django==2.2.0\n",
-		"app.py": "import subprocess\nfrom flask import request\ndef run():\n    subprocess.call(request.args.get(\"cmd\"), shell=True)\n"}
+		"app.py": "import subprocess\nfrom flask import request\ndef run():\n    subprocess.call(request.args.get(\"cmd\"), shell=True)\n",
+		"go.mod": "module example.com/shop\n\ngo 1.22\n",
+		"main.go": "package main\n\nimport (\n\t\"database/sql\"\n\t\"net/http\"\n)\n\nfunc h(db *sql.DB) http.HandlerFunc {\n" +
+			"\treturn func(w http.ResponseWriter, r *http.Request) {\n\t\tdb.Query(\"SELECT * FROM u WHERE n = '\" + r.URL.Query().Get(\"n\") + \"'\")\n\t}\n}\n\n" +
+			"func main() { http.ListenAndServe(\":8080\", h(nil)) }\n",
+		"k8s/deploy.yaml": "apiVersion: apps/v1\nkind: Deployment\nmetadata: {name: shop}\nspec:\n  selector: {matchLabels: {app: shop}}\n" +
+			"  template:\n    metadata: {labels: {app: shop}}\n    spec:\n      containers:\n        - name: shop\n          image: nginx:latest\n" +
+			"          securityContext: {privileged: true}\n",
+		"tf/main.tf": "resource \"aws_security_group\" \"ssh\" {\n  ingress {\n    from_port   = 22\n    to_port     = 22\n" +
+			"    protocol    = \"tcp\"\n    cidr_blocks = [\"0.0.0.0/0\"]\n  }\n}\n"}
 	for n, b := range files {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(repo, n)), 0o755); err != nil {
+			t.Fatal(err)
+		}
 		if err := os.WriteFile(filepath.Join(repo, n), []byte(b), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -132,6 +144,7 @@ func TestSweepNormalOnRealDocker(t *testing.T) {
 	}
 	for _, want := range []string{"| trivy | normal |", "| gitleaks | normal |", "| semgrep | normal |",
 		"| zap-baseline | normal |", "| nuclei-quick | normal |", "CVE-", "slack", "git-config",
+		"gosec: G202", "kube-linter: privileged", "checkov: CKV_AWS_24", "kics:", "osv-scanner:", "grype: GHSA-",
 		"securenetes-test/leaky-web:1 (mirror) /.git/config", "Content Security Policy"} {
 		if !strings.Contains(all, want) {
 			t.Errorf("missing %q", want)

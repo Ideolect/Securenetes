@@ -112,7 +112,7 @@ func TestSARIFKeepsNoSnippetAndRedactsKeys(t *testing.T) {
 	}
 	cve := leads[0]
 	if cve.Severity != "critical" || cve.Where != "requirements.txt:1" || !strings.Contains(cve.Name, "django 2.2.0") ||
-		!strings.Contains(cve.Fix, "upgrade django to 2.2.4") {
+		!strings.Contains(cve.Fix, "upgrade django to 2.2.4") || cve.Ref != "https://avd.example/cve" {
 		t.Fatalf("CVE lead: %+v", cve)
 	}
 	key := leads[1]
@@ -273,5 +273,65 @@ func TestDedupeKeepsTheDeeperScannersLead(t *testing.T) {
 	out := dedupe(in)
 	if len(out) != 3 || out[0].RuleID != "SCN203" || out[1].RuleID != "SCN204" || !strings.Contains(out[1].Resource, "+6") {
 		t.Fatalf("%+v", out)
+	}
+}
+
+// Advisory and rule ids stay whole and distinct; only key-shaped runs are redacted.
+func TestIDsAreKeptAndKeysAreNot(t *testing.T) {
+	raw := `{"runs":[{"tool":{"driver":{"rules":[]}},"results":[
+	 {"ruleId":"GHSA-2gwj-7jmv-h26r-django","level":"error","message":{"text":"critical in django"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"/requirements.txt"}}}]},
+	 {"ruleId":"GHSA-2m34-jcjv-45xf-django","level":"warning","message":{"text":"medium in django"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"/requirements.txt"}}}]},
+	 {"ruleId":"e38a8e0a-b88b-4902-b3fe-b0fcb17d5c10","level":"note","message":{"text":"token AKIAZZZZZZZZZZZZ9999 and ghp9Xq2LmN4oP6rS8tU0vW2yZ4aB6cD8eF0g in config"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"/a.tf"}}}]}]}]}`
+	leads, err := Parse(SARIF, []byte(raw))
+	if err != nil || len(leads) != 3 {
+		t.Fatalf("%v %+v", err, leads)
+	}
+	if leads[0].ID != "GHSA-2gwj-7jmv-h26r-django" || leads[2].ID != "e38a8e0a-b88b-4902-b3fe-b0fcb17d5c10" {
+		t.Fatalf("ids: %+v", leads)
+	}
+	if strings.Contains(leads[2].Name, "AKIAZZZZ") || strings.Contains(leads[2].Name, "ghp9Xq2") {
+		t.Fatalf("a key was kept: %q", leads[2].Name)
+	}
+}
+
+func TestSrcPath(t *testing.T) {
+	for in, want := range map[string]string{"/src/a/b.tf": "a/b.tf", "../../src/k8s/d.yaml": "k8s/d.yaml",
+		"file:///src/x.go": "x.go", "requirements.txt": "requirements.txt", "/requirements.txt": "requirements.txt"} {
+		if got := srcPath(in); got != want {
+			t.Errorf("%s: %s", in, got)
+		}
+	}
+}
+
+// The daily pool turns by one place a day: core scanners first every day, and each pool scanner leads the pool
+// once every len(pool) days.
+func TestDailyPoolTurns(t *testing.T) {
+	core := good()
+	core.Name = "core"
+	var all []*Scanner
+	all = append(all, core)
+	for i, n := range []string{"pa", "pb", "pc"} {
+		s := good()
+		s.Name, s.Rotate, s.Rule = n, true, "SCN91"+string(rune('0'+i))
+		all = append(all, s)
+	}
+	c, err := build(all)
+	if err != nil {
+		t.Fatal(err)
+	}
+	day0 := time.Date(2026, 12, 10, 8, 0, 0, 0, time.UTC)
+	leads := map[string]int{}
+	for d := 0; d < 3; d++ {
+		o := c.Order(Normal, day0.AddDate(0, 0, d))
+		if len(o) != 4 || o[0].Name != "core" {
+			t.Fatalf("day %d: %v", d, o)
+		}
+		leads[o[1].Name]++
+	}
+	if len(leads) != 3 {
+		t.Fatalf("over 3 days each pool scanner must lead once: %v", leads)
+	}
+	if a, b := c.Order(Normal, day0), c.Order(Normal, day0.Add(10*time.Hour)); a[1] != b[1] {
+		t.Fatal("the order changed within one day")
 	}
 }

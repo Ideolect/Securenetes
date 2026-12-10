@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -27,13 +28,14 @@ type App struct {
 // Plan is one check: what to read, which apps in the mirror to attack, and how long it may take.
 type Plan struct {
 	Mode    Mode
-	Src     []string // the company's folders (read-only)
-	Apps    []App    // apps already running on Net
-	Net     string   // the mirror's internal network ("" when no app runs)
-	Docker  []string // docker command, e.g. ["docker"] or ["sudo", "docker"]
-	Work    string   // scratch folder for scanner output
-	Cache   string   // where pinned assets are kept between checks
-	HostNet bool     // repo scanners that need the internet use the host network (a proxy on 127.0.0.1)
+	Src     []string  // the company's folders (read-only)
+	Apps    []App     // apps already running on Net
+	Net     string    // the mirror's internal network ("" when no app runs)
+	Docker  []string  // docker command, e.g. ["docker"] or ["sudo", "docker"]
+	Work    string    // scratch folder for scanner output
+	Cache   string    // where pinned assets are kept between checks
+	HostNet bool      // repo scanners that need the internet use the host network (a proxy on 127.0.0.1)
+	Day     time.Time // which day's pool order to use (zero: today)
 	Log     io.Writer
 }
 
@@ -64,11 +66,34 @@ type Job struct {
 	Name    string // what the company calls the target
 }
 
+// Order is the run order for a day: core scanners by mode, then the daily pool, turned by one place each day.
+func (c *Catalog) Order(m Mode, day time.Time) []*Scanner {
+	var core, pool []*Scanner
+	for _, s := range c.For(m) {
+		if s.Rotate {
+			pool = append(pool, s)
+		} else {
+			core = append(core, s)
+		}
+	}
+	// the pool turns by one place a day: each scanner leads the line once every len(pool) days
+	if n := len(pool); n > 1 {
+		sort.SliceStable(pool, func(i, j int) bool { return pool[i].Name < pool[j].Name })
+		k := int(day.UTC().Unix()/86400) % n
+		pool = append(pool[k:], pool[:k]...)
+	}
+	return append(core, pool...)
+}
+
 // Jobs lists what a check will run, in order, and how long it should take.
 func (c *Catalog) Jobs(p Plan) ([]Job, time.Duration) {
 	var jobs []Job
 	var est time.Duration
-	for _, s := range c.For(p.Mode) {
+	day := p.Day
+	if day.IsZero() {
+		day = time.Now()
+	}
+	for _, s := range c.Order(p.Mode, day) {
 		switch s.Target {
 		case Repo:
 			for _, d := range p.Src {
@@ -127,6 +152,9 @@ func (c *Catalog) Execute(ctx context.Context, p Plan) (*Result, error) {
 		if j.Scanner.estimate > left {
 			r.Status, r.Note = "skipped", fmt.Sprintf("no time left in the %s budget (%s left, needs about %s)",
 				p.Mode, left.Round(time.Second), j.Scanner.estimate)
+			if j.Scanner.Rotate {
+				r.Note += "; it is in the daily pool, which turns by one place a day, so it runs first on a coming day"
+			}
 			res.Runs = append(res.Runs, r)
 			continue
 		}
@@ -232,7 +260,11 @@ func (c *Catalog) runOne(ctx context.Context, p Plan, j Job, limit time.Duration
 	defer cancel()
 	cmd := exec.CommandContext(rctx, p.Docker[0], append(p.Docker[1:], args...)...)
 	var tail bytes.Buffer
+	printed := &capped{max: 64 << 20}
 	cmd.Stdout, cmd.Stderr = io.Discard, &tail
+	if s.Output == "-" {
+		cmd.Stdout = printed
+	}
 	cmd.WaitDelay = 5 * time.Second // a killed CLI whose children still hold its output does not block the check
 	runErr := cmd.Run()
 	// a cancelled docker CLI leaves the container running: remove it whatever happened
@@ -240,7 +272,17 @@ func (c *Catalog) runOne(ctx context.Context, p Plan, j Job, limit time.Duration
 	if rctx.Err() != nil {
 		return nil, fmt.Errorf("stopped after %s (its time limit)", limit.Round(time.Second))
 	}
-	raw, err := os.ReadFile(filepath.Join(out, s.Output))
+	var raw []byte
+	if s.Output == "-" {
+		if printed.over {
+			return nil, fmt.Errorf("printed more than %d MB", printed.max>>20)
+		}
+		if raw = printed.buf.Bytes(); len(bytes.TrimSpace(raw)) == 0 {
+			err = errors.New("printed nothing")
+		}
+	} else {
+		raw, err = os.ReadFile(filepath.Join(out, s.Output))
+	}
 	if err != nil {
 		msg := strings.TrimSpace(tail.String())
 		if r := []rune(msg); len(r) > 300 {
@@ -249,12 +291,27 @@ func (c *Catalog) runOne(ctx context.Context, p Plan, j Job, limit time.Duration
 		if runErr != nil {
 			return nil, fmt.Errorf("%v: %s", runErr, clean(msg, 300))
 		}
-		return nil, fmt.Errorf("wrote no %s: %s", s.Output, clean(msg, 300))
+		return nil, fmt.Errorf("no output (%v): %s", err, clean(msg, 300))
 	}
 	if s.Format == Nuclei && len(bytes.TrimSpace(raw)) == 0 {
 		return nil, nil
 	}
 	return Parse(s.Format, raw)
+}
+
+// capped keeps what a scanner prints, up to max bytes.
+type capped struct {
+	buf  bytes.Buffer
+	max  int
+	over bool
+}
+
+func (c *capped) Write(p []byte) (int, error) {
+	if c.buf.Len()+len(p) > c.max {
+		c.over = true
+		return len(p), nil
+	}
+	return c.buf.Write(p)
 }
 
 // proxyArgs passes the machine's proxy and extra CA to a scanner that fetches its database, so it works behind a

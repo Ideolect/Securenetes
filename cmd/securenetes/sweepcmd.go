@@ -135,8 +135,12 @@ func cmdSweep(c *ctx, args []string) (int, error) {
 	fmt.Fprintf(c.stderr, "%s check: %d scanner runs, about %s (at most %s)\n", mode, len(jobs), mins(est), mins(mode.Cap()))
 	if o.b["plan"] {
 		for _, j := range jobs {
-			fmt.Fprintf(c.stdout, "%-6s %-14s %-40s about %s, at most %s\n", j.Scanner.Mode, j.Scanner.Name, j.Name,
-				mins(j.Scanner.EstimateDur()), mins(j.Scanner.Limit()))
+			pool := ""
+			if j.Scanner.Rotate {
+				pool = " (daily pool)"
+			}
+			fmt.Fprintf(c.stdout, "%-6s %-14s %-40s about %s, at most %s%s\n", j.Scanner.Mode, j.Scanner.Name, j.Name,
+				mins(j.Scanner.EstimateDur()), mins(j.Scanner.Limit()), pool)
 		}
 		return exitOK, nil
 	}
