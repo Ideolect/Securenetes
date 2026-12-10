@@ -131,6 +131,7 @@ scanners:
     mode: normal
     rotate: true
     target: repo
+    files: ["*.yaml", "*.yml"]
     image: stackrox/kube-linter:v0.7.1@sha256:100986020f980d875999437a7d48be4ddb5fc112367193f3c68b53a6389fb3b5
     args: [lint, /src, --format, sarif]
     output: "-"
@@ -149,6 +150,7 @@ scanners:
     mode: normal
     rotate: true
     target: repo
+    files: ["*.go"]
     image: securego/gosec:2.21.4@sha256:b7ea2a183d57acaf069936794e20d3f93ae54639276c72d7228d01c82be6167c
     args: [-fmt, sarif, -out, /out/gosec.sarif, -no-fail, /src/...]
     output: gosec.sarif
@@ -167,6 +169,7 @@ scanners:
     mode: normal
     rotate: true
     target: repo
+    files: ["package-lock.json", "yarn.lock", "pnpm-lock.yaml", "requirements*.txt", "Pipfile.lock", "poetry.lock", "go.mod", "Cargo.lock", "composer.lock", "Gemfile.lock", "pom.xml", "*.gradle", "gradle.lockfile", "packages.lock.json", "mix.lock", "pubspec.lock"]
     image: ghcr.io/google/osv-scanner:v1.9.2@sha256:239d47ec1a70af430c3cd57524d18e8b2d2dc2f28869384217b64f409ab6650a
     args: [--format, sarif, --output, /out/osv.sarif, -r, /src]
     output: osv.sarif
@@ -235,6 +238,56 @@ scanners:
     licence: Apache-2.0
     url: https://github.com/zaproxy/zaproxy
 
+  - name: wapiti
+    mode: deep
+    target: web
+    image: cyberwatch/wapiti:latest@sha256:aa93ca70e38c59123e9fdcd61e2c9fddacdfe9778c23322c8f4b3fcd68d74243 # community image, Wapiti 3.2.10
+    args: [-u, "{url}/", -f, json, -o, /out/wapiti.json, --flush-session, -m, "sql,timesql,xss,permanentxss,exec,file,redirect,crlf",
+           --max-scan-time, "1200", --max-attack-time, "300"]
+    output: wapiti.json
+    format: wapiti
+    estimate: 3m
+    timeout: 25m
+    rule: SCN206
+    domain: web
+    techniques: [T1190]
+    solution: "Fix the parameter named: parameterise SQL, encode output, never pass input to a shell or a file path, allow-list redirects."
+    licence: GPL-2.0 (run as its own container, not linked)
+    url: https://github.com/wapiti-scanner/wapiti
+
+  - name: sqlmap
+    mode: deep
+    target: web
+    image: googlesky/sqlmap:latest@sha256:506277475433bbe5416c0e482eb4722ad35b24d236eae721c4d26d6fe3dd9a53 # community image, sqlmap 1.10
+    args: [-u, "{url}/", --crawl, "3", --forms, --batch, --level, "2", --risk, "1", --threads, "4",
+           --output-dir, /out, --disable-coloring, --flush-session, --results-file, /out/results.csv]
+    output: results.csv
+    format: sqlmap
+    estimate: 5m
+    timeout: 25m
+    rule: SCN207
+    domain: web
+    techniques: [T1190]
+    solution: "Use parameterised queries (prepared statements) for the parameter named; never build SQL from input."
+    licence: GPL-2.0 (run as its own container, not linked)
+    url: https://github.com/sqlmapproject/sqlmap
+
+  - name: nikto
+    mode: deep
+    target: web
+    image: ghcr.io/sullo/nikto:latest@sha256:0bb37022ebfadc38d6a9a2755c03bfd1f9e079e01e8946fe548153d9ba0c2012 # Nikto 2.5.0
+    args: [-h, "{url}/", -Format, json, -o, /out/nikto.json, -maxtime, 1200s, -nointeractive]
+    output: nikto.json
+    format: nikto
+    estimate: 2m
+    timeout: 22m
+    rule: SCN208
+    domain: web
+    techniques: [T1190]
+    solution: "Remove the file or default page named, set the missing header, or update the server Nikto names."
+    licence: GPL-2.0 (run as its own container, not linked)
+    url: https://github.com/sullo/nikto
+
   # ---------------- ultra (a check of up to 6 hours) ----------------
   - name: nuclei-dast
     mode: ultra
@@ -270,3 +323,53 @@ scanners:
     solution: "Fix the input handling ZAP's active attack got through (encode output, parameterise queries, validate paths) at the URL named."
     licence: Apache-2.0
     url: https://github.com/zaproxy/zaproxy
+
+  - name: sqlmap-max
+    mode: ultra
+    target: web
+    image: googlesky/sqlmap:latest@sha256:506277475433bbe5416c0e482eb4722ad35b24d236eae721c4d26d6fe3dd9a53
+    args: [-u, "{url}/", --crawl, "5", --forms, --batch, --level, "5", --risk, "3", --threads, "8",
+           --output-dir, /out, --disable-coloring, --flush-session, --results-file, /out/results.csv]
+    output: results.csv
+    format: sqlmap
+    estimate: 40m
+    timeout: 2h
+    rule: SCN207
+    domain: web
+    techniques: [T1190]
+    solution: "Use parameterised queries (prepared statements) for the parameter named; never build SQL from input."
+    licence: GPL-2.0 (run as its own container, not linked)
+    url: https://github.com/sqlmapproject/sqlmap
+
+  - name: wapiti-all
+    mode: ultra
+    target: web
+    image: cyberwatch/wapiti:latest@sha256:aa93ca70e38c59123e9fdcd61e2c9fddacdfe9778c23322c8f4b3fcd68d74243
+    args: [-u, "{url}/", -f, json, -o, /out/wapiti-all.json, --flush-session, -m, all, -d, "10",
+           --max-scan-time, "5400", --max-attack-time, "1200"]
+    output: wapiti-all.json
+    format: wapiti
+    estimate: 30m
+    timeout: 1h45m
+    rule: SCN206
+    domain: web
+    techniques: [T1190]
+    solution: "Fix the parameter named: parameterise SQL, encode output, never pass input to a shell or a file path, allow-list redirects."
+    licence: GPL-2.0 (run as its own container, not linked)
+    url: https://github.com/wapiti-scanner/wapiti
+
+  - name: nmap-vuln
+    mode: ultra
+    target: web
+    image: instrumentisto/nmap:7.95@sha256:3cca6ece8de5a571c956022ec6c2cf343da8c4416fa36e1891e8c33623cfc845 # community image, Nmap 7.95
+    args: [--unprivileged, -sT, -sV, -Pn, -p-, --script, vuln, -oX, /out/nmap.xml, "{host}"]
+    output: nmap.xml
+    format: nmap
+    estimate: 15m
+    timeout: 1h
+    rule: SCN209
+    domain: web
+    techniques: [T1190]
+    solution: "Close the ports the business does not use and patch the services Nmap's scripts flag."
+    licence: Nmap Public Source License (run as its own container, not linked)
+    url: https://nmap.org

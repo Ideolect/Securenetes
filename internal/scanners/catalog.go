@@ -79,7 +79,13 @@ const (
 	SARIF  = "sarif"  // SARIF 2.1.0 (most code, key, dependency and IaC scanners)
 	Nuclei = "nuclei" // nuclei JSON lines
 	ZAP    = "zap"    // OWASP ZAP traditional JSON report
+	Wapiti = "wapiti" // Wapiti JSON report
+	Nikto  = "nikto"  // Nikto JSON report
+	Sqlmap = "sqlmap" // sqlmap's --results-file CSV (only injection points sqlmap confirmed)
+	Nmap   = "nmap"   // Nmap XML
 )
+
+var formats = map[string]bool{SARIF: true, Nuclei: true, ZAP: true, Wapiti: true, Nikto: true, Sqlmap: true, Nmap: true}
 
 // Asset is data a scanner needs that is not in its image (templates, rules), fetched once from a pinned git tag
 // and mounted read-only. The scanner itself never needs the internet for it.
@@ -112,6 +118,9 @@ type Scanner struct {
 	// Rotate puts the scanner in the daily pool: core scanners always run first, then the pool in an order that
 	// changes every day, as far as the mode's time allows. A tool left out today leads the line on another day.
 	Rotate bool `yaml:"rotate"`
+	// Files names what a repo scanner reads (file name patterns, e.g. "*.go"); with none of them in the folder it
+	// is skipped as "nothing of its kind here" instead of failing on an empty input.
+	Files []string `yaml:"files"`
 
 	mode     Mode
 	estimate time.Duration
@@ -144,7 +153,7 @@ var Domains = map[string]bool{"code": true, "deps": true, "web": true, "kubernet
 
 var holders = map[string]map[string]bool{
 	Repo: {"{src}": true, "{out}": true, "{assets}": true},
-	Web:  {"{url}": true, "{out}": true, "{assets}": true},
+	Web:  {"{url}": true, "{host}": true, "{out}": true, "{assets}": true},
 }
 
 // check refuses an entry that could run unpinned code, write outside its folder, outlive its mode or leave a
@@ -166,11 +175,12 @@ func (s *Scanner) check() error {
 	if !imageRe.MatchString(s.Image) {
 		return bad("image must be pinned as name:tag@sha256:<digest>")
 	}
-	if s.Format != SARIF && s.Format != Nuclei && s.Format != ZAP {
-		return bad("format must be sarif, nuclei or zap")
+	if !formats[s.Format] {
+		return bad("format %q is not one Securenetes reads", s.Format)
 	}
-	if s.Output != "-" && (s.Output == "" || strings.ContainsAny(s.Output, "/\\") || strings.HasPrefix(s.Output, ".")) {
-		return bad("output must be a plain file name, or - for what the scanner prints")
+	if s.Output != "-" && (s.Output == "" || strings.Contains(s.Output, "..") || strings.HasPrefix(s.Output, "/") ||
+		strings.Contains(s.Output, "\\")) {
+		return bad("output must be a path inside the output folder (a * may stand for one folder), or - for what the scanner prints")
 	}
 	if s.OutMount == "" {
 		s.OutMount = "/out"
@@ -222,6 +232,11 @@ func (s *Scanner) check() error {
 	}
 	if strings.TrimSpace(s.Solution) == "" || s.Licence == "" || !strings.HasPrefix(s.URL, "https://") {
 		return bad("solution, licence and an https url are required")
+	}
+	for _, f := range s.Files {
+		if _, err := filepath.Match(f, "x"); err != nil || strings.Contains(f, "/") || s.Target != Repo {
+			return bad("files are file name patterns (no /) and only for repo scanners")
+		}
 	}
 	if a := s.Asset; a != nil {
 		if !strings.HasPrefix(a.Git, "https://") || !refRe.MatchString(a.Ref) || strings.HasPrefix(a.Ref, "-") ||

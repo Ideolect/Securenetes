@@ -104,8 +104,11 @@ func buildReport(found []rules.Finding, k8sPaths []string, locked map[string]boo
 		df := dash.Finding{Rule: f.RuleID, Title: dash.Trim(f.Title), Severity: f.Severity,
 			Resource: dash.Trim(f.Resource), Solution: dash.Trim(f.Solution), Domain: domainOf(f.RuleID),
 			Fixable: f.Fixable, Techniques: tech[f.RuleID]}
-		if d := scanners.DomainOf(f.RuleID); d != "" { // a scanner's lead: its own area and techniques, not proven yet
+		if d := scanners.DomainOf(f.RuleID); d != "" { // a scanner's: its own area and techniques, a lead until proven
 			df.Domain, df.Techniques, df.Proof = d, scanners.TechniquesOf(f.RuleID), "lead"
+			if strings.HasPrefix(f.Detail, scanners.ProvenPrefix) {
+				df.Proof = "proven"
+			}
 		}
 		r.Findings = append(r.Findings, df)
 	}

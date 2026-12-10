@@ -36,6 +36,8 @@ type Plan struct {
 	Cache   string    // where pinned assets are kept between checks
 	HostNet bool      // repo scanners that need the internet use the host network (a proxy on 127.0.0.1)
 	Day     time.Time // which day's pool order to use (zero: today)
+	Prover  *Prover   // proves web leads on the mirror (nil: they stay leads)
+	Only    []string  // run only these scanners (by name); empty runs the whole mode
 	Log     io.Writer
 }
 
@@ -47,6 +49,7 @@ type Run struct {
 	Status  string        `json:"status"` // done | failed | skipped
 	Leads   int           `json:"leads"`
 	Took    time.Duration `json:"took_ns"`
+	Proven  int           `json:"proven,omitempty"` // leads the mirror proved
 	Note    string        `json:"note,omitempty"`
 }
 
@@ -93,7 +96,14 @@ func (c *Catalog) Jobs(p Plan) ([]Job, time.Duration) {
 	if day.IsZero() {
 		day = time.Now()
 	}
+	only := map[string]bool{}
+	for _, n := range p.Only {
+		only[n] = true
+	}
 	for _, s := range c.Order(p.Mode, day) {
+		if len(only) > 0 && !only[s.Name] {
+			continue
+		}
 		switch s.Target {
 		case Repo:
 			for _, d := range p.Src {
@@ -144,6 +154,7 @@ func (c *Catalog) Execute(ctx context.Context, p Plan) (*Result, error) {
 	res := &Result{Mode: p.Mode, Estimate: est}
 	budget := p.Mode.Cap()
 	start := time.Now()
+	proved := map[string]string{} // kind, app, path, param -> evidence, so a lead two scanners report is proved once
 	ctx, cancel := context.WithTimeout(ctx, budget)
 	defer cancel()
 	for _, j := range jobs {
@@ -158,6 +169,11 @@ func (c *Catalog) Execute(ctx context.Context, p Plan) (*Result, error) {
 			res.Runs = append(res.Runs, r)
 			continue
 		}
+		if j.Scanner.Target == Repo && len(j.Scanner.Files) > 0 && !hasFiles(j.Target, j.Scanner.Files) {
+			r.Status, r.Note = "skipped", "nothing of its kind here ("+strings.Join(j.Scanner.Files, ", ")+")"
+			res.Runs = append(res.Runs, r)
+			continue
+		}
 		limit := min(j.Scanner.timeout, left)
 		fmt.Fprintf(p.Log, "%s: %s on %s (up to %s)\n", p.Mode, j.Scanner.Name, j.Name, limit.Round(time.Second))
 		t0 := time.Now()
@@ -167,6 +183,9 @@ func (c *Catalog) Execute(ctx context.Context, p Plan) (*Result, error) {
 			r.Status, r.Note = "failed", err.Error()
 		} else {
 			r.Status, r.Leads = "done", len(leads)
+			if j.Scanner.Target == Web && p.Prover != nil {
+				r.Proven = proveAll(ctx, p.Prover, j.Target, leads, proved)
+			}
 			fs := j.Scanner.Findings(leads, j.Name)
 			if j.Scanner.Target == Web { // name the company's app, not its address inside the mirror
 				short := strings.TrimSuffix(strings.TrimSuffix(j.Target, ":80"), ":443") // scanners drop default ports
@@ -185,6 +204,34 @@ func (c *Catalog) Execute(ctx context.Context, p Plan) (*Result, error) {
 	res.Findings = dedupe(res.Findings)
 	res.Took = time.Since(start)
 	return res, nil
+}
+
+// MaxProofs caps the leads one check tries to prove.
+const MaxProofs = 100
+
+// proveAll asks the prover about every provable lead of one web run and marks the ones it proved.
+func proveAll(ctx context.Context, pr *Prover, base string, leads []Lead, done map[string]string) int {
+	n := 0
+	for i := range leads {
+		l := &leads[i]
+		if l.Kind == "" {
+			continue
+		}
+		k := strings.Join([]string{l.Kind, base, l.Path, l.Param}, "\x00")
+		ev, seen := done[k]
+		if !seen {
+			if len(done) >= MaxProofs || ctx.Err() != nil {
+				continue
+			}
+			ev = pr.Prove(ctx, base, *l)
+			done[k] = ev
+		}
+		if ev != "" {
+			l.Proven = ev
+			n++
+		}
+	}
+	return n
 }
 
 // dedupe keeps one finding per lead and place when a deeper scanner reports what a quicker one already did (the
@@ -240,6 +287,9 @@ func (c *Catalog) runOne(ctx context.Context, p Plan, j Job, limit time.Duration
 	case Web:
 		args = append(args, "--network", p.Net)
 		repl["{url}"] = j.Target
+		if u, err := url.Parse(j.Target); err == nil {
+			repl["{host}"] = u.Hostname()
+		}
 	}
 	if s.Asset != nil {
 		dir, err := fetchAsset(ctx, p.Cache, s.Asset)
@@ -281,7 +331,10 @@ func (c *Catalog) runOne(ctx context.Context, p Plan, j Job, limit time.Duration
 			err = errors.New("printed nothing")
 		}
 	} else {
-		raw, err = os.ReadFile(filepath.Join(out, s.Output))
+		raw, err = readOutput(out, s.Output)
+		if err != nil && s.Format == Sqlmap && runErr == nil {
+			return nil, nil // sqlmap writes a log only for a target it could inject: none means none found
+		}
 	}
 	if err != nil {
 		msg := strings.TrimSpace(tail.String())
@@ -294,9 +347,71 @@ func (c *Catalog) runOne(ctx context.Context, p Plan, j Job, limit time.Duration
 		return nil, fmt.Errorf("no output (%v): %s", err, clean(msg, 300))
 	}
 	if s.Format == Nuclei && len(bytes.TrimSpace(raw)) == 0 {
+		// nuclei writes nothing when it finds nothing, and also when it dies: only a clean exit counts as "none"
+		if runErr != nil || bytes.Contains(tail.Bytes(), []byte("FTL")) {
+			return nil, fmt.Errorf("%v: %s", runErr, clean(lastRunes(tail.String(), 300), 300))
+		}
 		return nil, nil
 	}
 	return Parse(s.Format, raw)
+}
+
+// hasFiles reports whether a folder holds a file whose name matches one of the patterns (vendored and VCS folders
+// are not searched; the walk stops after 200,000 entries).
+func hasFiles(root string, patterns []string) bool {
+	found, seen := false, 0
+	_ = filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+		seen++
+		if err != nil || found || seen > 200000 {
+			return filepath.SkipAll
+		}
+		if d.IsDir() {
+			switch d.Name() {
+			case ".git", "node_modules", "vendor", ".securenetes":
+				if path != root {
+					return filepath.SkipDir
+				}
+			}
+			return nil
+		}
+		for _, p := range patterns {
+			if ok, _ := filepath.Match(p, d.Name()); ok {
+				found = true
+				return filepath.SkipAll
+			}
+		}
+		return nil
+	})
+	return found
+}
+
+func lastRunes(s string, n int) string {
+	s = strings.TrimSpace(s)
+	if r := []rune(s); len(r) > n {
+		return string(r[len(r)-n:])
+	}
+	return s
+}
+
+// readOutput reads the scanner's report; a * in its name (e.g. */log for one folder per target) joins every match.
+func readOutput(dir, name string) ([]byte, error) {
+	if !strings.Contains(name, "*") {
+		return os.ReadFile(filepath.Join(dir, name))
+	}
+	m, err := filepath.Glob(filepath.Join(dir, name))
+	if err != nil || len(m) == 0 {
+		return nil, fmt.Errorf("no file matches %s", name)
+	}
+	sort.Strings(m)
+	var all []byte
+	for _, f := range m {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			return nil, err
+		}
+		all = append(append(all, b...), '\n')
+	}
+	return all, nil
 }
 
 // capped keeps what a scanner prints, up to max bytes.

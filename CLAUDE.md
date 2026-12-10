@@ -64,12 +64,12 @@ Do not ask him to repeat these points.
 - AWS (`internal/aws`, `prove/aws.go`): `collect aws` reads an account read-only (no secrets), 17 rules; `prove` rebuilds
   it in an AWS API twin (LocalStack 4.14.0, no network), runs the real heal script (AWS CLI), reads it back with the same
   collector, integrity gate. Config-level proof; live account NOT RUN yet. Not yet: GCP, Azure, AD, Windows hosts.
-- `sweep`/`on --mode normal|deep|ultra` (15m/1h/6h): pinned scanners in turn, web ones on the mirror only; finding = lead.
+- `sweep`/`on --mode normal|deep|ultra` (15m/1h/6h): pinned scanners, web on mirror only; proven = own payload's canary.
 - AI hunters (`hunt`, `on`): parallel LLM attackers, mirror only; a claim counts only if re-run and the canary shows;
   then heal, re-attack, replay without a model (`internal/agent`, Securenetes AI). Live model NOT RUN yet.
 - `verify`/`respond --twin-context sn-mirror`: a real API server (`tools/mirror-plane.sh`, Pod Security "restricted",
   Tetragon/KubeArmor CRDs) judges every fix and runtime policy; `respond` also quarantines, WAFs and plans respawns.
-- Anything not yet tested on a real system must say so; never claim it works.
+  Anything not yet tested on a real system must say so; never claim it works.
 
 ## Plans
 
@@ -95,6 +95,6 @@ Do not ask him to repeat these points.
 - **Go only. One plugin = one Go binary** (`cmd/`, `internal/`, `go.mod`; `ARCHITECTURE.md`); the Python engine was
   ported at parity (3,719 findings, golden files) and deleted: never add Python back. Every domain is a pack
   (`internal/pack`); gate, control-plane API, billing and the Action's PR comment are the same binary.
-- Reply to the founder in Hinglish. Product depth comes before the trademark. Auto-fix only when safe (e.g. same-major dependency bumps); destructive actions need approval.
+- Reply to the founder in Hinglish (short in chat, never short in the work). Product depth comes before the trademark. Auto-fix only when safe (e.g. same-major dependency bumps); destructive actions need approval.
 - Run `gofmt -l cmd internal` (must be empty), `go vet ./...` and `go test ./...` before every push; CI must be
   green. Real mirror: `tools/mirror-plane.sh start` then `SN_MIRROR_CONTEXT=sn-mirror SN_DOCKER_MIRROR=1 go test ./...`.

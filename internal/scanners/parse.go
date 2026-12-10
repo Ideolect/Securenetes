@@ -3,9 +3,12 @@ package scanners
 import (
 	"bufio"
 	"bytes"
+	"encoding/csv"
 	"encoding/json"
+	"encoding/xml"
 	"fmt"
 	"html"
+	"net/url"
 	"regexp"
 	"sort"
 	"strconv"
@@ -23,6 +26,13 @@ type Lead struct {
 	Fix      string // what the scanner says fixes it (may be empty)
 	Ref      string // the scanner's https reference for it (may be empty)
 	Count    int    // how many places (one lead per id and place group)
+
+	// Where the attack went in, for the mirror to prove it (web leads only).
+	Kind   string // sql, xss, file, exec, redirect ("" when the mirror has no proof for this kind yet)
+	Method string
+	Path   string
+	Param  string
+	Proven string // the mirror's evidence, once it proved the lead ("" while it is a lead)
 }
 
 // What a lead may keep: never a snippet, a request, a response or anything that looks like a key.
@@ -108,6 +118,14 @@ func Parse(format string, raw []byte) ([]Lead, error) {
 		leads, err = parseNuclei(raw)
 	case ZAP:
 		leads, err = parseZAP(raw)
+	case Wapiti:
+		leads, err = parseWapiti(raw)
+	case Nikto:
+		leads, err = parseNikto(raw)
+	case Sqlmap:
+		leads, err = parseSqlmap(raw)
+	case Nmap:
+		leads, err = parseNmap(raw)
 	default:
 		return nil, fmt.Errorf("unknown format %q", format)
 	}
@@ -273,10 +291,11 @@ func parseNuclei(raw []byte) ([]Lead, error) {
 			Matcher  string `json:"matcher-name"`
 			Matched  string `json:"matched-at"`
 			Info     struct {
-				Name        string `json:"name"`
-				Severity    string `json:"severity"`
-				Remediation string `json:"remediation"`
-				Reference   any    `json:"reference"`
+				Name        string   `json:"name"`
+				Severity    string   `json:"severity"`
+				Remediation string   `json:"remediation"`
+				Reference   any      `json:"reference"`
+				Tags        []string `json:"tags"`
 			} `json:"info"`
 		}
 		if err := json.Unmarshal(line, &r); err != nil {
@@ -292,14 +311,46 @@ func parseNuclei(raw []byte) ([]Lead, error) {
 		default:
 			sev = "info"
 		}
-		out = append(out, Lead{ID: cleanID(r.Template, 120), Name: clean(name, 200), Severity: sev,
-			Where: clean(r.Matched, 300), Fix: clean(r.Info.Remediation, 300)})
+		l := Lead{ID: cleanID(r.Template, 120), Name: clean(name, 200), Severity: sev,
+			Where: clean(r.Matched, 300), Fix: clean(r.Info.Remediation, 300)}
+		l.Kind, l.Method, l.Path, l.Param = kindFromTags(r.Info.Tags, r.Matched)
+		out = append(out, l)
 	}
 	if err := sc.Err(); err != nil {
 		return nil, fmt.Errorf("nuclei: %v", err)
 	}
 	return out, nil
 }
+
+// nuclei tags the mirror can prove, and the query parameter the template attacked.
+var tagKind = map[string]string{"lfi": "file", "traversal": "file", "sqli": "sql", "xss": "xss", "rce": "exec",
+	"cmdi": "exec", "command-injection": "exec", "redirect": "redirect", "open-redirect": "redirect"}
+
+func kindFromTags(tags []string, matched string) (kind, method, path, param string) {
+	for _, t := range tags {
+		if k := tagKind[strings.ToLower(t)]; k != "" {
+			kind = k
+			break
+		}
+	}
+	u, err := url.Parse(matched)
+	if kind == "" || err != nil {
+		return "", "", "", ""
+	}
+	keys := make([]string, 0, len(u.Query()))
+	for k := range u.Query() {
+		keys = append(keys, k)
+	}
+	if len(keys) != 1 { // the attacked parameter is known only when the URL has exactly one
+		return "", "", "", ""
+	}
+	return kind, "GET", u.Path, keys[0]
+}
+
+// ZAP plugin ids the mirror can prove.
+var zapKind = map[string]string{"40018": "sql", "40019": "sql", "40020": "sql", "40021": "sql", "40022": "sql",
+	"40024": "sql", "40027": "sql", "40012": "xss", "40014": "xss", "40026": "xss", "6": "file", "90020": "exec",
+	"20019": "redirect"}
 
 func parseZAP(raw []byte) ([]Lead, error) {
 	var doc struct {
@@ -345,8 +396,14 @@ func parseZAP(raw []byte) ([]Lead, error) {
 					where += " (" + in.Param + ")"
 				}
 			}
-			out = append(out, Lead{ID: cleanID(id, 120), Name: clean(a.Name, 200), Severity: sev,
-				Where: clean(where, 300), Fix: clean(a.Solution, 300), Count: max(len(a.Instances), 1)})
+			l := Lead{ID: cleanID(id, 120), Name: clean(a.Name, 200), Severity: sev,
+				Where: clean(where, 300), Fix: clean(a.Solution, 300), Count: max(len(a.Instances), 1)}
+			if k := zapKind[a.PluginID]; k != "" && len(a.Instances) > 0 && a.Instances[0].Param != "" {
+				if u, err := url.Parse(a.Instances[0].URI); err == nil {
+					l.Kind, l.Method, l.Path, l.Param = k, a.Instances[0].Method, u.Path, a.Instances[0].Param
+				}
+			}
+			out = append(out, l)
 		}
 	}
 	return out, nil
@@ -373,9 +430,179 @@ func (s *Scanner) Findings(leads []Lead, where string) []rules.Finding {
 			fix += " (" + l.Ref + ")"
 		}
 		fix = clean(fix, 580)
+		detail := "reported by " + s.Name + "; a lead until the mirror proves it"
+		if l.Proven != "" {
+			detail = clean(ProvenPrefix+l.Proven+" (reported by "+s.Name+")", 580)
+		}
 		out = append(out, rules.Finding{RuleID: s.Rule, Severity: l.Severity, Resource: clean(res, 580),
-			Title:  clean(s.Name+": "+l.ID+" "+l.Name, 580),
-			Detail: "reported by " + s.Name + "; a lead until the mirror proves it", Solution: fix, Source: s.Name})
+			Title: clean(s.Name+": "+l.ID+" "+l.Name, 580), Detail: detail, Solution: fix, Source: s.Name})
 	}
 	return out
+}
+
+// wapiti's categories and what the mirror can prove of each.
+var wapitiKind = map[string]string{"SQL Injection": "sql", "Blind SQL Injection": "sql",
+	"Reflected Cross Site Scripting": "xss", "Stored Cross Site Scripting": "xss", "Path Traversal": "file",
+	"Command execution": "exec", "Open Redirect": "redirect"}
+
+func parseWapiti(raw []byte) ([]Lead, error) {
+	var doc struct {
+		Class map[string]struct {
+			Sol string            `json:"sol"`
+			Ref map[string]string `json:"ref"`
+		} `json:"classifications"`
+		Vulns map[string][]struct {
+			Method string `json:"method"`
+			Path   string `json:"path"`
+			Info   string `json:"info"`
+			Level  int    `json:"level"`
+			Param  string `json:"parameter"`
+			Module string `json:"module"`
+		} `json:"vulnerabilities"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		return nil, fmt.Errorf("wapiti: %v", err)
+	}
+	level := map[int]string{4: "critical", 3: "high", 2: "medium", 1: "low"}
+	names := make([]string, 0, len(doc.Vulns))
+	for n := range doc.Vulns {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	var out []Lead
+	for _, n := range names {
+		for _, v := range doc.Vulns[n] {
+			sev, ok := level[v.Level]
+			if !ok {
+				sev = "info"
+			}
+			where := strings.TrimSpace(v.Method + " " + v.Path)
+			if v.Param != "" {
+				where += " (" + v.Param + ")"
+			}
+			l := Lead{ID: cleanID("wapiti-"+v.Module, 120), Name: clean(n+": "+v.Info, 200), Severity: sev,
+				Where: clean(where, 300), Fix: clean(doc.Class[n].Sol, 300), Kind: wapitiKind[n],
+				Method: v.Method, Path: v.Path, Param: v.Param}
+			out = append(out, l)
+		}
+	}
+	return out, nil
+}
+
+func parseNikto(raw []byte) ([]Lead, error) {
+	var doc []struct {
+		Host  string `json:"host"`
+		Port  string `json:"port"`
+		Vulns []struct {
+			ID     string `json:"id"`
+			Ref    string `json:"references"`
+			Method string `json:"method"`
+			URL    string `json:"url"`
+			Msg    string `json:"msg"`
+		} `json:"vulnerabilities"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		return nil, fmt.Errorf("nikto: %v", err)
+	}
+	var out []Lead
+	for _, h := range doc {
+		for _, v := range h.Vulns {
+			l := Lead{ID: cleanID("nikto-"+v.ID, 120), Name: clean(v.Msg, 240), Severity: "low",
+				Where: clean(strings.TrimSpace(v.Method+" "+v.URL), 300)}
+			if strings.HasPrefix(v.Ref, "https://") {
+				l.Ref = clean(v.Ref, 250)
+			}
+			out = append(out, l)
+		}
+	}
+	return out, nil
+}
+
+var sqlTechniques = map[rune]string{'B': "boolean-based blind", 'E': "error-based", 'S': "stacked queries",
+	'T': "time-based blind", 'U': "UNION query", 'Q': "inline query"}
+
+// parseSqlmap reads sqlmap's --results-file: one row per injection point sqlmap confirmed with its own requests.
+func parseSqlmap(raw []byte) ([]Lead, error) {
+	rows, err := csv.NewReader(bytes.NewReader(raw)).ReadAll()
+	if err != nil {
+		return nil, fmt.Errorf("sqlmap: %v", err)
+	}
+	var out []Lead
+	for i, r := range rows {
+		if i == 0 || len(r) < 4 || r[2] == "" {
+			continue // the header, or a target with no injection
+		}
+		var tech []string
+		for _, c := range r[3] {
+			if t := sqlTechniques[c]; t != "" {
+				tech = append(tech, t)
+			}
+		}
+		l := Lead{ID: "sqlmap-sqli", Name: clean("SQL injection confirmed by sqlmap ("+strings.Join(tech, ", ")+")", 240),
+			Severity: "critical", Where: clean(r[1]+" "+r[0]+" ("+r[2]+")", 300), Kind: "sql", Method: r[1], Param: r[2],
+			Fix: "Use parameterised queries (prepared statements) for this parameter; never build SQL from input."}
+		if u, err := url.Parse(r[0]); err == nil {
+			l.Path = u.Path
+		}
+		out = append(out, l)
+	}
+	return out, nil
+}
+
+func parseNmap(raw []byte) ([]Lead, error) {
+	var doc struct {
+		Hosts []struct {
+			Addr []struct {
+				Addr string `xml:"addr,attr"`
+			} `xml:"address"`
+			Names []struct {
+				Name string `xml:"name,attr"`
+			} `xml:"hostnames>hostname"`
+			Ports []struct {
+				Proto string `xml:"protocol,attr"`
+				Port  string `xml:"portid,attr"`
+				State struct {
+					State string `xml:"state,attr"`
+				} `xml:"state"`
+				Service struct {
+					Name    string `xml:"name,attr"`
+					Product string `xml:"product,attr"`
+					Version string `xml:"version,attr"`
+				} `xml:"service"`
+				Scripts []struct {
+					ID     string `xml:"id,attr"`
+					Output string `xml:"output,attr"`
+				} `xml:"script"`
+			} `xml:"ports>port"`
+		} `xml:"host"`
+	}
+	if err := xml.Unmarshal(raw, &doc); err != nil {
+		return nil, fmt.Errorf("nmap: %v", err)
+	}
+	var out []Lead
+	for _, h := range doc.Hosts {
+		host := ""
+		if len(h.Names) > 0 {
+			host = h.Names[0].Name
+		} else if len(h.Addr) > 0 {
+			host = h.Addr[0].Addr
+		}
+		for _, p := range h.Ports {
+			if p.State.State != "open" {
+				continue
+			}
+			where := clean(fmt.Sprintf("%s:%s/%s", host, p.Port, p.Proto), 120)
+			svc := strings.TrimSpace(p.Service.Name + " " + p.Service.Product + " " + p.Service.Version)
+			out = append(out, Lead{ID: "nmap-open-port", Name: clean("open port: "+svc, 200), Severity: "info", Where: where,
+				Fix: "Close the port if the business does not use it; otherwise allow it only from the hosts that need it."})
+			for _, sc := range p.Scripts {
+				if !strings.Contains(sc.Output, "VULNERABLE") || strings.Contains(sc.Output, "NOT VULNERABLE") {
+					continue
+				}
+				out = append(out, Lead{ID: cleanID("nmap-"+sc.ID, 120), Name: clean(firstLine(strings.TrimSpace(sc.Output)), 200),
+					Severity: "high", Where: where, Fix: "Patch or reconfigure the service the script names."})
+			}
+		}
+	}
+	return out, nil
 }

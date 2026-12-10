@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	crand "crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -89,10 +91,10 @@ func mins(d time.Duration) string {
 // cmdSweep runs the open-source scanners of a mode one after another: normal up to 15 minutes, deep up to an
 // hour, ultra up to six. Web scanners attack the company's apps rebuilt in the mirror, never the real ones.
 func cmdSweep(c *ctx, args []string) (int, error) {
-	o, err := parse(spec{bools: []string{"plan", "push", "push-dry-run", "json", "no-apps"}, lists: []string{"app"},
+	o, err := parse(spec{bools: []string{"plan", "push", "push-dry-run", "json", "no-apps"}, lists: []string{"app", "only"},
 		strs:   map[string]string{"mode": "normal", "source": "", "out": "", "docker": ""},
 		choice: map[string][]string{"mode": {"normal", "deep", "ultra"}}, short: map[string]string{"-o": "--out"},
-		minPos: 1, usage: "securenetes sweep PATH... [--mode normal|deep|ultra] [--app IMAGE[=PORT]]... [--plan] [--push|--push-dry-run]"},
+		minPos: 1, usage: "securenetes sweep PATH... [--mode normal|deep|ultra] [--app IMAGE[=PORT]]... [--only NAME...] [--plan] [--push|--push-dry-run]"},
 		args, nil)
 	if err != nil {
 		return 0, err
@@ -127,7 +129,16 @@ func cmdSweep(c *ctx, args []string) (int, error) {
 		}
 	}
 	plan := scanners.Plan{Mode: mode, Src: o.pos, Cache: cacheDir(), HostNet: os.Getenv("SN_SCANNER_HOSTNET") == "1",
-		Log: c.stderr}
+		Log: c.stderr, Only: o.l["only"]}
+	for _, n := range plan.Only {
+		known := false
+		for _, s := range cat.For(mode) {
+			known = known || s.Name == n
+		}
+		if !known {
+			return 0, usageErr(fmt.Sprintf("--only %s: no scanner of that name runs in %s mode (see --plan)", n, mode))
+		}
+	}
 	for i, a := range apps {
 		plan.Apps = append(plan.Apps, scanners.App{Name: a.Name, URL: fmt.Sprintf("http://app-%d:%d", i+1, a.Port)})
 	}
@@ -210,14 +221,22 @@ func runSweep(c *ctx, cat *scanners.Catalog, plan scanners.Plan, apps []webApp, 
 		}
 		defer m.Close()
 		plan.Net = m.Net
+		// every app's mirror copy holds a canary only it has: a file or command lead is proven when it prints it
+		pr := &scanners.Prover{Docker: m.Command(), Net: m.Net, Canary: "sn-canary-" + randToken(), CanaryPath: "/etc/sn-canary",
+			Sqlmap: scanners.ProofSqlmap}
 		for i, a := range apps {
-			u, err := m.StartApp(fmt.Sprintf("app-%d", i+1), a.Image, a.Port)
+			alias := fmt.Sprintf("app-%d", i+1)
+			u, err := m.StartApp(alias, a.Image, a.Port)
 			if err != nil {
 				fmt.Fprintf(c.stderr, "mirror: %s left out: %v\n", a.Name, err)
 				continue
 			}
+			if err := m.Plant(alias, pr.CanaryPath, pr.Canary); err != nil {
+				fmt.Fprintf(c.stderr, "mirror: %s: %v (its leads stay leads)\n", a.Name, err)
+			}
 			plan.Apps = append(plan.Apps, scanners.App{Name: a.Name, URL: u})
 		}
+		plan.Prover = pr
 	}
 	res, err := cat.Execute(context.Background(), plan)
 	if err != nil {
@@ -225,6 +244,12 @@ func runSweep(c *ctx, cat *scanners.Catalog, plan scanners.Plan, apps []webApp, 
 	}
 	res.Took = time.Since(start) // what the company waited: rebuilding the apps in the mirror included
 	return res, nil
+}
+
+func randToken() string {
+	b := make([]byte, 8)
+	_, _ = crand.Read(b)
+	return hex.EncodeToString(b)
 }
 
 func sevRank(s string) int {
@@ -249,7 +274,9 @@ func sweepMarkdown(r *scanners.Result) string {
 		case "failed":
 			failed++
 		case "skipped":
-			skipped++
+			if strings.HasPrefix(run.Note, "no time left") {
+				skipped++
+			}
 		}
 	}
 	switch {
@@ -262,8 +289,14 @@ func sweepMarkdown(r *scanners.Result) string {
 		b.WriteString("SOLUTION: nothing to fix: no scanner reported a lead.\n\n")
 	}
 	fmt.Fprintf(&b, "## Securenetes %s check: took %s (estimate %s, at most %s)\n\n", r.Mode, mins(r.Took), mins(r.Estimate), mins(r.Mode.Cap()))
-	fmt.Fprintf(&b, "%d critical, %d high, %d medium, %d low, %d info. Leads are what a scanner reported; the mirror proves them before they count as healed.\n",
-		count["critical"], count["high"], count["medium"], count["low"], count["info"])
+	proven := 0
+	for _, f := range r.Findings {
+		if strings.HasPrefix(f.Detail, scanners.ProvenPrefix) {
+			proven++
+		}
+	}
+	fmt.Fprintf(&b, "%d critical, %d high, %d medium, %d low, %d info. **%d proven on the mirror** (Securenetes attacked the app's mirror copy again with its own payloads and saw its own canary, marker or answer come back); the rest are leads a scanner reported.\n",
+		count["critical"], count["high"], count["medium"], count["low"], count["info"], proven)
 	if failed+skipped > 0 {
 		fmt.Fprintf(&b, "\n%d scanner runs failed and %d did not fit in the time budget: see the table. A scanner that did not run found nothing, it did not clear anything.\n", failed, skipped)
 	}
@@ -273,16 +306,30 @@ func sweepMarkdown(r *scanners.Result) string {
 		switch run.Status {
 		case "done":
 			res = fmt.Sprintf("%d leads", run.Leads)
+			if run.Proven > 0 {
+				res += fmt.Sprintf(", %d proven", run.Proven)
+			}
 		case "failed", "skipped":
 			res = run.Status + ": " + strings.ReplaceAll(run.Note, "|", "/")
 		}
 		fmt.Fprintf(&b, "| %s | %s | %s | %s | %s |\n", run.Scanner, run.Mode, strings.ReplaceAll(run.Target, "|", "/"), res, mins(run.Took))
 	}
 	if len(r.Findings) > 0 {
-		b.WriteString("\n| Severity | Lead | Where | Fix |\n|---|---|---|---|\n")
 		esc := strings.NewReplacer("|", "/", "\n", " ")
+		if proven > 0 {
+			b.WriteString("\n### Proven on the mirror\n\n| Severity | Bug | Where | Proof | Fix |\n|---|---|---|---|---|\n")
+			for _, f := range r.Findings {
+				if ev, ok := strings.CutPrefix(f.Detail, scanners.ProvenPrefix); ok {
+					fmt.Fprintf(&b, "| %s | %s | %s | %s | %s |\n", f.Severity, esc.Replace(f.Title), esc.Replace(f.Resource),
+						esc.Replace(ev), esc.Replace(f.Solution))
+				}
+			}
+		}
+		b.WriteString("\n### Leads\n\n| Severity | Lead | Where | Fix |\n|---|---|---|---|\n")
 		for _, f := range r.Findings {
-			fmt.Fprintf(&b, "| %s | %s | %s | %s |\n", f.Severity, esc.Replace(f.Title), esc.Replace(f.Resource), esc.Replace(f.Solution))
+			if !strings.HasPrefix(f.Detail, scanners.ProvenPrefix) {
+				fmt.Fprintf(&b, "| %s | %s | %s | %s |\n", f.Severity, esc.Replace(f.Title), esc.Replace(f.Resource), esc.Replace(f.Solution))
+			}
 		}
 	}
 	return b.String()

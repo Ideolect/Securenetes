@@ -41,7 +41,7 @@ type Finding struct {
 	Domain     string   `json:"domain"` // kubernetes, cicd, deps, host, network, aws, code, web
 	Fixable    bool     `json:"fixable"`
 	Techniques []string `json:"techniques,omitempty"` // ATT&CK ids this hole opens
-	Proof      string   `json:"proof,omitempty"`      // "lead": a scanner reported it and the mirror has not proven it yet
+	Proof      string   `json:"proof,omitempty"`      // "lead": a scanner reported it; "proven": the mirror proved it
 }
 
 // Node of the attack graph.
@@ -166,8 +166,8 @@ func (r Report) Check() error {
 				return err
 			}
 		}
-		if f.Proof != "" && f.Proof != "lead" {
-			return fmt.Errorf("finding %d: proof must be lead or left out", i+1)
+		if f.Proof != "" && f.Proof != "lead" && f.Proof != "proven" {
+			return fmt.Errorf("finding %d: proof must be lead, proven or left out", i+1)
 		}
 		if len(f.Techniques) > 20 {
 			return fmt.Errorf("finding %d: too many techniques", i+1)

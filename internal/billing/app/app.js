@@ -300,6 +300,7 @@
     if (f.fixable) chips.append(el("span", "chip fix", "heals automatically"));
     if (locked) chips.append(el("span", "chip locked", "locked"));
     if (f.proof === "lead") chips.append(el("span", "chip lead", "lead: a scanner reported it, the mirror proves it next"));
+    if (f.proof === "proven") chips.append(el("span", "chip proven", "proven on the mirror"));
     (f.techniques || []).forEach(t => chips.append(el("span", "chip mono", t)));
     body.append(chips);
     row.append(sev, body);
