@@ -95,7 +95,7 @@
     const all = { critical: 0, high: 0, locked: 0, sources: S.sources.length };
     S.sources.forEach(s => { all.critical += s.counts.critical; all.high += s.counts.high; all.locked += s.locked; });
     const post = clear($("posture"));
-    [["crit", all.critical, "critical holes open"], ["hi", all.high, "high holes open"], ["ok", all.locked, "holes locked shut"],
+    [["crit", all.critical, "critical bugs open"], ["hi", all.high, "high bugs open"], ["ok", all.locked, "bugs locked shut"],
      ["", all.sources, all.sources === 1 ? "repo or cluster watched" : "repos and clusters watched"]].forEach(([c, v, l]) => {
       const d = el("div", c); d.append(el("b", "num", String(v)), el("span", "", l)); post.append(d);
     });
@@ -117,7 +117,7 @@
       SEV.forEach(k => { if (s.counts[k]) { const i = el("i", "c-" + k); i.style.width = (100 * s.counts[k] / t) + "%"; i.title = s.counts[k] + " " + k; bar.append(i); } });
       const tally = el("div", "tally num");
       ["critical", "high", "medium", "low"].forEach(k => { const x = el("span"); x.append(el("b", "", String(s.counts[k])), document.createTextNode(" " + k)); tally.append(x); });
-      b.append(t ? bar : el("span", "sub", "no open holes"), tally);
+      b.append(t ? bar : el("span", "sub", "no open bugs"), tally);
       const c = el("td", "num hide-sm", String(s.locked));
       const d = el("td"); d.append(el("div", "", ago(s.last_at)), el("div", "sub", when(s.last_at)));
       tr.append(a, b, c, d);
@@ -131,11 +131,11 @@
 
   function drawTrend() {
     const s = S.sources.find(x => x.source === S.source), box = clear($("trend"));
-    $("trendtitle").textContent = "Open holes over time" + (s ? ": " + s.source : "");
+    $("trendtitle").textContent = "Open bugs over time" + (s ? ": " + s.source : "");
     if (!s) return;
     const pts = s.trend, W = 760, H = 220, L = 34, R = 10, T = 10, B = 26;
     const max = Math.max(1, ...pts.map(p => p.critical + p.high + p.medium + p.low));
-    const svg = sv("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Open holes over time for " + s.source });
+    const svg = sv("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Open bugs over time for " + s.source });
     const x = i => pts.length === 1 ? (L + W - R) / 2 : L + i * (W - L - R) / (pts.length - 1);
     const y = v => T + (H - T - B) * (1 - v / max);
     [0, Math.ceil(max / 2), max].forEach(v => {
@@ -281,7 +281,7 @@
     const hs = S.report.findings.filter(f => f.resource === id);
     $("nodetitle").textContent = id;
     const box = clear($("nodeholes"));
-    if (!hs.length) box.append(el("p", "sub", "No hole on this one itself; it is on the map because an attacker can pass through it."));
+    if (!hs.length) box.append(el("p", "sub", "No bug on this one itself; it is on the map because an attacker can pass through it."));
     hs.forEach(f => box.append(holeRow(f)));
     $("nodecard").hidden = false;
   }
@@ -303,6 +303,7 @@
     row.append(sev, body);
     return row;
   }
+  const PAGE = 400;
   function drawHoles() {
     const box = clear($("holes"));
     if (!S.report) { box.append(el("p", "sub", "No report yet.")); return; }
@@ -310,9 +311,19 @@
     const list = S.report.findings.filter(f => (!sf || f.severity === sf) && (!df || f.domain === df) &&
       (!q || [f.rule, f.title, f.resource, f.solution, (f.techniques || []).join(" ")].join(" ").toLowerCase().includes(q)))
       .sort((a, b) => SEV.indexOf(a.severity) - SEV.indexOf(b.severity));
-    if (!list.length) box.append(el("p", "sub", S.report.findings.length ? "Nothing matches." : "No open hole in the latest check."));
-    list.slice(0, 400).forEach(f => box.append(holeRow(f)));
-    if (list.length > 400) box.append(el("p", "sub", (list.length - 400) + " more: narrow the search."));
+    if (!list.length) box.append(el("p", "sub", S.report.findings.length ? "Nothing matches." : "No open bug in the latest check."));
+    // every bug is reachable: a page at a time keeps a big check fast, "Show more" adds the next page
+    const page = n => {
+      list.slice(n, n + PAGE).forEach(f => box.append(holeRow(f)));
+      const left = list.length - n - PAGE;
+      if (left > 0) {
+        const more = el("button", "more", "Show " + Math.min(left, PAGE) + " more (" + left + " left)");
+        more.type = "button";
+        more.addEventListener("click", () => { more.remove(); page(n + PAGE); });
+        box.append(more);
+      }
+    };
+    page(0);
   }
   ["q", "sevf", "domf"].forEach(id => $(id).addEventListener("input", drawHoles));
 
@@ -320,7 +331,7 @@
   async function loadTeam() {
     const lim = S.me.limits;
     $("teamlede").textContent = S.me.status.plan === "free" || !["active", "grace"].includes(S.me.status.state)
-      ? "A team comes with a plan: invite your engineers, and everyone sees the same holes and graph."
+      ? "A team comes with a plan: invite your engineers, and everyone sees the same bugs and graph."
       : "Seats on your plan: " + (lim.members ? lim.members + " (the owner is one)" : "unlimited") + ". Viewers look; admins also manage the team.";
     try {
       const t = await call("/app/api/team");

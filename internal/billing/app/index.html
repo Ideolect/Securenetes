@@ -40,7 +40,7 @@
   <nav class="rail" aria-label="Dashboard">
     <button type="button" data-view="overview" aria-current="page">Overview</button>
     <button type="button" data-view="graph">Attack graph</button>
-    <button type="button" data-view="holes">Holes <span class="count num" id="holecount"></span></button>
+    <button type="button" data-view="holes">Bugs <span class="count num" id="holecount"></span></button>
     <button type="button" data-view="team">Team</button>
     <button type="button" data-view="activity">Activity</button>
   </nav>
@@ -49,18 +49,18 @@
 
     <section data-panel="overview">
       <h1>Where you stand</h1>
-      <p class="lede" id="overviewlede">Every check your CI or machines run sends what it found here: the holes, the paths an attacker would take, and what is locked shut.</p>
+      <p class="lede" id="overviewlede">Every check your CI or machines run sends what it found here: the bugs, the paths an attacker would take, and what is locked shut.</p>
       <div class="posture" id="posture"></div>
       <div class="stack">
         <div class="card">
           <h2>Repos and clusters</h2>
           <div class="tablewrap"><table>
-            <thead><tr><th scope="col">Source</th><th scope="col">Open holes</th><th scope="col" class="num hide-sm">Locked</th><th scope="col">Last check</th></tr></thead>
+            <thead><tr><th scope="col">Source</th><th scope="col">Open bugs</th><th scope="col" class="num hide-sm">Locked</th><th scope="col">Last check</th></tr></thead>
             <tbody id="sources"></tbody>
           </table></div>
         </div>
         <div class="card chart">
-          <h2 id="trendtitle">Open holes over time</h2>
+          <h2 id="trendtitle">Open bugs over time</h2>
           <div id="trend"></div>
           <div class="legend"><span><i class="c-critical"></i>Critical</span><span><i class="c-high"></i>High</span><span><i class="c-medium"></i>Medium</span><span><i class="c-low"></i>Low</span></div>
         </div>
@@ -83,16 +83,16 @@
     </section>
 
     <section data-panel="holes" hidden>
-      <h1>Holes, solution first</h1>
-      <p class="lede">Each hole from the latest check of the chosen source, with what to do about it. Locked means a heal closed it and a change that brings it back fails.</p>
+      <h1>Bugs, solution first</h1>
+      <p class="lede">Every bug from the latest check of the chosen source, in every area it covers, with what to do about it. Locked means a heal closed it and a change that brings it back fails.</p>
       <div class="card">
         <div class="filters">
-          <label class="sr" for="q">Search holes</label>
+          <label class="sr" for="q">Search bugs</label>
           <input type="search" id="q" placeholder="Search a rule, resource or technique">
           <label class="sr" for="sevf">Severity</label>
           <select id="sevf"><option value="">Every severity</option><option>critical</option><option>high</option><option>medium</option><option>low</option><option>info</option></select>
           <label class="sr" for="domf">Area</label>
-          <select id="domf"><option value="">Every area</option><option value="kubernetes">Kubernetes</option><option value="cicd">CI/CD</option><option value="deps">Dependencies</option></select>
+          <select id="domf"><option value="">Every area</option><option value="kubernetes">Kubernetes</option><option value="cicd">CI/CD</option><option value="deps">Dependencies</option><option value="host">Linux hosts</option><option value="network">Network</option><option value="aws">AWS</option></select>
         </div>
         <div id="holes"></div>
       </div>

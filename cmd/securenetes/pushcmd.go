@@ -31,6 +31,12 @@ func domainOf(rule string) string {
 		return "cicd"
 	case strings.HasPrefix(rule, "DEP"):
 		return "deps"
+	case strings.HasPrefix(rule, "HOST"):
+		return "host"
+	case strings.HasPrefix(rule, "NET"):
+		return "network"
+	case strings.HasPrefix(rule, "AWS"):
+		return "aws"
 	}
 	return "kubernetes"
 }
@@ -180,5 +186,5 @@ func pushReport(c *ctx, r dash.Report) {
 		note("check the company key (`securenetes license status`).", fmt.Sprintf("HTTP %d %s", resp.StatusCode, out.Error))
 		return
 	}
-	fmt.Fprintf(c.stderr, "dashboard updated: %s/app (%s, %d holes)\n", server, r.Source, len(r.Findings))
+	fmt.Fprintf(c.stderr, "dashboard updated: %s/app (%s, %d bugs)\n", server, r.Source, len(r.Findings))
 }

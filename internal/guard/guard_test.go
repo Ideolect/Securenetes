@@ -214,3 +214,17 @@ func TestCheckScriptPullsALicenceWithTheCompanyKey(t *testing.T) {
 		}
 	}
 }
+
+// Collected hosts and AWS accounts in the repo are checked on every change too.
+func TestCheckScriptReadsHostsAndAWS(t *testing.T) {
+	b, err := CheckScript(Paths{Hosts: []string{"infra/hosts"}, AWS: []string{"infra/aws"}}, "dev")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := string(b); !strings.Contains(s, "--hosts 'infra/hosts'") || !strings.Contains(s, "--aws 'infra/aws'") {
+		t.Fatalf("hosts or AWS left out of the check:\n%s", s)
+	}
+	if _, err := CheckScript(Paths{AWS: []string{"a\nb"}}, "dev"); err == nil {
+		t.Fatal("a path that breaks the shell script was written")
+	}
+}
