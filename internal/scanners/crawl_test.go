@@ -226,3 +226,54 @@ func TestNucleiDASTNamesTheFieldItAttacked(t *testing.T) {
 		t.Fatalf("header: %+v", l)
 	}
 }
+
+// The virtual patch is one rule per page, field and kind; a field the app only ever showed numbers in may hold only
+// a number; a page or field that cannot be written into a rule safely refuses the whole patch.
+func TestVirtualPatchRules(t *testing.T) {
+	holes := []Hole{
+		{Lead: Lead{Kind: "sql", Path: "/item", Param: "id"}},
+		{Lead: Lead{Kind: "xss", Path: "/item", Param: "id"}},
+		{Lead: Lead{Kind: "sql", Path: "/item", Param: "id"}}, // two scanners, one hole
+		{Lead: Lead{Kind: "redirect", Method: "GET", Path: "/go", Param: "to"}},
+		{Lead: Lead{Kind: "exec", Method: "POST", Path: "/ping", Param: "host"}},
+	}
+	seen := fieldValues([]crawled{
+		{Method: "GET", Endpoint: "http://app-1/item?id=1"},
+		{Method: "GET", Endpoint: "http://app-1/item?id=22"},
+		{Method: "GET", Endpoint: "http://app-1/go?to=/"},
+		{Method: "POST", Endpoint: "http://app-1/ping", Raw: "POST /ping HTTP/1.1\r\nHost: app-1\r\n\r\nhost=app"},
+	})
+	if got := seen["/ping\x00host"]; len(got) != 1 || got[0] != "app" {
+		t.Fatalf("form values: %v", seen)
+	}
+	rules, err := patchRules(holes, seen)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"@streq /item"`, `ARGS:id "@detectSQLi"`, `ARGS:id "@detectXSS"`, `ARGS:to "@rx ^\s*(?:`,
+		`ARGS:host "@rx [;&|`, `msg:'Securenetes virtual patch: sql through id'`} {
+		if !strings.Contains(rules, want) {
+			t.Errorf("missing %s in:\n%s", want, rules)
+		}
+	}
+	if n := strings.Count(rules, `ARGS:id "!@rx ^-?[0-9]{1,18}$"`); n != 1 {
+		t.Errorf("numeric allow-list for id: %d times", n)
+	}
+	if strings.Contains(rules, `ARGS:to "!@rx`) || strings.Contains(rules, `ARGS:host "!@rx`) {
+		t.Errorf("an allow-list for a field that showed text:\n%s", rules)
+	}
+	if strings.Count(rules, "@detectSQLi") != 1 || strings.Contains(rules, "\nSecRuleEngine") {
+		t.Errorf("a hole twice, or the patch switches the engine:\n%s", rules)
+	}
+	for _, bad := range []Lead{{Kind: "xss", Path: `/a" "x`, Param: "q"}, {Kind: "xss", Path: "/a", Param: "q r"},
+		{Kind: "xss", Path: "a", Param: "q"}, {Kind: "ssrf", Path: "/a", Param: "q"}} {
+		if _, err := patchRules([]Hole{{Lead: bad}}, nil); err == nil {
+			t.Errorf("%+v: written into a rule", bad)
+		}
+	}
+	for raw, want := range map[string]string{"HTTP/1.1 403 Forbidden\r\nX: y\r\n\r\n": "403", "\r\nHTTP/2 200\r\n": "200", "": "", "garbage": ""} {
+		if got := status(raw); got != want {
+			t.Errorf("status(%q) = %q", raw, got)
+		}
+	}
+}

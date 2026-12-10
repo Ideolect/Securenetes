@@ -207,7 +207,7 @@ func onLoop(c *ctx, o opts, lockGiven bool) onResult {
 	// 3b SWEEP: the open-source scanners of the chosen mode, one after another, web ones on the mirror only
 	if ms := o.str("mode"); ms != "" {
 		par, _ := strconv.Atoi(o.str("parallel"))
-		sweepStage(c, &r, roots, ms, o.str("docker"), min(max(par, 1), 16))
+		sweepStage(c, &r, roots, ms, o.str("docker"), out, min(max(par, 1), 16))
 	}
 
 	// 4 HEAL (to a copy; the originals are untouched)

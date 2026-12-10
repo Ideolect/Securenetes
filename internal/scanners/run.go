@@ -40,6 +40,7 @@ type Plan struct {
 	Prover   *Prover   // proves web leads on the mirror (nil: they stay leads)
 	Only     []string  // run only these scanners (by name); empty runs the whole mode
 	Parallel int       // scanners at once (1, the default: one after another; at most 16)
+	HealDir  string    // where the virtual patch for each app with a proven hole is written ("": no heal)
 	Log      io.Writer
 
 	targets map[string]*targetList // each app's {targets} list, filled by the crawlers
@@ -65,8 +66,11 @@ type Result struct {
 	Mode     Mode
 	Findings []rules.Finding
 	Runs     []Run
+	Holes    []Hole    // every hole the mirror proved, once each
+	Heals    []WebHeal // the virtual patch of each app with a proven hole, judged on the mirror
 	Estimate time.Duration
 	Took     time.Duration
+	HealTook time.Duration // the heal runs after the check, outside its budget
 }
 
 // Job is one scanner against one target.
@@ -178,7 +182,8 @@ func (c *Catalog) Execute(ctx context.Context, p Plan) (*Result, error) {
 	}
 	budget := p.Mode.Cap()
 	start := time.Now()
-	proved := map[string]string{} // kind, method, app, path, param -> evidence, so a lead two scanners report is proved once
+	proved := map[string]*Hole{} // kind, method, app, path, param -> the proof, so a lead two scanners report is proved once
+	var holes []*Hole            // in the order they were proved
 	ctx, cancel := context.WithTimeout(ctx, budget)
 	defer cancel()
 	var mu sync.Mutex // guards proved and the log
@@ -227,7 +232,7 @@ func (c *Catalog) Execute(ctx context.Context, p Plan) (*Result, error) {
 		r.Status, r.Leads = "done", len(leads)
 		if j.Scanner.Target == Web && p.Prover != nil {
 			mu.Lock() // proofs run one at a time: they share one record of what was proved
-			r.Proven = proveAll(ctx, p.Prover, j.Target, leads, proved)
+			r.Proven = proveAll(ctx, p.Prover, j.Target, j.Name, leads, proved, &holes)
 			mu.Unlock()
 		}
 		fs = j.Scanner.Findings(leads, j.Name)
@@ -318,6 +323,17 @@ func (c *Catalog) Execute(ctx context.Context, p Plan) (*Result, error) {
 	}
 	res.Findings = dedupe(res.Findings)
 	res.Took = time.Since(start)
+	for _, h := range holes {
+		res.Holes = append(res.Holes, *h)
+	}
+	// heal: a virtual patch in front of each app's mirror copy, judged by the same attack and the app's own requests
+	if p.HealDir != "" && p.Prover != nil && len(res.Holes) > 0 {
+		t0 := time.Now()
+		hctx, hcancel := context.WithTimeout(context.WithoutCancel(ctx), 20*time.Minute)
+		res.Heals = p.heal(hctx, res.Holes)
+		hcancel()
+		res.HealTook = time.Since(t0)
+	}
 	return res, nil
 }
 
@@ -328,7 +344,7 @@ const MaxRounds = 8
 const MaxProofs = 100
 
 // proveAll asks the prover about every provable lead of one web run and marks the ones it proved.
-func proveAll(ctx context.Context, pr *Prover, base string, leads []Lead, done map[string]string) int {
+func proveAll(ctx context.Context, pr *Prover, base, name string, leads []Lead, done map[string]*Hole, order *[]*Hole) int {
 	n := 0
 	for i := range leads {
 		l := &leads[i]
@@ -336,16 +352,19 @@ func proveAll(ctx context.Context, pr *Prover, base string, leads []Lead, done m
 			continue
 		}
 		k := strings.Join([]string{l.Kind, replayMethod(l.Method), base, l.Path, l.Param}, "\x00")
-		ev, seen := done[k]
+		h, seen := done[k]
 		if !seen {
 			if len(done) >= MaxProofs || ctx.Err() != nil {
 				continue
 			}
-			ev = pr.Prove(ctx, base, *l)
-			done[k] = ev
+			h = &Hole{App: base, Name: name, Lead: *l, Evidence: pr.Prove(ctx, base, *l)}
+			done[k] = h
+			if h.Evidence != "" {
+				*order = append(*order, h)
+			}
 		}
-		if ev != "" {
-			l.Proven = ev
+		if h.Evidence != "" {
+			l.Proven = h.Evidence
 			n++
 		}
 	}

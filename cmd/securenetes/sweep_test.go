@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"crypto/rand"
+	"github.com/mzpworkspace/securenetes/internal/scanners"
 	"math/big"
 	"os"
 	"os/exec"
@@ -175,9 +176,10 @@ func TestSweepDeepProvesOnRealDocker(t *testing.T) {
 	}
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	md := filepath.Join(t.TempDir(), "deep.md")
+	healDir := filepath.Join(t.TempDir(), "heal")
 	var out, errb bytes.Buffer
 	code := run([]string{"sweep", t.TempDir(), "--mode", "deep", "--app", "securenetes-test/vuln-app:1=80",
-		"--only", "katana", "nuclei-dast", "wapiti", "sqlmap", "--parallel", "2", "-o", md}, &out, &errb)
+		"--only", "katana", "nuclei-dast", "wapiti", "sqlmap", "--parallel", "2", "--heal-out", healDir, "-o", md}, &out, &errb)
 	all := out.String() + errb.String()
 	if code != exitFailOn {
 		t.Fatalf("exit %d\n%s", code, all)
@@ -197,6 +199,19 @@ func TestSweepDeepProvesOnRealDocker(t *testing.T) {
 	}
 	if strings.Contains(all, "### Leads") {
 		t.Errorf("a lead was left unproven:\n%s", all)
+	}
+	// the heal: a virtual patch in front of the app's mirror copy; the same nine attacks fail through it, and every
+	// request the crawl saw the app answer comes back the same
+	for _, want := range []string{"SOLUTION: put the virtual patch in front of the real app now", "virtual patch **PASSED**",
+		"failed through it on 9 of 9 proven holes"} {
+		if !strings.Contains(all, want) {
+			t.Errorf("heal: missing %q", want)
+		}
+	}
+	for _, f := range []string{scanners.PatchFile, "APPLY.md"} {
+		if _, err := os.Stat(filepath.Join(healDir, "app-1", f)); err != nil {
+			t.Errorf("heal file: %v", err)
+		}
 	}
 	if strings.Contains(all, "| failed") {
 		t.Errorf("a scanner failed:\n%s", all)

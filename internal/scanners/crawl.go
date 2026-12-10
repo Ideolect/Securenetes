@@ -51,8 +51,16 @@ type targetList struct {
 	base     *url.URL
 	seenURL  map[string]bool
 	seenReq  map[string]bool
-	newGET   []string // GET addresses first mapped this round: the next round's seeds
-	added    int      // requests first mapped this round
+	newGET   []string  // GET addresses first mapped this round: the next round's seeds
+	added    int       // requests first mapped this round
+	reqs     []crawled // every request mapped, in the order found (the app's own requests, to judge a heal)
+}
+
+// all is every request mapped on the app so far.
+func (t *targetList) all() []crawled {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return append([]crawled(nil), t.reqs...)
 }
 
 // targetLists makes one map per app in dir, each starting with the app's own address, so a scanner that reads
@@ -144,6 +152,7 @@ func (t *targetList) add(reqs []crawled) (int, error) {
 			continue
 		}
 		t.seenReq[k] = true
+		t.reqs = append(t.reqs, r)
 		b, err := json.Marshal(struct {
 			Request crawled `json:"request"`
 		}{r})
