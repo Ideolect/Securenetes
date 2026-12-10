@@ -112,7 +112,8 @@ func writeDefences(dir string, objs []map[string]any) (map[string][]map[string]a
 // mirror (real API-server twin + Docker attack/heal) -> lock -> apply (only after the mirror passed).
 func cmdOn(c *ctx, args []string, lockGiven bool) (int, error) {
 	o, err := parse(spec{bools: []string{"online", "apply", "json"}, strs: map[string]string{"out": "securenetes-healed",
-		"twin-context": "", "docker": ""}, minPos: 1, usage: "securenetes on PATH... [--out DIR] [--apply] [--online] [--json]"}, args, nil)
+		"twin-context": "", "docker": "", "mode": ""}, choice: map[string][]string{"mode": {"normal", "deep", "ultra"}},
+		minPos: 1, usage: "securenetes on PATH... [--out DIR] [--apply] [--online] [--json] [--mode normal|deep|ultra]"}, args, nil)
 	if err != nil {
 		return 0, err
 	}
@@ -190,6 +191,11 @@ func onLoop(c *ctx, o opts, lockGiven bool) onResult {
 	}
 	r.add("scan", "done", fmt.Sprintf("%d Kubernetes, %d CI/CD, %d dependency holes%s%s", len(before["kubernetes"]),
 		len(before["cicd"]), len(before["deps"]), hostNote, note))
+
+	// 3b SWEEP: the open-source scanners of the chosen mode, one after another, web ones on the mirror only
+	if ms := o.str("mode"); ms != "" {
+		sweepStage(c, &r, roots, ms, o.str("docker"))
+	}
 
 	// 4 HEAL (to a copy; the originals are untouched)
 	if !c.ent.Allows("fix") {
@@ -653,7 +659,7 @@ func finishOn(c *ctx, r onResult, o opts) int {
 			fmt.Fprintf(c.stdout, "SOLUTION: review the heal in %s, then run `securenetes on %s --apply`.\n", o.str("out"),
 				strings.Join(o.pos, " "))
 		}
-		marks := map[string]string{"done": "OK  ", "skipped": "--  ", "failed": "FAIL", "locked": "PLAN"}
+		marks := map[string]string{"done": "OK  ", "skipped": "--  ", "failed": "FAIL", "locked": "PLAN", "partial": "PART"}
 		for _, s := range r.Stages {
 			fmt.Fprintf(c.stdout, "  %s %-8s %s\n", marks[s.Status], s.Name, s.Summary)
 			for i, d := range s.Detail {

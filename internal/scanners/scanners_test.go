@@ -1,0 +1,277 @@
+package scanners
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/mzpworkspace/securenetes/internal/intel"
+	"github.com/mzpworkspace/securenetes/internal/rules"
+)
+
+func TestBuiltInCatalogLoadsAndEveryTechniqueHasAHeal(t *testing.T) {
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	modes := map[Mode]int{}
+	for _, s := range c.Scanners {
+		modes[s.MinMode()]++
+		for _, id := range s.Techniques {
+			if len(intel.LayersFor(id)) == 0 {
+				t.Errorf("%s: technique %s has no heal plan", s.Name, id)
+			}
+		}
+	}
+	if modes[Normal] < 3 || modes[Deep] < 2 || modes[Ultra] < 1 {
+		t.Fatalf("every mode needs its own scanners: %v", modes)
+	}
+	// each mode runs everything the smaller one runs, then more
+	if !(len(c.For(Normal)) < len(c.For(Deep)) && len(c.For(Deep)) < len(c.For(Ultra))) {
+		t.Fatal("modes do not grow")
+	}
+	for i := 1; i < len(c.Scanners); i++ {
+		if c.Scanners[i].MinMode() < c.Scanners[i-1].MinMode() {
+			t.Fatal("scanners are not in mode order")
+		}
+	}
+}
+
+func TestModesAndCaps(t *testing.T) {
+	for s, want := range map[string]time.Duration{"normal": 15 * time.Minute, "deep": time.Hour, "ultra": 6 * time.Hour} {
+		m, err := ParseMode(s)
+		if err != nil || m.Cap() != want || m.String() != s {
+			t.Fatalf("%s: %v %v", s, m.Cap(), err)
+		}
+	}
+	if _, err := ParseMode("extreme"); err == nil {
+		t.Fatal("unknown mode accepted")
+	}
+}
+
+func good() *Scanner {
+	return &Scanner{Name: "xs", Mode: "normal", Target: Repo, Image: "a/b:1@sha256:" + strings.Repeat("a", 64),
+		Args: []string{"{src}"}, Output: "o.sarif", Format: SARIF, Network: "none", Estimate: "1m", Timeout: "2m",
+		Rule: "SCN901", Domain: "code", Techniques: []string{"T1190"}, Solution: "fix", Licence: "MIT", URL: "https://x"}
+}
+
+func TestCatalogRefusesUnsafeEntries(t *testing.T) {
+	if _, err := build([]*Scanner{good()}); err != nil {
+		t.Fatal(err)
+	}
+	for name, mut := range map[string]func(*Scanner){
+		"unpinned image":      func(s *Scanner) { s.Image = "a/b:latest" },
+		"web on a network":    func(s *Scanner) { s.Target, s.Args, s.Network = Web, []string{"{url}"}, "internet" },
+		"repo placeholder":    func(s *Scanner) { s.Target, s.Network = Web, "" }, // {src} is not given to a web scanner
+		"timeout over mode":   func(s *Scanner) { s.Timeout = "16m" },
+		"estimate over limit": func(s *Scanner) { s.Estimate = "3m" },
+		"output path":         func(s *Scanner) { s.Output = "../x" },
+		"no technique":        func(s *Scanner) { s.Techniques = nil },
+		"bad technique":       func(s *Scanner) { s.Techniques = []string{"X1"} },
+		"bad rule":            func(s *Scanner) { s.Rule = "SN001" },
+		"unknown domain":      func(s *Scanner) { s.Domain = "mars" },
+		"assets with none":    func(s *Scanner) { s.Args = []string{"{assets}"} },
+		"asset not https":     func(s *Scanner) { s.Asset = &Asset{Git: "git://x", Ref: "v1", Mount: "/t"} },
+		"asset ref option":    func(s *Scanner) { s.Asset = &Asset{Git: "https://x", Ref: "--upload-pack=x", Mount: "/t"} },
+	} {
+		s := good()
+		mut(s)
+		if _, err := build([]*Scanner{s}); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	a, b := good(), good()
+	b.Name = "ys"
+	if _, err := build([]*Scanner{a, a}); err == nil {
+		t.Error("a scanner listed twice was accepted")
+	}
+	b.Domain = "web"
+	b.Target, b.Network, b.Args = Web, "", []string{"{url}"}
+	if _, err := build([]*Scanner{a, b}); err == nil {
+		t.Error("one rule in two domains was accepted")
+	}
+}
+
+func TestSARIFKeepsNoSnippetAndRedactsKeys(t *testing.T) {
+	raw := `{"runs":[{"tool":{"driver":{"rules":[
+	  {"id":"CVE-2019-14234","shortDescription":{"text":"Django: SQL injection"},"helpUri":"https://avd.example/cve",
+	   "properties":{"security-severity":"9.8"}},
+	  {"id":"slack-bot-token","shortDescription":{"text":"Slack bot token"}}]}},
+	 "results":[
+	  {"ruleId":"CVE-2019-14234","level":"error","message":{"text":"Package: django\nInstalled Version: 2.2.0\nFixed Version: 2.2.4"},
+	   "locations":[{"physicalLocation":{"artifactLocation":{"uri":"requirements.txt"},"region":{"startLine":1}}}]},
+	  {"ruleId":"slack-bot-token","level":"error","message":{"text":"found xoxb-123456789012-123456789012-abcdefghijklmnopqrstuvwx"},
+	   "locations":[{"physicalLocation":{"artifactLocation":{"uri":"/src/settings.py"},"region":{"startLine":3,
+	   "snippet":{"text":"SLACK = xoxb-123456789012-123456789012-abcdefghijklmnopqrstuvwx"}}}}]}]}]}`
+	leads, err := Parse(SARIF, []byte(raw))
+	if err != nil || len(leads) != 2 {
+		t.Fatalf("%v %+v", err, leads)
+	}
+	cve := leads[0]
+	if cve.Severity != "critical" || cve.Where != "requirements.txt:1" || !strings.Contains(cve.Name, "django 2.2.0") ||
+		!strings.Contains(cve.Fix, "upgrade django to 2.2.4") {
+		t.Fatalf("CVE lead: %+v", cve)
+	}
+	key := leads[1]
+	if key.Severity != "high" || key.Where != "settings.py:3" {
+		t.Fatalf("key lead: %+v", key)
+	}
+	s := good()
+	for _, f := range s.Findings(leads, "repo") {
+		all := f.Title + f.Resource + f.Solution + f.Detail
+		if strings.Contains(all, "abcdefghijklmnop") || strings.Contains(all, "xoxb-1234") {
+			t.Fatalf("a key reached the finding: %+v", f)
+		}
+		if f.RuleID != "SCN901" || !strings.Contains(f.Detail, "lead") {
+			t.Fatalf("finding: %+v", f)
+		}
+	}
+	if _, err := Parse(SARIF, []byte("{")); err == nil {
+		t.Fatal("broken SARIF accepted")
+	}
+}
+
+func TestNucleiAndZAP(t *testing.T) {
+	nuc := `{"template-id":"git-config","info":{"name":"Git Config - Detect","severity":"medium","remediation":"Remove .git"},"matched-at":"http://app/.git/config","response":"HTTP/1.1 200 OK secret-body"}
+{"template-id":"git-config","info":{"name":"Git Config - Detect","severity":"medium"},"matched-at":"http://app/.git/config"}
+{"template-id":"http-missing-security-headers","matcher-name":"x-frame-options","info":{"name":"HTTP Missing Security Headers","severity":"info"},"matched-at":"http://app"}`
+	leads, err := Parse(Nuclei, []byte(nuc))
+	if err != nil || len(leads) != 2 || leads[0].Count != 2 || leads[0].Where != "http://app/.git/config" {
+		t.Fatalf("%v %+v", err, leads)
+	}
+	if strings.Contains(leads[0].Name+leads[0].Fix, "secret-body") {
+		t.Fatal("a response body was kept")
+	}
+	zap := `{"site":[{"alerts":[
+	 {"pluginid":"10038","name":"Content Security Policy (CSP) Header Not Set","riskcode":"2","confidence":"3","solution":"<p>Set the CSP header.</p>","cweid":"693",
+	  "instances":[{"uri":"http://app/","method":"GET"},{"uri":"http://app/a","method":"GET"}]},
+	 {"pluginid":"40018","name":"SQL Injection","riskcode":"3","confidence":"0","solution":"x","cweid":"89","instances":[{"uri":"http://app/?id=1"}]}]}]}`
+	leads, err = Parse(ZAP, []byte(zap))
+	if err != nil || len(leads) != 1 {
+		t.Fatalf("ZAP (false positive must be dropped): %v %+v", err, leads)
+	}
+	if l := leads[0]; l.Severity != "medium" || l.Count != 2 || l.Fix != "Set the CSP header." || l.ID != "zap-10038 CWE-693" {
+		t.Fatalf("%+v", l)
+	}
+}
+
+// fakeDocker writes a scanner's output the way the real image would, or hangs, so the runner's order, budget,
+// failure handling and clean-up are tested without Docker.
+func fakeDocker(t *testing.T, dir string) []string {
+	t.Helper()
+	script := filepath.Join(dir, "docker")
+	body := `#!/bin/sh
+echo "$@" >> "` + filepath.Join(dir, "calls") + `"
+[ "$1" = rm ] && exit 0
+out=""; prev=""
+for a in "$@"; do
+  case "$prev" in -v) case "$a" in *:/out:rw) out="${a%%:/out:rw}";; esac;; esac
+  prev="$a"
+done
+case "$*" in
+  *hang*) sleep 30;;
+  *broken*) echo "boom" >&2; exit 3;;
+  *) cp "` + filepath.Join(dir, "fixture.sarif") + `" "$out/o.sarif";;
+esac
+`
+	if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	fx := `{"runs":[{"tool":{"driver":{"rules":[{"id":"R1","shortDescription":{"text":"Bad thing"}}]}},
+	"results":[{"ruleId":"R1","level":"warning","message":{"text":"m"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"/src/a.go"},"region":{"startLine":7}}}]}]}]}`
+	if err := os.WriteFile(filepath.Join(dir, "fixture.sarif"), []byte(fx), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return []string{script}
+}
+
+func TestExecuteRunsInOrderKeepsGoingAndRemovesContainers(t *testing.T) {
+	dir := t.TempDir()
+	docker := fakeDocker(t, dir)
+	ok, broken, slow := good(), good(), good()
+	broken.Name, broken.Args = "broken", []string{"broken", "{src}"}
+	slow.Name, slow.Mode, slow.Estimate, slow.Timeout, slow.Rule = "slow", "deep", "61m", "61m", "SCN902"
+	c, err := build([]*Scanner{ok, broken, slow})
+	if err == nil {
+		t.Fatal("a deep scanner over the hour was accepted")
+	}
+	slow.Estimate, slow.Timeout = "50m", "55m"
+	if c, err = build([]*Scanner{ok, broken, slow}); err != nil {
+		t.Fatal(err)
+	}
+	src := t.TempDir()
+	p := Plan{Mode: Normal, Src: []string{src}, Docker: docker, Work: t.TempDir(), Cache: t.TempDir()}
+	res, err := c.Execute(context.Background(), p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Runs) != 2 || res.Runs[0].Status != "done" || res.Runs[1].Status != "failed" ||
+		!strings.Contains(res.Runs[1].Note, "boom") {
+		t.Fatalf("normal runs: %+v", res.Runs)
+	}
+	if len(res.Findings) != 1 || res.Findings[0].Resource != "a.go:7" || res.Findings[0].Severity != "medium" {
+		t.Fatalf("findings: %+v", res.Findings)
+	}
+	calls, _ := os.ReadFile(filepath.Join(dir, "calls"))
+	if strings.Count(string(calls), "rm -f sn-scan-") != 2 || !strings.Contains(string(calls), "--network none") ||
+		!strings.Contains(string(calls), src+":/src:ro") || !strings.Contains(string(calls), "--cap-drop ALL") {
+		t.Fatalf("docker calls:\n%s", calls)
+	}
+	// deep runs the normal scanners and then its own
+	p.Mode = Deep
+	if est := c.Estimate(p); est != 52*time.Minute {
+		t.Fatalf("deep estimate %s", est)
+	}
+	if res, _ = c.Execute(context.Background(), p); len(res.Runs) != 3 || res.Runs[2].Scanner != "slow" {
+		t.Fatalf("deep runs: %+v", res.Runs)
+	}
+}
+
+func TestExecuteSkipsWhatNoLongerFitsAndStopsAtTheLimit(t *testing.T) {
+	dir := t.TempDir()
+	docker := fakeDocker(t, dir)
+	hang := good()
+	hang.Name, hang.Args, hang.Estimate, hang.Timeout = "hang", []string{"hang"}, "1s", "2s"
+	big := good()
+	big.Name, big.Estimate, big.Timeout, big.Rule = "big", "14m", "15m", "SCN903"
+	c, err := build([]*Scanner{hang, big})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := Plan{Mode: Normal, Src: []string{t.TempDir()}, Docker: docker, Work: t.TempDir(), Cache: t.TempDir()}
+	res, err := c.Execute(context.Background(), p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Runs[0].Status != "failed" || !strings.Contains(res.Runs[0].Note, "time limit") {
+		t.Fatalf("hanging scanner: %+v", res.Runs[0])
+	}
+	if res.Runs[1].Status != "done" {
+		t.Fatalf("big: %+v", res.Runs[1])
+	}
+	// a web scanner never runs against something that is not an app in the mirror
+	web := good()
+	web.Target, web.Network, web.Args = Web, "", []string{"{url}"}
+	c, _ = build([]*Scanner{web})
+	if _, err := c.Execute(context.Background(), Plan{Mode: Normal, Docker: docker, Work: t.TempDir(),
+		Apps: []App{{Name: "prod", URL: "https://shop.example.com"}}}); err == nil {
+		t.Fatal("a web scanner was pointed outside the mirror")
+	}
+}
+
+func TestDedupeKeepsTheDeeperScannersLead(t *testing.T) {
+	in := []rules.Finding{
+		{RuleID: "SCN202", Title: "nuclei-quick: git-config Git Config", Resource: "shop (mirror) /.git/config"},
+		{RuleID: "SCN201", Title: "zap-baseline: zap-10038 CSP not set", Resource: "GET shop (mirror) (+2 more)"},
+		{RuleID: "SCN203", Title: "nuclei-full: git-config Git Config", Resource: "shop (mirror) /.git/config"},
+		{RuleID: "SCN204", Title: "zap-full: zap-10038 CSP not set", Resource: "GET shop (mirror) (+6 more)"},
+		{RuleID: "SCN204", Title: "zap-full: zap-40018 SQL Injection", Resource: "GET shop (mirror) /?id=1"},
+	}
+	out := dedupe(in)
+	if len(out) != 3 || out[0].RuleID != "SCN203" || out[1].RuleID != "SCN204" || !strings.Contains(out[1].Resource, "+6") {
+		t.Fatalf("%+v", out)
+	}
+}

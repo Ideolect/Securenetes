@@ -1,0 +1,328 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/mzpworkspace/securenetes/internal/dash"
+	"github.com/mzpworkspace/securenetes/internal/k8s"
+	"github.com/mzpworkspace/securenetes/internal/prove"
+	"github.com/mzpworkspace/securenetes/internal/rules"
+	"github.com/mzpworkspace/securenetes/internal/scanners"
+)
+
+// webApp is a company app to rebuild in the mirror for the web scanners.
+type webApp struct {
+	Name, Image string
+	Port        int
+}
+
+// appsFrom finds the company's web workloads in its Kubernetes files: a pod spec with an image and a container
+// port, not a database.
+func appsFrom(paths []string) []webApp {
+	var out []webApp
+	seen := map[string]bool{}
+	for _, d := range k8s.Load(paths, io.Discard) {
+		spec := d.PodSpec()
+		if spec == nil || rules.DBEngine(d) != "" {
+			continue
+		}
+		for _, c := range k8s.Containers(spec) {
+			img := k8s.Str(c["image"])
+			ports, _ := c["ports"].([]any)
+			if img == "" || len(ports) == 0 {
+				continue
+			}
+			p, _ := ports[0].(map[string]any)
+			n, err := strconv.Atoi(fmt.Sprint(p["containerPort"]))
+			if err != nil || n < 1 || n > 65535 || seen[img] {
+				continue
+			}
+			seen[img] = true
+			out = append(out, webApp{Name: d.Ref(), Image: img, Port: n})
+		}
+	}
+	return out
+}
+
+// parseApp reads IMAGE[=PORT]; the port defaults to 80 ("=" because ":" already separates an image's tag).
+func parseApp(s string) (webApp, error) {
+	img, port := s, 80
+	if i := strings.LastIndexByte(s, '='); i >= 0 {
+		n, err := strconv.Atoi(s[i+1:])
+		if err != nil || n < 1 || n > 65535 {
+			return webApp{}, fmt.Errorf("%q is not a port", s[i+1:])
+		}
+		img, port = s[:i], n
+	}
+	if img == "" || strings.ContainsAny(img, " \t\n=") || strings.HasPrefix(img, "-") {
+		return webApp{}, fmt.Errorf("%q is not an image", img)
+	}
+	return webApp{Name: img, Image: img, Port: port}, nil
+}
+
+func cacheDir() string {
+	if d := os.Getenv("XDG_CACHE_HOME"); d != "" {
+		return filepath.Join(d, "securenetes", "scanner-assets")
+	}
+	if h, err := os.UserHomeDir(); err == nil {
+		return filepath.Join(h, ".cache", "securenetes", "scanner-assets")
+	}
+	return filepath.Join(os.TempDir(), "securenetes-scanner-assets")
+}
+
+func mins(d time.Duration) string {
+	if d < time.Minute {
+		return fmt.Sprintf("%ds", int(d.Seconds()))
+	}
+	return fmt.Sprintf("%d min", int(d.Round(time.Minute).Minutes()))
+}
+
+// cmdSweep runs the open-source scanners of a mode one after another: normal up to 15 minutes, deep up to an
+// hour, ultra up to six. Web scanners attack the company's apps rebuilt in the mirror, never the real ones.
+func cmdSweep(c *ctx, args []string) (int, error) {
+	o, err := parse(spec{bools: []string{"plan", "push", "push-dry-run", "json", "no-apps"}, lists: []string{"app"},
+		strs:   map[string]string{"mode": "normal", "source": "", "out": "", "docker": ""},
+		choice: map[string][]string{"mode": {"normal", "deep", "ultra"}}, short: map[string]string{"-o": "--out"},
+		minPos: 1, usage: "securenetes sweep PATH... [--mode normal|deep|ultra] [--app IMAGE[=PORT]]... [--plan] [--push|--push-dry-run]"},
+		args, nil)
+	if err != nil {
+		return 0, err
+	}
+	if err := c.ent.Require("scan"); err != nil {
+		return 0, err
+	}
+	mode, _ := scanners.ParseMode(o.str("mode"))
+	cat, err := scanners.Load()
+	if err != nil {
+		return 0, refuse("fix the scanner catalog entry named below, or remove it from $SECURENETES_SCANNERS.", err.Error())
+	}
+	for _, p := range o.pos {
+		if st, err := os.Stat(p); err != nil || !st.IsDir() {
+			return 0, refuse("pass the folder of the repo to check.", p+" is not a folder")
+		}
+	}
+	var apps []webApp
+	if !o.b["no-apps"] {
+		apps = appsFrom(o.pos)
+	}
+	for _, a := range o.l["app"] {
+		w, err := parseApp(a)
+		if err != nil {
+			return 0, usageErr("--app " + a + ": " + err.Error())
+		}
+		apps = append(apps, w)
+	}
+	if len(apps) > 0 {
+		if err := c.ent.Require("mirror"); err != nil {
+			return 0, err
+		}
+	}
+	plan := scanners.Plan{Mode: mode, Src: o.pos, Cache: cacheDir(), HostNet: os.Getenv("SN_SCANNER_HOSTNET") == "1",
+		Log: c.stderr}
+	for i, a := range apps {
+		plan.Apps = append(plan.Apps, scanners.App{Name: a.Name, URL: fmt.Sprintf("http://app-%d:%d", i+1, a.Port)})
+	}
+	jobs, est := cat.Jobs(plan)
+	fmt.Fprintf(c.stderr, "%s check: %d scanner runs, about %s (at most %s)\n", mode, len(jobs), mins(est), mins(mode.Cap()))
+	if o.b["plan"] {
+		for _, j := range jobs {
+			fmt.Fprintf(c.stdout, "%-6s %-14s %-40s about %s, at most %s\n", j.Scanner.Mode, j.Scanner.Name, j.Name,
+				mins(j.Scanner.EstimateDur()), mins(j.Scanner.Limit()))
+		}
+		return exitOK, nil
+	}
+	if len(jobs) == 0 {
+		return 0, refuse("pass a repo folder, or an app with --app IMAGE=PORT.", "nothing for the scanners to read")
+	}
+
+	res, err := runSweep(c, cat, plan, apps, o.str("docker"))
+	if err != nil {
+		return 0, err
+	}
+	sort.SliceStable(res.Findings, func(i, j int) bool { return sevRank(res.Findings[i].Severity) > sevRank(res.Findings[j].Severity) })
+
+	md := sweepMarkdown(res)
+	if p := o.str("out"); p != "" {
+		if err := os.WriteFile(p, []byte(md), 0o644); err != nil {
+			return 0, err
+		}
+	}
+	if o.b["json"] {
+		b, _ := json.MarshalIndent(map[string]any{"mode": mode.String(), "estimate_seconds": int(res.Estimate.Seconds()),
+			"took_seconds": int(res.Took.Seconds()), "runs": res.Runs, "findings": res.Findings}, "", "  ")
+		fmt.Fprintln(c.stdout, string(b))
+	} else {
+		fmt.Fprint(c.stdout, md)
+	}
+	if o.b["push"] || o.b["push-dry-run"] {
+		rep := buildReport(res.Findings, nil, c.locked(), sourceName(o.str("source"), o.pos))
+		rep.Mode, rep.EstimateSeconds, rep.TookSeconds = mode.String(), int(res.Estimate.Seconds()), int(res.Took.Seconds())
+		if len(res.Findings) > len(rep.Findings) {
+			fmt.Fprintf(c.stderr, "warning: the dashboard takes %d bugs per check; the %d least severe were left out "+
+				"(all are in the report)\n", dash.MaxFindings, len(res.Findings)-len(rep.Findings))
+		}
+		if o.b["push-dry-run"] {
+			jsonOut(c.stderr, rep) // exactly what would be sent
+		} else {
+			pushReport(c, rep)
+		}
+	}
+	for _, f := range res.Findings {
+		if f.Severity == "critical" || f.Severity == "high" {
+			return exitFailOn, nil
+		}
+	}
+	return exitOK, nil
+}
+
+// runSweep rebuilds the apps in a fresh mirror (its internal network has no way out) and runs the plan's scanners.
+func runSweep(c *ctx, cat *scanners.Catalog, plan scanners.Plan, apps []webApp, docker string) (*scanners.Result, error) {
+	start := time.Now()
+	m, err := prove.New(docker)
+	if err != nil || !m.Available() {
+		return nil, refuse("start Docker (or pass --docker \"sudo docker\"): every scanner runs in its own pinned container.",
+			"docker is not available")
+	}
+	plan.Docker = m.Command()
+	work, err := os.MkdirTemp("", "securenetes-sweep-")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(work)
+	plan.Work = work
+	plan.Apps, plan.Net = nil, ""
+	if len(apps) > 0 {
+		if err := m.Open(); err != nil {
+			return nil, refuse("check that Docker can create networks.", err.Error())
+		}
+		defer m.Close()
+		plan.Net = m.Net
+		for i, a := range apps {
+			u, err := m.StartApp(fmt.Sprintf("app-%d", i+1), a.Image, a.Port)
+			if err != nil {
+				fmt.Fprintf(c.stderr, "mirror: %s left out: %v\n", a.Name, err)
+				continue
+			}
+			plan.Apps = append(plan.Apps, scanners.App{Name: a.Name, URL: u})
+		}
+	}
+	res, err := cat.Execute(context.Background(), plan)
+	if err != nil {
+		return nil, refuse("check the app list.", err.Error())
+	}
+	res.Took = time.Since(start) // what the company waited: rebuilding the apps in the mirror included
+	return res, nil
+}
+
+func sevRank(s string) int {
+	for i, l := range levels {
+		if l == s {
+			return i
+		}
+	}
+	return -1
+}
+
+// sweepMarkdown is the report: solution first, then what each scanner did, then every lead.
+func sweepMarkdown(r *scanners.Result) string {
+	var b strings.Builder
+	count := map[string]int{}
+	for _, f := range r.Findings {
+		count[f.Severity]++
+	}
+	failed, skipped := 0, 0
+	for _, run := range r.Runs {
+		switch run.Status {
+		case "failed":
+			failed++
+		case "skipped":
+			skipped++
+		}
+	}
+	switch {
+	case count["critical"]+count["high"] > 0:
+		fmt.Fprintf(&b, "SOLUTION: fix the %d critical and %d high leads below first (each names its fix), then run the check again.\n\n",
+			count["critical"], count["high"])
+	case len(r.Findings) > 0:
+		fmt.Fprintf(&b, "SOLUTION: no critical or high leads; fix the %d medium and lower ones below when you can.\n\n", len(r.Findings))
+	default:
+		b.WriteString("SOLUTION: nothing to fix: no scanner reported a lead.\n\n")
+	}
+	fmt.Fprintf(&b, "## Securenetes %s check: took %s (estimate %s, at most %s)\n\n", r.Mode, mins(r.Took), mins(r.Estimate), mins(r.Mode.Cap()))
+	fmt.Fprintf(&b, "%d critical, %d high, %d medium, %d low, %d info. Leads are what a scanner reported; the mirror proves them before they count as healed.\n",
+		count["critical"], count["high"], count["medium"], count["low"], count["info"])
+	if failed+skipped > 0 {
+		fmt.Fprintf(&b, "\n%d scanner runs failed and %d did not fit in the time budget: see the table. A scanner that did not run found nothing, it did not clear anything.\n", failed, skipped)
+	}
+	b.WriteString("\n| Scanner | Mode | Target | Result | Took |\n|---|---|---|---|---|\n")
+	for _, run := range r.Runs {
+		res := run.Status
+		switch run.Status {
+		case "done":
+			res = fmt.Sprintf("%d leads", run.Leads)
+		case "failed", "skipped":
+			res = run.Status + ": " + strings.ReplaceAll(run.Note, "|", "/")
+		}
+		fmt.Fprintf(&b, "| %s | %s | %s | %s | %s |\n", run.Scanner, run.Mode, strings.ReplaceAll(run.Target, "|", "/"), res, mins(run.Took))
+	}
+	if len(r.Findings) > 0 {
+		b.WriteString("\n| Severity | Lead | Where | Fix |\n|---|---|---|---|\n")
+		esc := strings.NewReplacer("|", "/", "\n", " ")
+		for _, f := range r.Findings {
+			fmt.Fprintf(&b, "| %s | %s | %s | %s |\n", f.Severity, esc.Replace(f.Title), esc.Replace(f.Resource), esc.Replace(f.Solution))
+		}
+	}
+	return b.String()
+}
+
+// sweepStage runs the scanners of a mode as one stage of `on`. Web apps join only where the plan has the mirror.
+func sweepStage(c *ctx, r *onResult, roots []string, modeName, docker string) {
+	mode, _ := scanners.ParseMode(modeName)
+	cat, err := scanners.Load()
+	if err != nil {
+		r.add("sweep", "failed", "scanner catalog: "+err.Error())
+		return
+	}
+	var apps []webApp
+	if c.ent.Allows("mirror") {
+		apps = appsFrom(roots)
+	}
+	plan := scanners.Plan{Mode: mode, Src: roots, Cache: cacheDir(), HostNet: os.Getenv("SN_SCANNER_HOSTNET") == "1",
+		Log: c.stderr}
+	res, err := runSweep(c, cat, plan, apps, docker)
+	if err != nil {
+		r.add("sweep", "failed", err.Error())
+		return
+	}
+	count := map[string]int{}
+	for _, f := range res.Findings {
+		count[f.Severity]++
+	}
+	var detail []string
+	failed := 0
+	for _, run := range res.Runs {
+		line := fmt.Sprintf("%s on %s: %s", run.Scanner, run.Target, run.Status)
+		if run.Status == "done" {
+			line += fmt.Sprintf(", %d leads in %s", run.Leads, mins(run.Took))
+		} else {
+			line += ": " + run.Note
+			failed++
+		}
+		detail = append(detail, line)
+	}
+	status := "done"
+	if failed > 0 {
+		status = "partial"
+	}
+	r.add("sweep", status, fmt.Sprintf("%s check in %s (estimate %s, at most %s): %d critical, %d high, %d medium leads from %d scanner runs",
+		mode, mins(res.Took), mins(res.Estimate), mins(mode.Cap()), count["critical"], count["high"], count["medium"], len(res.Runs)), detail...)
+}

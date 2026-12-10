@@ -1,0 +1,146 @@
+package main
+
+import (
+	"bytes"
+	"crypto/rand"
+	"math/big"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/mzpworkspace/securenetes/internal/dash"
+	"github.com/mzpworkspace/securenetes/internal/rules"
+)
+
+func TestSweepPlanGrowsWithTheModeAndFindsTheWebApps(t *testing.T) {
+	t.Setenv("SECURENETES_SCANNERS", "")
+	var counts []int
+	for _, m := range []string{"normal", "deep", "ultra"} {
+		var out, errb bytes.Buffer
+		if code := run([]string{"sweep", "../../testdata/sweep/k8s", "--mode", m, "--plan"}, &out, &errb); code != 0 {
+			t.Fatalf("%s: exit %d %s", m, code, errb.String())
+		}
+		if !strings.Contains(errb.String(), m+" check:") || !strings.Contains(out.String(), "Deployment/web/shop") {
+			t.Fatalf("%s plan:\n%s%s", m, errb.String(), out.String())
+		}
+		if strings.Contains(out.String(), "postgres") || strings.Contains(out.String(), "metrics") {
+			t.Fatalf("a database or a portless sidecar was put in front of the web scanners:\n%s", out.String())
+		}
+		counts = append(counts, strings.Count(out.String(), "\n"))
+	}
+	if !(counts[0] < counts[1] && counts[1] < counts[2]) {
+		t.Fatalf("each mode must run what the smaller one runs, then more: %v", counts)
+	}
+	var out, errb bytes.Buffer
+	if code := run([]string{"sweep", ".", "--mode", "extreme", "--plan"}, &out, &errb); code == 0 {
+		t.Fatal("an unknown mode ran")
+	}
+}
+
+func TestParseApp(t *testing.T) {
+	for in, want := range map[string]webApp{
+		"nginx":                        {Name: "nginx", Image: "nginx", Port: 80},
+		"nginx:1.27-alpine=8080":       {Name: "nginx:1.27-alpine", Image: "nginx:1.27-alpine", Port: 8080},
+		"registry:5000/shop/web:2=443": {Name: "registry:5000/shop/web:2", Image: "registry:5000/shop/web:2", Port: 443},
+	} {
+		if got, err := parseApp(in); err != nil || got != want {
+			t.Errorf("%s: %+v %v", in, got, err)
+		}
+	}
+	for _, bad := range []string{"nginx=0", "nginx=70000", "nginx=http", "=80", "--privileged", "a b"} {
+		if _, err := parseApp(bad); err == nil {
+			t.Errorf("%q accepted", bad)
+		}
+	}
+}
+
+func TestSweepReportCarriesModeTimeAndLeads(t *testing.T) {
+	rep := buildReport([]rules.Finding{
+		{RuleID: "SCN202", Title: "nuclei-quick: git-config", Severity: "medium", Resource: "shop (mirror) /.git/config", Solution: "remove it"},
+		{RuleID: "SN014", Title: "Service exposed", Severity: "high", Resource: "web/Service/shop", Solution: "make it internal"},
+	}, nil, nil, "shop")
+	rep.Mode, rep.EstimateSeconds, rep.TookSeconds = "deep", 1320, 900
+	if rep.Findings[0].Domain != "web" || rep.Findings[0].Proof != "lead" || len(rep.Findings[0].Techniques) == 0 {
+		t.Fatalf("scanner finding: %+v", rep.Findings[0])
+	}
+	if rep.Findings[1].Proof != "" || rep.Findings[1].Domain != "kubernetes" {
+		t.Fatalf("rule finding: %+v", rep.Findings[1])
+	}
+	if err := rep.Check(); err != nil {
+		t.Fatal(err)
+	}
+	for name, mut := range map[string]func(*dash.Report){
+		"unknown mode":         func(r *dash.Report) { r.Mode = "extreme" },
+		"over the mode's time": func(r *dash.Report) { r.Mode, r.TookSeconds = "normal", 3*3600 },
+		"time with no mode":    func(r *dash.Report) { r.Mode = "" },
+		"made-up proof":        func(r *dash.Report) { r.Findings[0].Proof = "proven-by-me" },
+	} {
+		r := rep
+		r.Findings = append([]dash.Finding(nil), rep.Findings...)
+		mut(&r)
+		if r.Check() == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
+// The real thing, on Docker: a repo with a leaked key and a leaky web app rebuilt in the mirror. The normal check
+// must find the key (without ever printing it), the exposed .git folder and the missing headers, and the app must
+// have been reached only through the mirror's internal network. Needs Docker and the internet (scanner databases).
+func TestSweepNormalOnRealDocker(t *testing.T) {
+	if os.Getenv("SN_DOCKER_MIRROR") != "1" || os.Getenv("SN_SCANNER_E2E") != "1" {
+		t.Skip("set SN_DOCKER_MIRROR=1 and SN_SCANNER_E2E=1")
+	}
+	build := exec.Command("docker", "build", "-q", "-t", "securenetes-test/leaky-web:1", "../../testdata/sweep/leaky-web")
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("build: %v %s", err, out)
+	}
+	repo := t.TempDir()
+	const abc = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+	key := "xox" + "b-"
+	for i := 0; i < 12; i++ {
+		key += "7"
+	}
+	key += "-"
+	for i := 0; i < 12; i++ {
+		key += "3"
+	}
+	key += "-"
+	for i := 0; i < 24; i++ {
+		n, _ := rand.Int(rand.Reader, big.NewInt(int64(len(abc))))
+		key += string(abc[n.Int64()])
+	}
+	files := map[string]string{"settings.py": "SLACK = \"" + key + "\"\n", "requirements.txt": "django==2.2.0\n",
+		"app.py": "import subprocess\nfrom flask import request\ndef run():\n    subprocess.call(request.args.get(\"cmd\"), shell=True)\n"}
+	for n, b := range files {
+		if err := os.WriteFile(filepath.Join(repo, n), []byte(b), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	md := filepath.Join(t.TempDir(), "sweep.md")
+	var out, errb bytes.Buffer
+	code := run([]string{"sweep", repo, "--mode", "normal", "--app", "securenetes-test/leaky-web:1=80", "-o", md}, &out, &errb)
+	all := out.String() + errb.String()
+	if code != exitFailOn {
+		t.Fatalf("exit %d (want %d: critical leads)\n%s", code, exitFailOn, all)
+	}
+	if strings.Contains(all, key) || strings.Contains(all, key[len(key)-24:]) {
+		t.Fatal("the leaked key was printed")
+	}
+	for _, want := range []string{"| trivy | normal |", "| gitleaks | normal |", "| semgrep | normal |",
+		"| zap-baseline | normal |", "| nuclei-quick | normal |", "CVE-", "slack", "git-config",
+		"securenetes-test/leaky-web:1 (mirror) /.git/config", "Content Security Policy"} {
+		if !strings.Contains(all, want) {
+			t.Errorf("missing %q", want)
+		}
+	}
+	if strings.Contains(all, "| failed") || strings.Contains(all, "skipped:") {
+		t.Errorf("a scanner did not run:\n%s", all)
+	}
+	if b, _ := os.ReadFile(md); !strings.HasPrefix(string(b), "SOLUTION: ") {
+		t.Fatalf("report:\n%s", b)
+	}
+}

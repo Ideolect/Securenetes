@@ -38,9 +38,10 @@ type Finding struct {
 	Severity   string   `json:"severity"`
 	Resource   string   `json:"resource"`
 	Solution   string   `json:"solution"`
-	Domain     string   `json:"domain"` // kubernetes, cicd, deps, host, network, aws
+	Domain     string   `json:"domain"` // kubernetes, cicd, deps, host, network, aws, code, web
 	Fixable    bool     `json:"fixable"`
 	Techniques []string `json:"techniques,omitempty"` // ATT&CK ids this hole opens
+	Proof      string   `json:"proof,omitempty"`      // "lead": a scanner reported it and the mirror has not proven it yet
 }
 
 // Node of the attack graph.
@@ -82,7 +83,14 @@ type Report struct {
 	Findings []Finding `json:"findings"`
 	Locked   []string  `json:"locked"`
 	Graph    *Graph    `json:"graph,omitempty"`
+	// How far the check went (normal, deep or ultra), what it was expected to take and what it took.
+	Mode            string `json:"mode,omitempty"`
+	EstimateSeconds int    `json:"estimate_seconds,omitempty"`
+	TookSeconds     int    `json:"took_seconds,omitempty"`
 }
+
+// Modes a check can run in, and the most each may take.
+var Modes = map[string]int{"normal": 15 * 60, "deep": 60 * 60, "ultra": 6 * 60 * 60}
 
 var (
 	sourceRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/@:-]{0,199}$`)
@@ -94,7 +102,8 @@ var (
 // Severities in order, most severe first.
 var Severities = []string{"critical", "high", "medium", "low", "info"}
 
-var domains = map[string]bool{"kubernetes": true, "cicd": true, "deps": true, "host": true, "network": true, "aws": true}
+var domains = map[string]bool{"kubernetes": true, "cicd": true, "deps": true, "host": true, "network": true, "aws": true,
+	"code": true, "web": true}
 
 func text(field, s string) error {
 	if utf8.RuneCountInString(s) > MaxStr {
@@ -140,6 +149,10 @@ func (r Report) Check() error {
 	if err := text("version", r.Version); err != nil {
 		return err
 	}
+	if capSec, ok := Modes[r.Mode]; (r.Mode != "" && !ok) || r.EstimateSeconds < 0 || r.TookSeconds < 0 ||
+		r.EstimateSeconds > 6*60*60 || r.TookSeconds > capSec+15*60 || (r.Mode == "" && r.TookSeconds+r.EstimateSeconds > 0) {
+		return errors.New("mode must be normal, deep or ultra, with times inside that mode")
+	}
 	sev := map[string]bool{}
 	for _, s := range Severities {
 		sev[s] = true
@@ -152,6 +165,9 @@ func (r Report) Check() error {
 			if err := text(fmt.Sprintf("finding %d %s", i+1, x[0]), x[1]); err != nil {
 				return err
 			}
+		}
+		if f.Proof != "" && f.Proof != "lead" {
+			return fmt.Errorf("finding %d: proof must be lead or left out", i+1)
 		}
 		if len(f.Techniques) > 20 {
 			return fmt.Errorf("finding %d: too many techniques", i+1)

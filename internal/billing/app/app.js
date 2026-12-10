@@ -168,6 +168,7 @@
     S.report = s ? await call("/app/api/report?id=" + encodeURIComponent(s.report_id)) : null;
     const open = S.report ? S.report.findings.length : 0;
     $("holecount").textContent = open ? String(open) : "";
+    drawMode();
     drawOverview();
     if (S.view === "graph") drawGraph();
     if (S.view === "holes") drawHoles();
@@ -298,10 +299,21 @@
     chips.append(el("span", "chip mono", f.rule));
     if (f.fixable) chips.append(el("span", "chip fix", "heals automatically"));
     if (locked) chips.append(el("span", "chip locked", "locked"));
+    if (f.proof === "lead") chips.append(el("span", "chip lead", "lead: a scanner reported it, the mirror proves it next"));
     (f.techniques || []).forEach(t => chips.append(el("span", "chip mono", t)));
     body.append(chips);
     row.append(sev, body);
     return row;
+  }
+  // how far the latest check went: normal (15 min), deep (1 hour) or ultra (6 hours), its estimate and what it took
+  const MODECAP = { normal: "up to 15 minutes", deep: "up to 1 hour", ultra: "up to 6 hours" };
+  const dur = s => s < 60 ? s + " s" : s < 3600 ? Math.round(s / 60) + " min" : (s / 3600).toFixed(1) + " h";
+  function drawMode() {
+    const p = $("checkmode"), r = S.report;
+    if (!r || !r.mode) { p.hidden = true; return; }
+    p.textContent = r.mode[0].toUpperCase() + r.mode.slice(1) + " check (" + MODECAP[r.mode] + "): estimate " +
+      dur(r.estimate_seconds || 0) + ", took " + dur(r.took_seconds || 0) + ".";
+    p.hidden = false;
   }
   const PAGE = 400;
   function drawHoles() {

@@ -85,6 +85,7 @@
     <section data-panel="holes" hidden>
       <h1>Bugs, solution first</h1>
       <p class="lede">Every bug from the latest check of the chosen source, in every area it covers, with what to do about it. Locked means a heal closed it and a change that brings it back fails.</p>
+      <p class="checkmode" id="checkmode" hidden></p>
       <div class="card">
         <div class="filters">
           <label class="sr" for="q">Search bugs</label>
@@ -92,7 +93,7 @@
           <label class="sr" for="sevf">Severity</label>
           <select id="sevf"><option value="">Every severity</option><option>critical</option><option>high</option><option>medium</option><option>low</option><option>info</option></select>
           <label class="sr" for="domf">Area</label>
-          <select id="domf"><option value="">Every area</option><option value="kubernetes">Kubernetes</option><option value="cicd">CI/CD</option><option value="deps">Dependencies</option><option value="host">Linux hosts</option><option value="network">Network</option><option value="aws">AWS</option></select>
+          <select id="domf"><option value="">Every area</option><option value="kubernetes">Kubernetes</option><option value="cicd">CI/CD</option><option value="deps">Dependencies</option><option value="host">Linux hosts</option><option value="network">Network</option><option value="aws">AWS</option><option value="code">Code</option><option value="web">Web apps</option></select>
         </div>
         <div id="holes"></div>
       </div>
