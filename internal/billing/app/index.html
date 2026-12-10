@@ -43,6 +43,7 @@
     <button type="button" data-view="holes">Bugs <span class="count num" id="holecount"></span></button>
     <button type="button" data-view="team">Team</button>
     <button type="button" data-view="activity">Activity</button>
+    <button type="button" data-view="billing" id="billingnav" hidden>Invoices</button>
   </nav>
   <main>
     <div id="notice"></div>
@@ -122,6 +123,24 @@
       </div>
     </section>
 
+    <section data-panel="billing" hidden>
+      <h1>Invoices</h1>
+      <p class="lede">Every payment gets a GST tax invoice (SAC 997331); a refund gets a credit note. Add your GSTIN before you pay to claim the input tax credit; an invoice already issued does not change.</p>
+      <div class="stack">
+        <div class="card">
+          <h2>Invoice details</h2>
+          <form id="billform" class="row">
+            <div class="field"><label for="bname">Name on the invoice</label><input id="bname" maxlength="200" autocomplete="organization"></div>
+            <div class="field"><label for="bgstin">GSTIN (optional)</label><input id="bgstin" maxlength="15" autocomplete="off" spellcheck="false" placeholder="15 characters"></div>
+            <div class="field"><label for="bstate">State</label><select id="bstate"><option value="">Not given</option></select></div>
+            <div class="field wide"><label for="baddr">Billing address</label><input id="baddr" maxlength="400" autocomplete="street-address"></div>
+            <button class="go" type="submit">Save invoice details</button>
+          </form>
+          <div class="msg" id="billmsg" role="status" aria-live="polite"></div>
+        </div>
+        <div class="card"><h2>Issued</h2><div class="tablewrap"><table><thead><tr><th scope="col">Number</th><th scope="col">Date</th><th scope="col">For</th><th scope="col" class="num">Amount</th><th scope="col"><span class="sr">Open</span></th></tr></thead><tbody id="invoices"></tbody></table></div></div>
+      </div>
+    </section>
     <section data-panel="activity" hidden>
       <h1>What happened</h1>
       <p class="lede">Reports, payments, sign-ins and team changes, newest first.</p>

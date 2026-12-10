@@ -58,6 +58,7 @@ flowchart LR
 | PR report + one PR comment, GitHub Action | `report`, `comment`, [`action/`](action/) |
 | Control plane (GitHub App webhooks, install binding, tenant isolation) | `api serve` |
 | Billing: UPI direct, Razorpay, Stripe, PayPal (USD); signed Ed25519 licences; [VPS deploy](deploy/billing/README.md) | `billing ...` |
+| GST tax invoice for every payment (SAC 997331, 18% included in the price; CGST+SGST in the seller's state, IGST across states, export zero-rated under LUT), gapless numbers per financial year, credit note on refund; the buyer adds GSTIN/state on `/app` → Invoices and opens each invoice there (print to PDF); monthly CSV for GSTR-1 | `billing invoices --month YYYY-MM` |
 
 A domain Securenetes cannot read yet is shown as **collector needed** with its heal plan, never as covered.
 
@@ -133,6 +134,7 @@ page runs only its own scripts.
 | `SN_SIGNING_KEY`, `SN_SIGNING_KID`, `SN_ADMIN_TOKEN`, `SN_DB` | `billing` | licence signing key (from `billing keygen`), admin token (32+), database |
 | `SN_PUBLIC_URL`, `SN_UPI_VPA`, `SN_UPI_NAME`, `SN_ENABLE_TEST_PLAN` | `billing` | return URL for Stripe/PayPal; direct UPI to your UPI ID; hidden ₹1/$1 test plan |
 | `RAZORPAY_*`, `STRIPE_SECRET_KEY` + `STRIPE_WEBHOOK_SECRET`, `PAYPAL_CLIENT_ID` + `PAYPAL_CLIENT_SECRET` + `PAYPAL_WEBHOOK_ID` (+ `PAYPAL_LIVE=1`) | `billing` | each payment provider is on only when its keys are set; see [deploy/billing](deploy/billing/README.md) |
+| `SN_GST_GSTIN`, `SN_GST_NAME`, `SN_GST_ADDRESS` (+ `SN_GST_LEGAL`, `SN_GST_PHONE`, `SN_GST_EMAIL`, `SN_GST_PREFIX` default `SN`, `SN_GST_LUT`) | `billing` | the seller on every GST invoice; with no GSTIN no invoice is issued; a bad GSTIN stops the server |
 | `GITHUB_WEBHOOK_SECRET`, `SN_STATE_SECRET`, `SN_ADMIN_TOKEN`, `GITHUB_APP_SLUG`, `SN_API_DB` | `api serve` | GitHub App control plane (secrets 32+ chars) |
 | `SECURENETES_CATALOG` | `intel` | extra catalog folders (new tools/techniques with no code change) |
 
