@@ -427,3 +427,25 @@ func (m *Mirror) StartApp(alias, image string, port int) (string, error) {
 	}
 	return u, nil
 }
+
+// Plant writes a canary file into a running app's container (docker cp, so the image needs no shell). The file is
+// world-readable, so an app that runs as any user can be made to show it; only the mirror's copy ever has it.
+func (m *Mirror) Plant(alias, path, value string) error {
+	f, err := os.CreateTemp("", "sn-canary-")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	if _, err := f.WriteString(value + "\n"); err != nil {
+		f.Close()
+		return err
+	}
+	f.Close()
+	if err := os.Chmod(f.Name(), 0o644); err != nil {
+		return err
+	}
+	if c, out := m.run(0, "cp", f.Name(), m.Net+"-"+alias+":"+path); c != 0 {
+		return fmt.Errorf("could not plant the canary in %s: %s", alias, out)
+	}
+	return nil
+}

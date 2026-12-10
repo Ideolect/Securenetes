@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -112,7 +113,7 @@ func writeDefences(dir string, objs []map[string]any) (map[string][]map[string]a
 // mirror (real API-server twin + Docker attack/heal) -> lock -> apply (only after the mirror passed).
 func cmdOn(c *ctx, args []string, lockGiven bool) (int, error) {
 	o, err := parse(spec{bools: []string{"online", "apply", "json"}, strs: map[string]string{"out": "securenetes-healed",
-		"twin-context": "", "docker": "", "mode": ""}, choice: map[string][]string{"mode": {"normal", "deep", "ultra"}},
+		"twin-context": "", "docker": "", "mode": "", "parallel": "1"}, choice: map[string][]string{"mode": {"normal", "deep", "ultra"}},
 		minPos: 1, usage: "securenetes on PATH... [--out DIR] [--apply] [--online] [--json] [--mode normal|deep|ultra]"}, args, nil)
 	if err != nil {
 		return 0, err
@@ -194,7 +195,8 @@ func onLoop(c *ctx, o opts, lockGiven bool) onResult {
 
 	// 3b SWEEP: the open-source scanners of the chosen mode, one after another, web ones on the mirror only
 	if ms := o.str("mode"); ms != "" {
-		sweepStage(c, &r, roots, ms, o.str("docker"))
+		par, _ := strconv.Atoi(o.str("parallel"))
+		sweepStage(c, &r, roots, ms, o.str("docker"), min(max(par, 1), 16))
 	}
 
 	// 4 HEAL (to a copy; the originals are untouched)

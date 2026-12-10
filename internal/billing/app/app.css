@@ -122,6 +122,7 @@ ol.chokes, ul.plainlist { padding-left: 1.1rem; margin: 0; }
 .chip.locked { border-color: var(--heal); color: var(--heal-ink); background: var(--heal-tint); font-weight: 700; }
 .chip.fix { border-color: var(--heal); color: var(--heal-ink); }
 .chip.lead { border-style: dashed; }
+.chip.proven { border-color: var(--heal); color: var(--heal-ink); background: var(--heal-tint); font-weight: 700; }
 .checkmode { margin: -.25rem 0 1rem; font-weight: 600; }
 .more { display: block; width: 100%; margin-top: .75rem; padding: .6rem; border: 1px solid var(--rule); border-radius: var(--r-sm); background: var(--surface); font-weight: 600; cursor: pointer; }
 .more:hover { border-color: var(--heal); }

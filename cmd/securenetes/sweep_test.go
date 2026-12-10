@@ -157,3 +157,39 @@ func TestSweepNormalOnRealDocker(t *testing.T) {
 		t.Fatalf("report:\n%s", b)
 	}
 }
+
+// The deep check on Docker, against a deliberately vulnerable app rebuilt in the mirror: every hole it has must come
+// back proven by Securenetes's own attack (planted canary, marker, query answer, unknown host), not only reported.
+func TestSweepDeepProvesOnRealDocker(t *testing.T) {
+	if os.Getenv("SN_DOCKER_MIRROR") != "1" || os.Getenv("SN_SCANNER_E2E") != "1" {
+		t.Skip("set SN_DOCKER_MIRROR=1 and SN_SCANNER_E2E=1")
+	}
+	app := "../../testdata/sweep/vuln-app"
+	gb := exec.Command("go", "build", "-o", filepath.Join(app, "vuln-app"), "./"+filepath.ToSlash(app))
+	gb.Env = append(os.Environ(), "CGO_ENABLED=0", "GOOS=linux")
+	if out, err := gb.CombinedOutput(); err != nil {
+		t.Fatalf("go build: %v %s", err, out)
+	}
+	if out, err := exec.Command("docker", "build", "-q", "-t", "securenetes-test/vuln-app:1", app).CombinedOutput(); err != nil {
+		t.Fatalf("docker build: %v %s", err, out)
+	}
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	md := filepath.Join(t.TempDir(), "deep.md")
+	var out, errb bytes.Buffer
+	code := run([]string{"sweep", t.TempDir(), "--mode", "deep", "--app", "securenetes-test/vuln-app:1=80",
+		"--only", "wapiti", "sqlmap", "-o", md}, &out, &errb)
+	all := out.String() + errb.String()
+	if code != exitFailOn {
+		t.Fatalf("exit %d\n%s", code, all)
+	}
+	for _, want := range []string{"**5 distinct holes proven on the mirror** (6 scanner reports", "SQL injection confirmed by sqlmap", "printed the planted canary through host",
+		"read the planted canary file through name", "the database ran Securenetes's own query through id",
+		"marker as live markup through q", "a host that exists nowhere through to", "| sqlmap | deep |"} {
+		if !strings.Contains(all, want) {
+			t.Errorf("missing %q", want)
+		}
+	}
+	if strings.Contains(all, "| failed") {
+		t.Errorf("a scanner failed:\n%s", all)
+	}
+}

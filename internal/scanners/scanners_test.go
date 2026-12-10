@@ -173,6 +173,7 @@ for a in "$@"; do
 done
 case "$*" in
   *hang*) sleep 30;;
+  *nap*) sleep 1; cp "` + filepath.Join(dir, "fixture.sarif") + `" "$out/o.sarif";;
   *broken*) echo "boom" >&2; exit 3;;
   *) cp "` + filepath.Join(dir, "fixture.sarif") + `" "$out/o.sarif";;
 esac
@@ -333,5 +334,82 @@ func TestDailyPoolTurns(t *testing.T) {
 	}
 	if a, b := c.Order(Normal, day0), c.Order(Normal, day0.Add(10*time.Hour)); a[1] != b[1] {
 		t.Fatal("the order changed within one day")
+	}
+}
+
+func TestWebParsersCarryWhatTheMirrorProves(t *testing.T) {
+	wap := `{"classifications":{"SQL Injection":{"sol":"Use prepared statements."}},"vulnerabilities":{
+	 "SQL Injection":[{"method":"GET","path":"/item","info":"SQL Injection via injection in the parameter id","level":4,"parameter":"id","module":"sql","http_request":"GET /item?id=1 HTTP/1.1 cookie: session=abc"}],
+	 "Path Traversal":[{"method":"GET","path":"/file","info":"file disclosure","level":4,"parameter":"name","module":"file"}],
+	 "Backup file":[{"method":"GET","path":"/a.bak","info":"backup","level":1,"parameter":"","module":"backup"}]}}`
+	leads, err := Parse(Wapiti, []byte(wap))
+	if err != nil || len(leads) != 3 {
+		t.Fatalf("%v %+v", err, leads)
+	}
+	for _, l := range leads {
+		if strings.Contains(l.Name+l.Where+l.Fix, "session=abc") {
+			t.Fatal("a request (and its cookie) was kept")
+		}
+	}
+	kinds := map[string]Lead{}
+	for _, l := range leads {
+		kinds[l.Kind] = l
+	}
+	if k := kinds["sql"]; k.Path != "/item" || k.Param != "id" || k.Severity != "critical" || k.Fix != "Use prepared statements." {
+		t.Fatalf("sql: %+v", k)
+	}
+	if kinds["file"].Param != "name" || kinds[""].ID != "wapiti-backup" {
+		t.Fatalf("%+v", kinds)
+	}
+	csvOut := "Target URL,Place,Parameter,Technique(s),Note(s)\nhttp://app-1:80/item?id=1,GET,id,BESTU,\nhttp://app-1:80/,GET,,,\n"
+	if leads, err = Parse(Sqlmap, []byte(csvOut)); err != nil || len(leads) != 1 || leads[0].Path != "/item" ||
+		leads[0].Param != "id" || !strings.Contains(leads[0].Name, "UNION query") {
+		t.Fatalf("sqlmap: %v %+v", err, leads)
+	}
+	nuc := `{"template-id":"linux-lfi-fuzzing","info":{"name":"LFI","severity":"high","tags":["lfi","linux","fuzz"]},"matched-at":"http://app-1:80/file?name=..%2f..%2fetc/passwd"}`
+	if leads, err = Parse(Nuclei, []byte(nuc)); err != nil || leads[0].Kind != "file" || leads[0].Param != "name" || leads[0].Path != "/file" {
+		t.Fatalf("nuclei: %v %+v", err, leads)
+	}
+	nm := `<nmaprun><host><address addr="172.20.0.2"/><hostnames><hostname name="app-1"/></hostnames><ports>
+	 <port protocol="tcp" portid="80"><state state="open"/><service name="http" product="nginx" version="1.27"/>
+	  <script id="http-vuln-cve2017-5638" output="VULNERABLE:&#xa;Apache Struts RCE"/><script id="http-csrf" output="Couldn't find any CSRF"/></port>
+	 <port protocol="tcp" portid="22"><state state="closed"/></port></ports></host></nmaprun>`
+	if leads, err = Parse(Nmap, []byte(nm)); err != nil || len(leads) != 2 || leads[1].Severity != "high" || leads[0].Where != "app-1:80/tcp" {
+		t.Fatalf("nmap: %v %+v", err, leads)
+	}
+}
+
+// With --parallel, that many scanners run at once; results keep the catalog order whatever finishes first.
+func TestExecuteInParallel(t *testing.T) {
+	dir := t.TempDir()
+	docker := fakeDocker(t, dir)
+	var all []*Scanner
+	for i, n := range []string{"na", "nb", "nc"} {
+		s := good()
+		s.Name, s.Args, s.Rule = n, []string{"nap", "{src}"}, "SCN92"+string(rune('0'+i))
+		all = append(all, s)
+	}
+	c, err := build(all)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := Plan{Mode: Normal, Src: []string{t.TempDir()}, Docker: docker, Work: t.TempDir(), Cache: t.TempDir(), Parallel: 3}
+	t0 := time.Now()
+	res, err := c.Execute(context.Background(), p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if took := time.Since(t0); took > 2500*time.Millisecond {
+		t.Fatalf("3 one-second scanners took %s in parallel", took)
+	}
+	for i, n := range []string{"na", "nb", "nc"} {
+		if res.Runs[i].Scanner != n || res.Runs[i].Status != "done" {
+			t.Fatalf("runs out of order or not done: %+v", res.Runs)
+		}
+	}
+	// the same lead from three scanners is one finding, and the one kept is the last in catalog order (not the
+	// last to finish), so a parallel check reads the same as a serial one
+	if len(res.Findings) != 1 || res.Findings[0].RuleID != "SCN922" {
+		t.Fatalf("findings: %+v", res.Findings)
 	}
 }
