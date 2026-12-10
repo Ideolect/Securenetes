@@ -290,6 +290,12 @@ func parseNuclei(raw []byte) ([]Lead, error) {
 			Template string `json:"template-id"`
 			Matcher  string `json:"matcher-name"`
 			Matched  string `json:"matched-at"`
+			Path     string `json:"path"`
+			URL      string `json:"url"`
+			Fuzz     bool   `json:"is_fuzzing_result"`
+			FMethod  string `json:"fuzzing_method"`
+			FParam   string `json:"fuzzing_parameter"`
+			FPlace   string `json:"fuzzing_position"`
 			Info     struct {
 				Name        string   `json:"name"`
 				Severity    string   `json:"severity"`
@@ -314,6 +320,24 @@ func parseNuclei(raw []byte) ([]Lead, error) {
 		l := Lead{ID: cleanID(r.Template, 120), Name: clean(name, 200), Severity: sev,
 			Where: clean(r.Matched, 300), Fix: clean(r.Info.Remediation, 300)}
 		l.Kind, l.Method, l.Path, l.Param = kindFromTags(r.Info.Tags, r.Matched)
+		if r.Fuzz && r.FParam != "" { // a DAST result names the request and the field it attacked
+			m := strings.ToUpper(r.FMethod)
+			at := r.URL // the request as crawled, not as attacked: one hole, one place, whatever payload hit it
+			if at == "" {
+				at = r.Matched
+			}
+			l.Where = clean(strings.TrimSpace(m+" "+at)+" ("+r.FParam+")", 300)
+			if l.Kind = kindOfTags(r.Info.Tags); l.Kind != "" && ((r.FPlace == "query" && m == "GET") || (r.FPlace == "body" && m == "POST")) {
+				l.Method, l.Param = m, r.FParam
+				if l.Path = r.Path; l.Path == "" {
+					if u, err := url.Parse(r.Matched); err == nil {
+						l.Path = u.Path
+					}
+				}
+			} else {
+				l.Kind, l.Method, l.Path, l.Param = "", "", "", ""
+			}
+		}
 		out = append(out, l)
 	}
 	if err := sc.Err(); err != nil {
@@ -326,13 +350,18 @@ func parseNuclei(raw []byte) ([]Lead, error) {
 var tagKind = map[string]string{"lfi": "file", "traversal": "file", "sqli": "sql", "xss": "xss", "rce": "exec",
 	"cmdi": "exec", "command-injection": "exec", "redirect": "redirect", "open-redirect": "redirect"}
 
-func kindFromTags(tags []string, matched string) (kind, method, path, param string) {
+// kindOfTags is the kind of hole a nuclei template's tags name ("" when the mirror cannot prove it).
+func kindOfTags(tags []string) string {
 	for _, t := range tags {
 		if k := tagKind[strings.ToLower(t)]; k != "" {
-			kind = k
-			break
+			return k
 		}
 	}
+	return ""
+}
+
+func kindFromTags(tags []string, matched string) (kind, method, path, param string) {
+	kind = kindOfTags(tags)
 	u, err := url.Parse(matched)
 	if kind == "" || err != nil {
 		return "", "", "", ""

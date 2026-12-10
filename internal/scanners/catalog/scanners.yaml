@@ -1,7 +1,9 @@
 # Built-in scanners, run one after another. A check in a mode runs every scanner of that mode and the modes below it.
 # Every image is pinned by digest; every web scanner runs only on the mirror's internal network.
 # Placeholders: {src} the company's files (read-only), {url} an app in the mirror, {out} the output folder,
-# {assets} the scanner's pinned asset (templates, rules).
+# {assets} the scanner's pinned asset (templates, rules), {targets} the app's address and every GET address the
+# crawlers (format: urls) mapped on it, {requests} the same as JSON lines of raw requests, forms sent by POST included.
+# Crawlers run before every other web scanner and make no findings.
 scanners:
   # ---------------- normal (a check of up to 15 minutes) ----------------
   - name: trivy
@@ -203,6 +205,37 @@ scanners:
     url: https://github.com/anchore/grype
 
   # ---------------- deep (a check of up to 1 hour) ----------------
+  - name: katana
+    mode: deep
+    target: web
+    image: projectdiscovery/katana:v1.9.0@sha256:5ef26e3fe506130acd818f098e63c4b295b399af501df29a9509d5c872b5e456
+    args: [-list, "{seeds}", -d, "3", -jc, -aff, -kf, all, -fs, fqdn, -ct, 4m, -timeout, "10", -c, "10",
+           -rl, "100", -duc, -nc, -silent, -jsonl, -o, /out/katana.jsonl]
+    output: katana.jsonl
+    format: urls
+    estimate: 3m
+    timeout: 6m
+    licence: MIT
+    url: https://github.com/projectdiscovery/katana
+
+  - name: nuclei-dast
+    mode: deep
+    target: web
+    image: projectdiscovery/nuclei:v3.3.8@sha256:3c37049ecfd2d3230add2e7308249f694bcb43cfe243d090d6046cd6c35ff855
+    args: [-l, "{requests}", -im, jsonl, -t, "{assets}/dast", -dast, -duc, -ni, -silent, -jsonl, -o, /out/nuclei-dast.jsonl,
+           -timeout, "10", -rl, "200", -c, "25"]
+    output: nuclei-dast.jsonl
+    format: nuclei
+    estimate: 8m
+    timeout: 30m
+    rule: SCN205
+    domain: web
+    techniques: [T1190]
+    solution: "Fix the parameter the fuzzer broke: encode output, parameterise queries, allow-list redirects and fetch targets."
+    licence: MIT (engine and templates)
+    url: https://github.com/projectdiscovery/nuclei
+    asset: {git: "https://github.com/projectdiscovery/nuclei-templates", ref: v10.5.4, mount: /templates}
+
   - name: nuclei-full
     mode: deep
     target: web
@@ -289,11 +322,24 @@ scanners:
     url: https://github.com/sullo/nikto
 
   # ---------------- ultra (a check of up to 6 hours) ----------------
-  - name: nuclei-dast
+  - name: katana-deep
+    mode: ultra
+    target: web
+    image: projectdiscovery/katana:v1.9.0@sha256:5ef26e3fe506130acd818f098e63c4b295b399af501df29a9509d5c872b5e456
+    args: [-list, "{seeds}", -d, "6", -jc, -aff, -kf, all, -fs, fqdn, -ct, 20m, -timeout, "15", -c, "10",
+           -rl, "100", -duc, -nc, -silent, -jsonl, -o, /out/katana.jsonl]
+    output: katana.jsonl
+    format: urls
+    estimate: 15m
+    timeout: 25m
+    licence: MIT
+    url: https://github.com/projectdiscovery/katana
+
+  - name: nuclei-dast-high
     mode: ultra
     target: web
     image: projectdiscovery/nuclei:v3.3.8@sha256:3c37049ecfd2d3230add2e7308249f694bcb43cfe243d090d6046cd6c35ff855
-    args: [-u, "{url}", -t, "{assets}/dast", -dast, -duc, -ni, -silent, -jsonl, -o, /out/nuclei-dast.jsonl,
+    args: [-l, "{requests}", -im, jsonl, -t, "{assets}/dast", -dast, -fa, high, -duc, -ni, -silent, -jsonl, -o, /out/nuclei-dast.jsonl,
            -timeout, "10", -rl, "200", -c, "25"]
     output: nuclei-dast.jsonl
     format: nuclei

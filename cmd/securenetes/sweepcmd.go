@@ -315,13 +315,20 @@ func sweepMarkdown(r *scanners.Result) string {
 		switch run.Status {
 		case "done":
 			res = fmt.Sprintf("%d leads", run.Leads)
+			if run.Crawl {
+				res = fmt.Sprintf("mapped %d requests on the app for the scanners after it", run.Mapped)
+			}
 			if run.Proven > 0 {
 				res += fmt.Sprintf(", %d proven", run.Proven)
 			}
 		case "failed", "skipped":
 			res = run.Status + ": " + strings.ReplaceAll(run.Note, "|", "/")
 		}
-		fmt.Fprintf(&b, "| %s | %s | %s | %s | %s |\n", run.Scanner, run.Mode, strings.ReplaceAll(run.Target, "|", "/"), res, mins(run.Took))
+		name := run.Scanner
+		if run.Round > 1 {
+			name += fmt.Sprintf(" (round %d)", run.Round)
+		}
+		fmt.Fprintf(&b, "| %s | %s | %s | %s | %s |\n", name, run.Mode, strings.ReplaceAll(run.Target, "|", "/"), res, mins(run.Took))
 	}
 	if len(r.Findings) > 0 {
 		esc := strings.NewReplacer("|", "/", "\n", " ")
@@ -334,10 +341,12 @@ func sweepMarkdown(r *scanners.Result) string {
 				}
 			}
 		}
-		b.WriteString("\n### Leads\n\n| Severity | Lead | Where | Fix |\n|---|---|---|---|\n")
-		for _, f := range r.Findings {
-			if !strings.HasPrefix(f.Detail, scanners.ProvenPrefix) {
-				fmt.Fprintf(&b, "| %s | %s | %s | %s |\n", f.Severity, esc.Replace(f.Title), esc.Replace(f.Resource), esc.Replace(f.Solution))
+		if proven < len(r.Findings) { // every finding proven: no empty table of leads
+			b.WriteString("\n### Leads\n\n| Severity | Lead | Where | Fix |\n|---|---|---|---|\n")
+			for _, f := range r.Findings {
+				if !strings.HasPrefix(f.Detail, scanners.ProvenPrefix) {
+					fmt.Fprintf(&b, "| %s | %s | %s | %s |\n", f.Severity, esc.Replace(f.Title), esc.Replace(f.Resource), esc.Replace(f.Solution))
+				}
 			}
 		}
 	}
@@ -371,8 +380,15 @@ func sweepStage(c *ctx, r *onResult, roots []string, modeName, docker string, pa
 	failed := 0
 	for _, run := range res.Runs {
 		line := fmt.Sprintf("%s on %s: %s", run.Scanner, run.Target, run.Status)
+		if run.Round > 1 {
+			line = fmt.Sprintf("%s (round %d) on %s: %s", run.Scanner, run.Round, run.Target, run.Status)
+		}
 		if run.Status == "done" {
-			line += fmt.Sprintf(", %d leads in %s", run.Leads, mins(run.Took))
+			if run.Crawl {
+				line += fmt.Sprintf(", mapped %d requests in %s", run.Mapped, mins(run.Took))
+			} else {
+				line += fmt.Sprintf(", %d leads in %s", run.Leads, mins(run.Took))
+			}
 		} else {
 			line += ": " + run.Note
 			failed++

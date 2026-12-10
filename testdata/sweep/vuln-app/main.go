@@ -6,6 +6,10 @@
 //	/file?name=a.txt    path traversal (name is joined to the folder unchecked)
 //	/ping?host=app      command injection (host is passed to a shell)
 //	/go?to=/            open redirect (to is followed wherever it points)
+//	POST /login user    SQL injection in a form field (user is pasted into the query)
+//	POST /note msg      reflected XSS in a form field (msg is written back unescaped)
+//	/archive?year=2020  reflected XSS seven links deep (/docs, /docs/1 ... /docs/5): only a check that crawls on
+//	                    from what it found reaches it
 //
 // Build: CGO_ENABLED=0 go build -o testdata/sweep/vuln-app/vuln-app ./testdata/sweep/vuln-app
 package main
@@ -18,6 +22,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
+	"strings"
 
 	_ "modernc.org/sqlite"
 )
@@ -56,8 +62,11 @@ func main() {
 <li><a href="/search?q=shoes">search</a></li>
 <li><a href="/file?name=a.txt">file</a></li>
 <li><a href="/ping?host=app">ping</a></li>
-<li><a href="/go?to=/">home</a></li></ul>
-<form action="/search" method="get"><input name="q"><input type="submit"></form>`)
+<li><a href="/go?to=/">home</a></li>
+<li><a href="/docs">docs</a></li></ul>
+<form action="/search" method="get"><input name="q"><input type="submit"></form>
+<form action="/login" method="post"><input name="user"><input name="pass" type="password"><input type="submit"></form>
+<form action="/note" method="post"><textarea name="msg"></textarea><input type="submit"></form>`)
 	})
 	http.HandleFunc("/item", func(w http.ResponseWriter, r *http.Request) {
 		q := "SELECT name FROM items WHERE id = " + r.URL.Query().Get("id") // the hole
@@ -91,6 +100,50 @@ func main() {
 	http.HandleFunc("/ping", func(w http.ResponseWriter, r *http.Request) {
 		out, _ := exec.Command("sh", "-c", "echo pinging "+r.URL.Query().Get("host")).CombinedOutput() // the hole
 		page(w, "<pre>"+string(out)+"</pre>")
+	})
+	http.HandleFunc("/docs", func(w http.ResponseWriter, r *http.Request) {
+		page(w, `<a href="/docs/1">part 1</a>`)
+	})
+	http.HandleFunc("/docs/", func(w http.ResponseWriter, r *http.Request) {
+		n, err := strconv.Atoi(strings.TrimPrefix(r.URL.Path, "/docs/"))
+		switch {
+		case err != nil || n < 1 || n > 5:
+			http.NotFound(w, r)
+		case n < 5:
+			page(w, fmt.Sprintf(`<a href="/docs/%d">part %d</a>`, n+1, n+1))
+		default:
+			page(w, `<a href="/archive?year=2020">archive</a>`)
+		}
+	})
+	http.HandleFunc("/archive", func(w http.ResponseWriter, r *http.Request) {
+		page(w, "<p>Archive for "+r.URL.Query().Get("year")+"</p>") // the hole
+	})
+	http.HandleFunc("/login", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Redirect(w, r, "/", http.StatusFound)
+			return
+		}
+		q := "SELECT id FROM users WHERE name = '" + r.PostFormValue("user") + "' AND password = '" +
+			r.PostFormValue("pass") + "'" // the hole
+		rows, err := db.Query(q)
+		if err != nil {
+			w.WriteHeader(http.StatusInternalServerError)
+			page(w, "SQL error: "+err.Error())
+			return
+		}
+		defer rows.Close()
+		if rows.Next() {
+			page(w, "<p>Welcome back</p>")
+			return
+		}
+		page(w, "<p>Wrong name or password</p>")
+	})
+	http.HandleFunc("/note", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Redirect(w, r, "/", http.StatusFound)
+			return
+		}
+		page(w, "<p>Saved: "+r.PostFormValue("msg")+"</p>") // the hole
 	})
 	http.HandleFunc("/go", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, r.URL.Query().Get("to"), http.StatusFound) // the hole
