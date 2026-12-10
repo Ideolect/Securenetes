@@ -35,9 +35,9 @@ var (
 var gateManifest string
 
 // Paths are the folders the check reads, relative to the repo root.
-type Paths struct{ K8s, CICD, Deps []string }
+type Paths struct{ K8s, CICD, Deps, Hosts, AWS []string }
 
-func (p Paths) empty() bool { return len(p.K8s)+len(p.CICD)+len(p.Deps) == 0 }
+func (p Paths) empty() bool { return len(p.K8s)+len(p.CICD)+len(p.Deps)+len(p.Hosts)+len(p.AWS) == 0 }
 
 var release = regexp.MustCompile(`^v\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$`)
 
@@ -63,13 +63,13 @@ func quote(s string) (string, error) {
 // closed, so a missing tool never lets a change through unchecked.
 func CheckScript(p Paths, version string) ([]byte, error) {
 	if p.empty() {
-		return nil, errors.New("nothing for the check to read: no Kubernetes, pipeline or dependency files")
+		return nil, errors.New("nothing for the check to read: no Kubernetes, pipeline, dependency, host or cloud files")
 	}
 	args := []string{"securenetes", "--lock", ".securenetes-lock.json", "report"}
 	for _, g := range []struct {
 		flag  string
 		paths []string
-	}{{"--k8s", p.K8s}, {"--cicd", p.CICD}, {"--deps", p.Deps}} {
+	}{{"--k8s", p.K8s}, {"--cicd", p.CICD}, {"--deps", p.Deps}, {"--hosts", p.Hosts}, {"--aws", p.AWS}} {
 		if len(g.paths) == 0 {
 			continue
 		}

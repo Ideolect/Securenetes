@@ -98,14 +98,19 @@ In CI, set the secret `SECURENETES_API_KEY` (the guard's `.securenetes/guard.sh`
 ### Team dashboard
 
 `https://securenetes.storive.in/app`: sign in with the company key (owner) or a team token (`snm_…`) the owner or an
-admin gives out. It shows where every repo and cluster stands (open holes by severity and their trend), the attack
-graph from the internet to your data with the cut that breaks the most paths, every hole with its solution, ATT&CK
-technique and lock, the team, and the activity. Each check fills it:
+admin gives out. It shows where every repo and cluster stands (open bugs by severity and their trend), the attack
+graph from the internet to your data with the cut that breaks the most paths, every bug with its solution, ATT&CK
+technique and lock (Kubernetes, CI/CD, dependencies, Linux hosts, the network between them and AWS, a page at a
+time, nothing hidden), the team, and the activity. Each check fills it:
 
 ```bash
 securenetes report --k8s . --cicd . --deps . --push            # the guard's CI does this on every change
+securenetes report --hosts collected/ --aws collected/ --push   # hosts, their network and AWS from `collect`
 securenetes report --k8s . --push-dry-run                       # print exactly what would be sent, send nothing
 ```
+
+A check sends up to 5,000 bugs, most severe first; past that the CLI says how many it left out (all stay in the
+Markdown report). The server must run this version before a client sends host, network or AWS bugs to it.
 
 Only findings, the graph, choke points, techniques and locks travel, never a file or a value from one. Free shows
 the owner a day of history; Starter adds 5 seats and 30 days, Pro 25 seats and 180 days, Enterprise unlimited seats

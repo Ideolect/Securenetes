@@ -7,9 +7,11 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/mzpworkspace/securenetes/internal/aws"
 	"github.com/mzpworkspace/securenetes/internal/cicd"
 	"github.com/mzpworkspace/securenetes/internal/deps"
 	"github.com/mzpworkspace/securenetes/internal/graph"
+	"github.com/mzpworkspace/securenetes/internal/host"
 	"github.com/mzpworkspace/securenetes/internal/k8s"
 	"github.com/mzpworkspace/securenetes/internal/rules"
 )
@@ -37,7 +39,8 @@ func rows(fs []rules.Finding, limit int) []string {
 // Options say what to scan.
 type Options struct {
 	K8s, CICD, Deps []string
-	WithPaths       bool // paid: name the choke-point fixes
+	Hosts, AWS      []string // folders or files holding `collect host` / `collect aws` snapshots
+	WithPaths       bool     // paid: name the choke-point fixes
 	Limit           int
 	Lookup          deps.Lookup
 	OnDocs          func([]k8s.Doc) error // plan limits
@@ -53,7 +56,7 @@ func Build(o Options) (string, []rules.Finding, error) {
 		o.Warn = io.Discard
 	}
 	lines := []string{Marker, "## Securenetes"}
-	var k8sF, ciF, depF []rules.Finding
+	var k8sF, ciF, depF, hostF, awsF []rules.Finding
 	var choke *graph.Result
 	if len(o.K8s) > 0 {
 		docs := k8s.Load(o.K8s, o.Warn)
@@ -75,7 +78,20 @@ func Build(o Options) (string, []rules.Finding, error) {
 	if len(o.Deps) > 0 {
 		depF, _, _ = deps.Scan(o.Deps, o.Lookup, o.Warn)
 	}
+	if len(o.Hosts) > 0 {
+		var err error
+		if hostF, err = scanHosts(o.Hosts); err != nil {
+			return "", nil, err
+		}
+	}
+	if len(o.AWS) > 0 {
+		var err error
+		if awsF, err = scanAWS(o.AWS); err != nil {
+			return "", nil, err
+		}
+	}
 	all := append(append(append([]rules.Finding{}, k8sF...), ciF...), depF...)
+	all = append(append(all, hostF...), awsF...)
 	sort.SliceStable(all, func(i, j int) bool {
 		a, b := all[i], all[j]
 		if rules.SeverityOrder[a.Severity] != rules.SeverityOrder[b.Severity] {
@@ -84,7 +100,11 @@ func Build(o Options) (string, []rules.Finding, error) {
 		return a.RuleID < b.RuleID
 	})
 	if len(all) == 0 {
-		lines = append(lines, "✅ No holes found in the scanned Kubernetes manifests, pipelines and dependencies.")
+		what := "Kubernetes manifests, pipelines and dependencies"
+		if len(o.Hosts)+len(o.AWS) > 0 {
+			what = "files, hosts and cloud accounts"
+		}
+		lines = append(lines, "✅ No holes found in the scanned "+what+".")
 		return strings.Join(lines, "\n") + "\n", all, nil
 	}
 	fixable, severe := 0, 0
@@ -121,6 +141,45 @@ func Build(o Options) (string, []rules.Finding, error) {
 	if len(depF) > 0 {
 		lines = append(append(lines, "", fmt.Sprintf("### Dependencies (%d)", len(depF))), rows(depF, o.Limit)...)
 	}
+	if len(hostF) > 0 {
+		lines = append(append(lines, "", fmt.Sprintf("### Linux hosts and their network (%d)", len(hostF))), rows(hostF, o.Limit)...)
+	}
+	if len(awsF) > 0 {
+		lines = append(append(lines, "", fmt.Sprintf("### AWS (%d)", len(awsF))), rows(awsF, o.Limit)...)
+	}
 	lines = append(lines, "", "<sub>Holes that a fix closed are locked: if they come back, this check fails.</sub>")
 	return strings.Join(lines, "\n") + "\n", all, nil
+}
+
+// scanHosts reads every host snapshot under the roots: each host, then the network they make together.
+// A snapshot that cannot be read fails the report, so a broken file never reads as a clean host.
+func scanHosts(roots []string) ([]rules.Finding, error) {
+	var out []rules.Finding
+	var snaps []*host.Snapshot
+	files := host.Find(roots)
+	for _, f := range files {
+		s, err := host.Load(f)
+		if err != nil {
+			return nil, err
+		}
+		snaps = append(snaps, s)
+		out = append(out, host.Scan(s, f)...)
+	}
+	if len(snaps) > 0 {
+		out = append(out, host.ScanNetwork(host.BuildNetwork(snaps, files))...)
+	}
+	return out, nil
+}
+
+// scanAWS reads every AWS account snapshot under the roots.
+func scanAWS(roots []string) ([]rules.Finding, error) {
+	var out []rules.Finding
+	for _, f := range aws.Find(roots) {
+		s, err := aws.Load(f)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, aws.Scan(s, f)...)
+	}
+	return out, nil
 }

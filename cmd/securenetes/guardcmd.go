@@ -143,6 +143,12 @@ func guardWatch(c *ctx, o opts, r *onResult, repo, lockPath string) {
 		if on("deps") {
 			p.Deps = append(p.Deps, rel)
 		}
+		if on("hosts") {
+			p.Hosts = append(p.Hosts, rel)
+		}
+		if on("cloud") {
+			p.AWS = append(p.AWS, rel)
+		}
 	}
 	script, err := guard.CheckScript(p, version)
 	if err != nil {

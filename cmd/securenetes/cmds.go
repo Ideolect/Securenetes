@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/mzpworkspace/securenetes/internal/cicd"
+	"github.com/mzpworkspace/securenetes/internal/dash"
 	"github.com/mzpworkspace/securenetes/internal/deps"
 	"github.com/mzpworkspace/securenetes/internal/gate"
 	"github.com/mzpworkspace/securenetes/internal/graph"
@@ -382,7 +383,7 @@ func cmdDeps(c *ctx, args []string) (int, error) {
 }
 
 func cmdReport(c *ctx, args []string) (int, error) {
-	o, err := parse(spec{lists: []string{"k8s", "cicd", "deps"}, bools: []string{"push", "push-dry-run"},
+	o, err := parse(spec{lists: []string{"k8s", "cicd", "deps", "hosts", "aws"}, bools: []string{"push", "push-dry-run"},
 		strs:   map[string]string{"out": "", "fail-on": "", "source": ""},
 		choice: levelChoice, short: map[string]string{"-o": "--out"}}, args, nil)
 	if err != nil {
@@ -391,10 +392,11 @@ func cmdReport(c *ctx, args []string) (int, error) {
 	if err := c.ent.Require("scan"); err != nil {
 		return 0, err
 	}
-	if len(o.l["k8s"]) == 0 && len(o.l["cicd"]) == 0 && len(o.l["deps"]) == 0 {
-		return 0, refuse("pass --k8s, --cicd and/or --deps PATH.", "nothing to report on.")
+	if len(o.l["k8s"])+len(o.l["cicd"])+len(o.l["deps"])+len(o.l["hosts"])+len(o.l["aws"]) == 0 {
+		return 0, refuse("pass --k8s, --cicd, --deps, --hosts and/or --aws PATH.", "nothing to report on.")
 	}
 	md, found, err := report.Build(report.Options{K8s: o.l["k8s"], CICD: o.l["cicd"], Deps: o.l["deps"],
+		Hosts: o.l["hosts"], AWS: o.l["aws"],
 		WithPaths: c.ent.Allows("chokepoints"), Warn: c.stderr,
 		OnDocs: func(d []k8s.Doc) error { return c.ent.CheckLimit("max_resources", len(d)) }})
 	if err != nil {
@@ -410,10 +412,14 @@ func cmdReport(c *ctx, args []string) (int, error) {
 	}
 	if o.b["push"] || o.b["push-dry-run"] {
 		var all []string
-		for _, k := range []string{"k8s", "cicd", "deps"} {
+		for _, k := range []string{"k8s", "cicd", "deps", "hosts", "aws"} {
 			all = append(all, o.l[k]...)
 		}
 		rep := buildReport(found, o.l["k8s"], c.locked(), sourceName(o.str("source"), all))
+		if len(found) > len(rep.Findings) { // the most severe go first (the report is sorted), and the cut is said
+			fmt.Fprintf(c.stderr, "warning: the dashboard takes %d bugs per check; the %d least severe were left out "+
+				"(all are in the report above)\n", dash.MaxFindings, len(found)-len(rep.Findings))
+		}
 		if o.b["push-dry-run"] {
 			jsonOut(c.stderr, rep) // exactly what would be sent
 		} else {

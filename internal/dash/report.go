@@ -38,7 +38,7 @@ type Finding struct {
 	Severity   string   `json:"severity"`
 	Resource   string   `json:"resource"`
 	Solution   string   `json:"solution"`
-	Domain     string   `json:"domain"` // kubernetes, cicd, deps
+	Domain     string   `json:"domain"` // kubernetes, cicd, deps, host, network, aws
 	Fixable    bool     `json:"fixable"`
 	Techniques []string `json:"techniques,omitempty"` // ATT&CK ids this hole opens
 }
@@ -94,7 +94,7 @@ var (
 // Severities in order, most severe first.
 var Severities = []string{"critical", "high", "medium", "low", "info"}
 
-var domains = map[string]bool{"kubernetes": true, "cicd": true, "deps": true}
+var domains = map[string]bool{"kubernetes": true, "cicd": true, "deps": true, "host": true, "network": true, "aws": true}
 
 func text(field, s string) error {
 	if utf8.RuneCountInString(s) > MaxStr {
@@ -262,3 +262,6 @@ func Trim(s string) string {
 	}
 	return s
 }
+
+// KnownDomain reports whether the dashboard takes findings of this area.
+func KnownDomain(d string) bool { return domains[d] }
