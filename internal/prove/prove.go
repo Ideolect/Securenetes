@@ -401,3 +401,29 @@ func Run(docs []k8s.Doc, m *Mirror, waf bool) ([]*Proof, error) {
 	}
 	return proofs, nil
 }
+
+// Command is the docker command the mirror runs (for tools that start their own containers on its network).
+func (m *Mirror) Command() []string { return append([]string(nil), m.docker...) }
+
+// StartApp runs a company image on the mirror's internal network under alias and waits until it answers HTTP on
+// port. The app has no published port and no route out: only containers on the mirror network reach it.
+func (m *Mirror) StartApp(alias, image string, port int) (string, error) {
+	if !m.EnsureImage(image) {
+		return "", fmt.Errorf("could not pull %s", image)
+	}
+	if !m.EnsureImage(CurlImage) {
+		return "", fmt.Errorf("could not pull %s", CurlImage)
+	}
+	if _, err := m.start(alias, image, nil); err != nil {
+		return "", err
+	}
+	u := fmt.Sprintf("http://%s:%d", alias, port)
+	up := wait(func() bool {
+		c := m.probe(CurlImage, nil, "-s", "-o", "/dev/null", "-w", "%{http_code}", "--max-time", "3", u+"/")
+		return c != "" && c != "000"
+	}, 90)
+	if !up {
+		return "", fmt.Errorf("%s did not answer HTTP on port %d in the mirror", image, port)
+	}
+	return u, nil
+}

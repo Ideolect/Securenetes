@@ -1,0 +1,272 @@
+# Built-in scanners, run one after another. A check in a mode runs every scanner of that mode and the modes below it.
+# Every image is pinned by digest; every web scanner runs only on the mirror's internal network.
+# Placeholders: {src} the company's files (read-only), {url} an app in the mirror, {out} the output folder,
+# {assets} the scanner's pinned asset (templates, rules).
+scanners:
+  # ---------------- normal (a check of up to 15 minutes) ----------------
+  - name: trivy
+    mode: normal
+    target: repo
+    image: aquasec/trivy:0.58.1@sha256:ab70a02200597efa04748f210f793936eb647cbcdb0ea69cc30b226d6f5a22c7
+    args: [fs, --quiet, --scanners, "vuln,secret,misconfig", --format, sarif, --output, /out/trivy.sarif, /src]
+    output: trivy.sarif
+    format: sarif
+    network: internet # downloads its vulnerability database; the files are mounted read-only
+    estimate: 2m
+    timeout: 8m
+    rule: SCN101
+    domain: deps
+    techniques: [T1190, T1552.001]
+    solution: "Upgrade the package to the fixed version, move the key to a secret store and rotate it, or fix the IaC setting named."
+    licence: Apache-2.0
+    url: https://github.com/aquasecurity/trivy
+
+  - name: gitleaks
+    mode: normal
+    target: repo
+    image: zricethezav/gitleaks:v8.21.2@sha256:0e99e8821643ea5b235718642b93bb32486af9c8162c8b8731f7cbdc951a7f46
+    args: [dir, /src, --no-banner, --redact, --exit-code, "0", --report-format, sarif, --report-path, /out/gitleaks.sarif]
+    output: gitleaks.sarif
+    format: sarif
+    network: none
+    estimate: 30s
+    timeout: 5m
+    rule: SCN102
+    domain: code
+    techniques: [T1552.001]
+    solution: "Revoke and rotate the key now (it is exposed), then load it from a secret store at run time; never commit it again."
+    licence: MIT
+    url: https://github.com/gitleaks/gitleaks
+
+  - name: semgrep
+    mode: normal
+    target: repo
+    image: semgrep/semgrep:1.99.0@sha256:ae27024c16f7848cdbfd49c24ed0b78b13f13b85fcd7b87c679aaa8b0c0dce98
+    args: [semgrep, scan, --config, p/default, --sarif, --output, /out/semgrep.sarif, --metrics, "off", --quiet, /src]
+    output: semgrep.sarif
+    format: sarif
+    network: internet # fetches the p/default rule set
+    estimate: 2m
+    timeout: 10m
+    rule: SCN103
+    domain: code
+    techniques: [T1190]
+    solution: "Fix the code at the line named: validate and encode input, use parameterised queries and never pass input to a shell."
+    licence: LGPL-2.1 (engine) / rules under their own terms
+    url: https://github.com/semgrep/semgrep
+
+  - name: zap-baseline
+    mode: normal
+    target: web
+    image: zaproxy/zap-stable:2.16.0@sha256:391f66efa53b30de40d4a1c6e28146477263552fc828bc7613c9cd11a2949908
+    args: [zap-baseline.py, -t, "{url}", -J, zap-baseline.json, -m, "1", -I, -z, "-config addon.update.checkOnStart=false -config check.onStart=false"]
+    output: zap-baseline.json
+    out_mount: /zap/wrk
+    format: zap
+    estimate: 1m
+    timeout: 5m
+    rule: SCN201
+    domain: web
+    techniques: [T1190]
+    solution: "Set the missing header or fix the response named; for a version leak, turn off the version banner."
+    licence: Apache-2.0
+    url: https://github.com/zaproxy/zaproxy
+
+  - name: nuclei-quick
+    mode: normal
+    target: web
+    image: projectdiscovery/nuclei:v3.3.8@sha256:3c37049ecfd2d3230add2e7308249f694bcb43cfe243d090d6046cd6c35ff855
+    args: [-u, "{url}", -t, "{assets}/http/exposures", -t, "{assets}/http/misconfiguration", -t, "{assets}/http/default-logins",
+           -duc, -ni, -silent, -jsonl, -o, /out/nuclei-quick.jsonl, -timeout, "5", -rl, "300", -c, "50", -etags, "dos,fuzz,intrusive"]
+    output: nuclei-quick.jsonl
+    format: nuclei
+    estimate: 1m
+    timeout: 8m
+    rule: SCN202
+    domain: web
+    techniques: [T1190, T1552.001]
+    solution: "Close what the template found: remove the exposed file or panel from the web root, change the default login, fix the setting."
+    licence: MIT (engine and templates)
+    url: https://github.com/projectdiscovery/nuclei
+    asset: {git: "https://github.com/projectdiscovery/nuclei-templates", ref: v10.5.4, mount: /templates}
+
+  # ---------------- normal, daily pool (run after the core, in an order that turns each day) ----------------
+  - name: checkov
+    mode: normal
+    rotate: true
+    target: repo
+    image: bridgecrew/checkov:3.2.334@sha256:888060aaaa6f4499fd3b00a1a03185ed760937b049d438fa6e00b3203a5d613e
+    args: [-d, /src, -o, sarif, --output-file-path, /out, --quiet, --soft-fail, --skip-download]
+    output: results_sarif.sarif
+    format: sarif
+    network: none
+    estimate: 1m
+    timeout: 6m
+    rule: SCN104
+    domain: code
+    techniques: [T1190, T1530, T1611]
+    solution: "Fix the infrastructure-as-code setting named (Terraform, CloudFormation, Kubernetes, Dockerfile, Helm) before it is applied."
+    licence: Apache-2.0
+    url: https://github.com/bridgecrewio/checkov
+
+  - name: kics
+    mode: normal
+    rotate: true
+    target: repo
+    image: checkmarx/kics:v2.1.3@sha256:8b191adbd156038cfbc163fd1ab1b210c839bd9e065777287eadc8d267a60b9d
+    args: [scan, -p, /src, -o, /out, --report-formats, sarif, --output-name, kics, --no-progress, --ignore-on-exit, results]
+    output: kics.sarif
+    format: sarif
+    network: none
+    estimate: 1m
+    timeout: 6m
+    rule: SCN105
+    domain: code
+    techniques: [T1190, T1530, T1611]
+    solution: "Fix the infrastructure-as-code setting named; the query's description says what the safe value is."
+    licence: Apache-2.0
+    url: https://github.com/Checkmarx/kics
+
+  - name: kube-linter
+    mode: normal
+    rotate: true
+    target: repo
+    image: stackrox/kube-linter:v0.7.1@sha256:100986020f980d875999437a7d48be4ddb5fc112367193f3c68b53a6389fb3b5
+    args: [lint, /src, --format, sarif]
+    output: "-"
+    format: sarif
+    network: none
+    estimate: 30s
+    timeout: 4m
+    rule: SCN106
+    domain: kubernetes
+    techniques: [T1611, T1068]
+    solution: "Fix the Kubernetes object named: drop privileges, pin the image, set limits and a read-only root filesystem."
+    licence: Apache-2.0
+    url: https://github.com/stackrox/kube-linter
+
+  - name: gosec
+    mode: normal
+    rotate: true
+    target: repo
+    image: securego/gosec:2.21.4@sha256:b7ea2a183d57acaf069936794e20d3f93ae54639276c72d7228d01c82be6167c
+    args: [-fmt, sarif, -out, /out/gosec.sarif, -no-fail, /src/...]
+    output: gosec.sarif
+    format: sarif
+    network: none
+    estimate: 30s
+    timeout: 5m
+    rule: SCN107
+    domain: code
+    techniques: [T1190]
+    solution: "Fix the Go code at the line named: parameterise SQL, never pass input to a shell, check errors, set timeouts."
+    licence: Apache-2.0
+    url: https://github.com/securego/gosec
+
+  - name: osv-scanner
+    mode: normal
+    rotate: true
+    target: repo
+    image: ghcr.io/google/osv-scanner:v1.9.2@sha256:239d47ec1a70af430c3cd57524d18e8b2d2dc2f28869384217b64f409ab6650a
+    args: [--format, sarif, --output, /out/osv.sarif, -r, /src]
+    output: osv.sarif
+    format: sarif
+    network: internet # asks osv.dev about the packages; only names and versions leave
+    estimate: 1m
+    timeout: 6m
+    rule: SCN108
+    domain: deps
+    techniques: [T1190]
+    solution: "Upgrade the package to a version the advisory names as fixed."
+    licence: Apache-2.0
+    url: https://github.com/google/osv-scanner
+
+  - name: grype
+    mode: normal
+    rotate: true
+    target: repo
+    image: anchore/grype:v0.86.1@sha256:0c38ef49c355345ebd52a967e54699a6ce2eaaff92ed10928ee280103d6429da
+    args: ["dir:/src", -o, sarif, --file, /out/grype.sarif]
+    output: grype.sarif
+    format: sarif
+    network: internet # downloads its vulnerability database; the files are mounted read-only
+    estimate: 1m
+    timeout: 8m
+    rule: SCN109
+    domain: deps
+    techniques: [T1190]
+    solution: "Upgrade the package to the fixed version grype names."
+    licence: Apache-2.0
+    url: https://github.com/anchore/grype
+
+  # ---------------- deep (a check of up to 1 hour) ----------------
+  - name: nuclei-full
+    mode: deep
+    target: web
+    image: projectdiscovery/nuclei:v3.3.8@sha256:3c37049ecfd2d3230add2e7308249f694bcb43cfe243d090d6046cd6c35ff855
+    args: [-u, "{url}", -t, "{assets}/http", -duc, -ni, -silent, -jsonl, -o, /out/nuclei-full.jsonl,
+           -timeout, "8", -rl, "300", -c, "50", -etags, dos]
+    output: nuclei-full.jsonl
+    format: nuclei
+    estimate: 5m
+    timeout: 30m
+    rule: SCN203
+    domain: web
+    techniques: [T1190]
+    solution: "Patch or upgrade what the template names (CVE), or remove the exposed component; the template's reference has the fix."
+    licence: MIT (engine and templates)
+    url: https://github.com/projectdiscovery/nuclei
+    asset: {git: "https://github.com/projectdiscovery/nuclei-templates", ref: v10.5.4, mount: /templates}
+
+  - name: zap-full
+    mode: deep
+    target: web
+    image: zaproxy/zap-stable:2.16.0@sha256:391f66efa53b30de40d4a1c6e28146477263552fc828bc7613c9cd11a2949908
+    args: [zap-full-scan.py, -t, "{url}", -J, zap-full.json, -m, "5", -T, "25", -I, -z, "-config addon.update.checkOnStart=false -config check.onStart=false"]
+    output: zap-full.json
+    out_mount: /zap/wrk
+    format: zap
+    estimate: 10m
+    timeout: 30m
+    rule: SCN204
+    domain: web
+    techniques: [T1190]
+    solution: "Fix the input handling ZAP's active attack got through (encode output, parameterise queries, validate paths) at the URL named."
+    licence: Apache-2.0
+    url: https://github.com/zaproxy/zaproxy
+
+  # ---------------- ultra (a check of up to 6 hours) ----------------
+  - name: nuclei-dast
+    mode: ultra
+    target: web
+    image: projectdiscovery/nuclei:v3.3.8@sha256:3c37049ecfd2d3230add2e7308249f694bcb43cfe243d090d6046cd6c35ff855
+    args: [-u, "{url}", -t, "{assets}/dast", -dast, -duc, -ni, -silent, -jsonl, -o, /out/nuclei-dast.jsonl,
+           -timeout, "10", -rl, "200", -c, "25"]
+    output: nuclei-dast.jsonl
+    format: nuclei
+    estimate: 20m
+    timeout: 2h
+    rule: SCN205
+    domain: web
+    techniques: [T1190]
+    solution: "Fix the parameter the fuzzer broke: encode output, parameterise queries, allow-list redirects and fetch targets."
+    licence: MIT (engine and templates)
+    url: https://github.com/projectdiscovery/nuclei
+    asset: {git: "https://github.com/projectdiscovery/nuclei-templates", ref: v10.5.4, mount: /templates}
+
+  - name: zap-full-ajax
+    mode: ultra
+    target: web
+    image: zaproxy/zap-stable:2.16.0@sha256:391f66efa53b30de40d4a1c6e28146477263552fc828bc7613c9cd11a2949908
+    args: [zap-full-scan.py, -t, "{url}", -j, -J, zap-full-ajax.json, -m, "30", -T, "180", -I, -z, "-config addon.update.checkOnStart=false -config check.onStart=false"]
+    output: zap-full-ajax.json
+    out_mount: /zap/wrk
+    format: zap
+    estimate: 60m
+    timeout: 3h30m
+    rule: SCN204
+    domain: web
+    techniques: [T1190]
+    solution: "Fix the input handling ZAP's active attack got through (encode output, parameterise queries, validate paths) at the URL named."
+    licence: Apache-2.0
+    url: https://github.com/zaproxy/zaproxy

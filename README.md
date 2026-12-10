@@ -51,6 +51,7 @@ flowchart LR
 | AI hunters: parallel LLM attackers (access, privilege, files, services) attack the mirror on their own with nmap, hydra, sqlmap, nikto, headless Chromium and more; Securenetes re-runs every claim and counts it only if the planted canary shows; confirmed attacks are healed, re-attacked, and replayed on every later run with no model | `hunt HOST.snhost.json`, `on` (with `ANTHROPIC_API_KEY`) |
 | Network between segments: addresses, listening sockets, live flows and host firewall in each snapshot; 3 rules (management and database ports across segments, no default deny); mirror with the same subnets and addresses, a router at the hosts' gateway and an attacker per segment; per-host firewall heal (nftables or iptables) keeps the flows the business uses | `collect host [--role foothold\|admin]`, `prove DIR`, `on` |
 | AWS: read-only account snapshot (IAM, S3, security groups, instances, EBS defaults, CloudTrail; no secret, password or token; SecurityAudit is enough), 17 rules mapped to ATT&CK (root keys and MFA, console users without MFA, idle and old keys, idle console sign-ins, admin users, privilege escalation through IAM write rights, roles anyone or any GitHub repo can assume, public buckets, account Block Public Access, world-open admin and database ports, open default security group, IMDSv1, no multi-region trail, EBS encryption off, weak passwords); 7 heal automatically through a script (dry run by default, `--apply` checks the account first) that is first run on an AWS API twin (LocalStack in Docker, no network) rebuilt from the snapshot, read back by the same collector, and integrity-checked (the heal may change only what it declares). Not run yet against a live AWS account | `collect aws`, `prove ACCOUNT.snaws.json`, `on` |
+| Open-source scanners in three modes, one after another inside a time budget: **normal** (up to 15 min: Trivy, Gitleaks, Semgrep, ZAP baseline, nuclei exposures/misconfig/default logins, then a daily pool that turns by one place a day: Checkov, KICS, kube-linter, gosec, OSV-Scanner, Grype), **deep** (up to 1 hour: + nuclei full HTTP set, ZAP active scan), **ultra** (up to 6 hours: + nuclei DAST fuzzing, ZAP active scan with the AJAX spider). Every image pinned by digest, every web scanner only on the mirror's internal network against the company's apps rebuilt there, keys never kept (`--redact`, no snippets, key-shaped text removed). What a scanner says is a **lead** until the mirror proves it. A new scanner is one YAML entry (`$SECURENETES_SCANNERS`) | `sweep PATH [--mode normal\|deep\|ultra] [--app IMAGE=PORT] [--plan] [--push]`, `on PATH --mode deep` |
 | Fight back live: KubeArmor / Tetragon / NetworkPolicy quarantine / OWASP CRS WAF / respawn | `respond PATH [--compromised W]` |
 | Admission gate (ValidatingWebhook) | `gate --cert --key` |
 | Knowledge index (SQLite FTS5, Hinglish words), answers fixes first | `knowledge build`, `ask "..."` |
@@ -207,6 +208,7 @@ internal/heal/       heal a copy, switch, lock         internal/mirror/ API-serv
 internal/prove/      Docker attack/heal mirror (apps, databases, Linux hosts)   internal/respond/ runtime defences
 internal/host/       Linux host + network snapshot (read-only), rules, heal scripts
 internal/agent/      AI hunters: model client, bounded tool loop, parallel hunters, canary check
+internal/scanners/   open-source scanners: catalog (pinned images, modes), runner with a time budget, SARIF/nuclei/ZAP parsers
 internal/gate/       admission webhook                 internal/report/ PR Markdown
 internal/knowledge/  SQLite FTS5 index                 internal/visualize/ HTML attack graph
 internal/license/    Ed25519 licences, plans gating    internal/plans/  prices (paise)
@@ -221,6 +223,7 @@ schemas/ contracts        tools/mirror-plane.sh      internal/billing/app/  team
 go test ./...                                                      # everything
 SN_MIRROR_CONTEXT=sn-mirror SN_DOCKER_MIRROR=1 go test ./... -run 'Real|Defence|OurFix'   # real mirror
 SN_GOAT=/tmp/kubernetes-goat go test ./internal/rules -run TestGoat -v                   # Goat score
+SN_DOCKER_MIRROR=1 SN_SCANNER_E2E=1 go test ./cmd/securenetes -run TestSweepNormalOnRealDocker -v  # scanners on Docker
 cd web && npm run build
 ```
 

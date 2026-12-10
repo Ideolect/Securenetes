@@ -19,6 +19,7 @@ import (
 	"github.com/mzpworkspace/securenetes/internal/license"
 	"github.com/mzpworkspace/securenetes/internal/plans"
 	"github.com/mzpworkspace/securenetes/internal/rules"
+	"github.com/mzpworkspace/securenetes/internal/scanners"
 )
 
 // The dashboard: `report --push` sends what one check found to the company's dashboard (the billing server, with
@@ -100,9 +101,13 @@ func buildReport(found []rules.Finding, k8sPaths []string, locked map[string]boo
 		if len(r.Findings) == dash.MaxFindings {
 			break
 		}
-		r.Findings = append(r.Findings, dash.Finding{Rule: f.RuleID, Title: dash.Trim(f.Title), Severity: f.Severity,
+		df := dash.Finding{Rule: f.RuleID, Title: dash.Trim(f.Title), Severity: f.Severity,
 			Resource: dash.Trim(f.Resource), Solution: dash.Trim(f.Solution), Domain: domainOf(f.RuleID),
-			Fixable: f.Fixable, Techniques: tech[f.RuleID]})
+			Fixable: f.Fixable, Techniques: tech[f.RuleID]}
+		if d := scanners.DomainOf(f.RuleID); d != "" { // a scanner's lead: its own area and techniques, not proven yet
+			df.Domain, df.Techniques, df.Proof = d, scanners.TechniquesOf(f.RuleID), "lead"
+		}
+		r.Findings = append(r.Findings, df)
 	}
 	for l := range locked {
 		r.Locked = append(r.Locked, l)

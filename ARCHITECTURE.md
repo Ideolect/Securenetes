@@ -59,6 +59,7 @@ MCP group, or the MCP group imports any of them. `cmd/securenetes/mcpcmd.go` is 
 | MCP group: server for AI agents, and how each agent adds it | `internal/mcp/`, `mcp/`, `.claude-plugin/marketplace.json`, `gemini-extension.json` |
 | Real mirror control plane | `tools/mirror-plane.sh` (etcd + kube-apiserver); CRDs embedded in the binary |
 | Team dashboard (embedded pages, served at `/app` by the billing server) | `internal/billing/app/`, `internal/dash/` |
+| Open-source scanners (`sweep`, `on --mode`): catalog, time-budgeted runner, parsers | `internal/scanners/` (catalog in `internal/scanners/catalog/*.yaml`) |
 | Contracts | `schemas/` |
 
 ## Port record (Python -> Go, finished)
