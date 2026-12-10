@@ -83,9 +83,13 @@ const (
 	Nikto  = "nikto"  // Nikto JSON report
 	Sqlmap = "sqlmap" // sqlmap's --results-file CSV (only injection points sqlmap confirmed)
 	Nmap   = "nmap"   // Nmap XML
+	// URLs is a crawler's output: one address per line, or katana JSON lines. A crawler makes no findings: what it
+	// finds on the app in the mirror is added to the app's map ({targets}, {requests}) the web scanners after it read.
+	URLs = "urls"
 )
 
-var formats = map[string]bool{SARIF: true, Nuclei: true, ZAP: true, Wapiti: true, Nikto: true, Sqlmap: true, Nmap: true}
+var formats = map[string]bool{SARIF: true, Nuclei: true, ZAP: true, Wapiti: true, Nikto: true, Sqlmap: true, Nmap: true,
+	URLs: true}
 
 // Asset is data a scanner needs that is not in its image (templates, rules), fetched once from a pinned git tag
 // and mounted read-only. The scanner itself never needs the internet for it.
@@ -127,6 +131,20 @@ type Scanner struct {
 	timeout  time.Duration
 }
 
+// Crawler reports whether the scanner maps the app for the scanners after it instead of finding holes.
+func (s *Scanner) Crawler() bool { return s.Format == URLs }
+
+// ReadsMap reports whether the scanner attacks the app's map ({targets} or {requests}), so a later round that
+// mapped more of the app runs it again on what is new.
+func (s *Scanner) ReadsMap() bool {
+	for _, a := range s.Args {
+		if strings.Contains(a, "{targets}") || strings.Contains(a, "{requests}") {
+			return true
+		}
+	}
+	return false
+}
+
 // RunsIn reports whether a check in mode m runs this scanner.
 func (s *Scanner) RunsIn(m Mode) bool { return s.mode <= m }
 
@@ -153,7 +171,8 @@ var Domains = map[string]bool{"code": true, "deps": true, "web": true, "kubernet
 
 var holders = map[string]map[string]bool{
 	Repo: {"{src}": true, "{out}": true, "{assets}": true},
-	Web:  {"{url}": true, "{host}": true, "{out}": true, "{assets}": true},
+	Web: {"{url}": true, "{host}": true, "{out}": true, "{assets}": true, "{targets}": true, "{requests}": true,
+		"{seeds}": true},
 }
 
 // check refuses an entry that could run unpinned code, write outside its folder, outlive its mode or leave a
@@ -206,6 +225,12 @@ func (s *Scanner) check() error {
 		if strings.Contains(a, "{assets}") && s.Asset == nil {
 			return bad("{assets} is used but the entry has no asset")
 		}
+		if (strings.Contains(a, "{targets}") || strings.Contains(a, "{requests}")) && s.Crawler() {
+			return bad("a crawler writes the app's map ({targets}, {requests}); it cannot read it")
+		}
+		if strings.Contains(a, "{seeds}") && !s.Crawler() {
+			return bad("{seeds} (where a crawler starts) is only for crawlers")
+		}
 	}
 	if s.estimate, err = time.ParseDuration(s.Estimate); err != nil || s.estimate <= 0 {
 		return bad("estimate must be a duration such as 2m")
@@ -215,6 +240,18 @@ func (s *Scanner) check() error {
 	}
 	if s.timeout > s.mode.Cap() {
 		return bad("timeout %s is longer than the %s mode allows (%s)", s.timeout, s.mode, s.mode.Cap())
+	}
+	if s.Crawler() {
+		if s.Target != Web {
+			return bad("a crawler maps an app in the mirror: its target is web")
+		}
+		if s.Rule != "" || s.Domain != "" || len(s.Techniques) > 0 || s.Solution != "" || len(s.Files) > 0 {
+			return bad("a crawler makes no findings: leave rule, domain, techniques, solution and files out")
+		}
+		if s.Licence == "" || !strings.HasPrefix(s.URL, "https://") {
+			return bad("licence and an https url are required")
+		}
+		return s.checkAsset()
 	}
 	if !ruleRe.MatchString(s.Rule) {
 		return bad("rule must be SCN and three digits")
@@ -238,10 +275,14 @@ func (s *Scanner) check() error {
 			return bad("files are file name patterns (no /) and only for repo scanners")
 		}
 	}
+	return s.checkAsset()
+}
+
+func (s *Scanner) checkAsset() error {
 	if a := s.Asset; a != nil {
 		if !strings.HasPrefix(a.Git, "https://") || !refRe.MatchString(a.Ref) || strings.HasPrefix(a.Ref, "-") ||
 			!strings.HasPrefix(a.Mount, "/") || strings.Contains(a.Mount, "..") {
-			return bad("asset needs an https git url, a tag and an absolute mount")
+			return fmt.Errorf("scanner %q: asset needs an https git url, a tag and an absolute mount", s.Name)
 		}
 	}
 	return nil
@@ -312,6 +353,11 @@ func build(all []*Scanner) (*Catalog, error) {
 		}
 		if names[s.Name] {
 			return nil, fmt.Errorf("scanner %q is listed twice", s.Name)
+		}
+		if s.Crawler() {
+			names[s.Name] = true
+			c.Scanners = append(c.Scanners, s)
+			continue
 		}
 		if o := c.byRule[s.Rule]; o != nil && o.Domain != s.Domain {
 			return nil, fmt.Errorf("scanners %q and %q share rule %s but not its domain", o.Name, s.Name, s.Rule)

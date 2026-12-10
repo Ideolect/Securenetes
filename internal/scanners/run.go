@@ -40,7 +40,10 @@ type Plan struct {
 	Prover   *Prover   // proves web leads on the mirror (nil: they stay leads)
 	Only     []string  // run only these scanners (by name); empty runs the whole mode
 	Parallel int       // scanners at once (1, the default: one after another; at most 16)
+	HealDir  string    // where the virtual patch for each app with a proven hole is written ("": no heal)
 	Log      io.Writer
+
+	targets map[string]*targetList // each app's {targets} list, filled by the crawlers
 }
 
 // Run is what one scanner run did.
@@ -52,6 +55,9 @@ type Run struct {
 	Leads   int           `json:"leads"`
 	Took    time.Duration `json:"took_ns"`
 	Proven  int           `json:"proven,omitempty"` // leads the mirror proved
+	Round   int           `json:"round"`            // 1, then each round that attacks what the last crawl found
+	Crawl   bool          `json:"crawl,omitempty"`  // a crawler: it maps the app, it finds no holes
+	Mapped  int           `json:"mapped,omitempty"` // new requests it added to the app's map
 	Note    string        `json:"note,omitempty"`
 }
 
@@ -60,8 +66,11 @@ type Result struct {
 	Mode     Mode
 	Findings []rules.Finding
 	Runs     []Run
+	Holes    []Hole    // every hole the mirror proved, once each
+	Heals    []WebHeal // the virtual patch of each app with a proven hole, judged on the mirror
 	Estimate time.Duration
 	Took     time.Duration
+	HealTook time.Duration // the heal runs after the check, outside its budget
 }
 
 // Job is one scanner against one target.
@@ -158,50 +167,75 @@ func (c *Catalog) Execute(ctx context.Context, p Plan) (*Result, error) {
 		est = est / time.Duration(workers)
 	}
 	res := &Result{Mode: p.Mode, Estimate: est}
+	if len(p.Apps) > 0 {
+		if p.Work == "" {
+			return nil, errors.New("no work folder")
+		}
+		dir, err := os.MkdirTemp(p.Work, "targets-")
+		if err != nil {
+			return nil, err
+		}
+		defer os.RemoveAll(dir)
+		if p.targets, err = targetLists(dir, p.Apps); err != nil {
+			return nil, err
+		}
+	}
 	budget := p.Mode.Cap()
 	start := time.Now()
-	proved := map[string]string{} // kind, app, path, param -> evidence, so a lead two scanners report is proved once
+	proved := map[string]*Hole{} // kind, method, app, path, param -> the proof, so a lead two scanners report is proved once
+	var holes []*Hole            // in the order they were proved
 	ctx, cancel := context.WithTimeout(ctx, budget)
 	defer cancel()
-
-	runs := make([]Run, len(jobs))
-	found := make([][]rules.Finding, len(jobs))
 	var mu sync.Mutex // guards proved and the log
-	one := func(i int) {
-		j := jobs[i]
+	one := func(j Job, round int) (r Run, fs []rules.Finding) {
 		left := budget - time.Since(start)
-		r := Run{Scanner: j.Scanner.Name, Mode: j.Scanner.Mode, Target: j.Name}
-		defer func() { runs[i] = r }()
-		if j.Scanner.estimate > left {
+		r = Run{Scanner: j.Scanner.Name, Mode: j.Scanner.Mode, Target: j.Name, Crawl: j.Scanner.Crawler(), Round: round}
+		if j.Scanner.estimate > left || ctx.Err() != nil {
 			r.Status, r.Note = "skipped", fmt.Sprintf("no time left in the %s budget (%s left, needs about %s)",
-				p.Mode, left.Round(time.Second), j.Scanner.estimate)
+				p.Mode, max(left, 0).Round(time.Second), j.Scanner.estimate)
 			if j.Scanner.Rotate {
 				r.Note += "; it is in the daily pool, which turns by one place a day, so it runs first on a coming day"
 			}
-			return
+			return r, nil
 		}
 		if j.Scanner.Target == Repo && len(j.Scanner.Files) > 0 && !hasFiles(j.Target, j.Scanner.Files) {
 			r.Status, r.Note = "skipped", "nothing of its kind here ("+strings.Join(j.Scanner.Files, ", ")+")"
-			return
+			return r, nil
 		}
 		limit := min(j.Scanner.timeout, left)
 		mu.Lock()
-		fmt.Fprintf(p.Log, "%s: %s on %s (up to %s)\n", p.Mode, j.Scanner.Name, j.Name, limit.Round(time.Second))
+		fmt.Fprintf(p.Log, "%s: %s on %s (round %d, up to %s)\n", p.Mode, j.Scanner.Name, j.Name, round, limit.Round(time.Second))
 		mu.Unlock()
 		t0 := time.Now()
+		if j.Scanner.Crawler() {
+			raw, err := c.runRaw(ctx, p, j, limit)
+			r.Took = time.Since(t0)
+			if err != nil {
+				r.Status, r.Note = "failed", err.Error()+"; the scanners after it attack what is already mapped"
+				return r, nil
+			}
+			t := p.targets[j.Target]
+			n, err := t.add(crawlRequests(raw, t.base))
+			if err != nil {
+				r.Status, r.Note = "failed", err.Error()
+				return r, nil
+			}
+			r.Status, r.Mapped = "done", n
+			return r, nil
+		}
 		leads, err := c.runOne(ctx, p, j, limit)
 		r.Took = time.Since(t0)
 		if err != nil {
 			r.Status, r.Note = "failed", err.Error()
-			return
+			return r, nil
 		}
 		r.Status, r.Leads = "done", len(leads)
 		if j.Scanner.Target == Web && p.Prover != nil {
 			mu.Lock() // proofs run one at a time: they share one record of what was proved
-			r.Proven = proveAll(ctx, p.Prover, j.Target, leads, proved)
+			r.Proven = proveAll(ctx, p.Prover, j.Target, j.Name, leads, proved, &holes)
 			mu.Unlock()
 		}
-		fs := j.Scanner.Findings(leads, j.Name)
+		fs = j.Scanner.Findings(leads, j.Name)
 		if j.Scanner.Target == Web { // name the company's app, not its address inside the mirror
 			short := strings.TrimSuffix(strings.TrimSuffix(j.Target, ":80"), ":443") // scanners drop default ports
 			for k := range fs {
@@ -212,56 +246,125 @@ func (c *Catalog) Execute(ctx context.Context, p Plan) (*Result, error) {
 				fs[k].Resource = clean(res, 580)
 			}
 		}
-		found[i] = fs
+		return r, fs
 	}
-	// workers take the jobs in order: with one worker, one after another; with more, that many at a time
-	next := make(chan int)
-	var wg sync.WaitGroup
-	for w := 0; w < workers; w++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			for i := range next {
-				one(i)
+	// phase runs jobs with the workers, which take them in order: with one worker, one after another; with more,
+	// that many at a time. Runs and findings come back in job order, whatever finished first.
+	phase := func(js []Job, round int) {
+		runs := make([]Run, len(js))
+		found := make([][]rules.Finding, len(js))
+		next := make(chan int)
+		var wg sync.WaitGroup
+		for w := 0; w < workers; w++ {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				for i := range next {
+					runs[i], found[i] = one(js[i], round)
+				}
+			}()
+		}
+		for i := range js {
+			next <- i
+		}
+		close(next)
+		wg.Wait()
+		res.Runs = append(res.Runs, runs...)
+		for _, fs := range found {
+			res.Findings = append(res.Findings, fs...)
+		}
+	}
+	// Round 1: the crawlers map every app, then every scanner runs, the web ones reading the whole map. While time
+	// is left the check goes on by itself: each next round crawls again from the addresses the last round found,
+	// and the scanners that read the map attack only what is new, until a round finds nothing new.
+	var crawlers, others, readers []Job
+	for _, j := range jobs {
+		switch {
+		case j.Scanner.Crawler():
+			crawlers = append(crawlers, j)
+		default:
+			others = append(others, j)
+			if j.Scanner.ReadsMap() {
+				readers = append(readers, j)
 			}
-		}()
+		}
 	}
-	for i := range jobs {
-		next <- i
-	}
-	close(next)
-	wg.Wait()
-	res.Runs = runs
-	for _, fs := range found { // in job order, whatever finished first
-		res.Findings = append(res.Findings, fs...)
+	phase(crawlers, 1)
+	phase(others, 1)
+	for round := 2; round <= MaxRounds && len(crawlers) > 0 && ctx.Err() == nil; round++ {
+		grew := false
+		for _, t := range p.targets {
+			ok, err := t.nextRound(round)
+			if err != nil {
+				return nil, err
+			}
+			grew = grew || ok
+		}
+		if !grew {
+			break
+		}
+		var crawl []Job
+		for _, j := range crawlers {
+			if p.targets[j.Target].hasSeeds() {
+				crawl = append(crawl, j)
+			}
+		}
+		phase(crawl, round)
+		var attack []Job
+		for _, j := range readers {
+			if p.targets[j.Target].added > 0 {
+				attack = append(attack, j)
+			}
+		}
+		if len(attack) == 0 {
+			break
+		}
+		phase(attack, round)
 	}
 	res.Findings = dedupe(res.Findings)
 	res.Took = time.Since(start)
+	for _, h := range holes {
+		res.Holes = append(res.Holes, *h)
+	}
+	// heal: a virtual patch in front of each app's mirror copy, judged by the same attack and the app's own requests
+	if p.HealDir != "" && p.Prover != nil && len(res.Holes) > 0 {
+		t0 := time.Now()
+		hctx, hcancel := context.WithTimeout(context.WithoutCancel(ctx), 20*time.Minute)
+		res.Heals = p.heal(hctx, res.Holes)
+		hcancel()
+		res.HealTook = time.Since(t0)
+	}
 	return res, nil
 }
+
+// MaxRounds caps the rounds of one check (crawl again from what was found, attack only what is new).
+const MaxRounds = 8
 
 // MaxProofs caps the leads one check tries to prove.
 const MaxProofs = 100
 
 // proveAll asks the prover about every provable lead of one web run and marks the ones it proved.
-func proveAll(ctx context.Context, pr *Prover, base string, leads []Lead, done map[string]string) int {
+func proveAll(ctx context.Context, pr *Prover, base, name string, leads []Lead, done map[string]*Hole, order *[]*Hole) int {
 	n := 0
 	for i := range leads {
 		l := &leads[i]
 		if l.Kind == "" {
 			continue
 		}
-		k := strings.Join([]string{l.Kind, base, l.Path, l.Param}, "\x00")
-		ev, seen := done[k]
+		k := strings.Join([]string{l.Kind, replayMethod(l.Method), base, l.Path, l.Param}, "\x00")
+		h, seen := done[k]
 		if !seen {
 			if len(done) >= MaxProofs || ctx.Err() != nil {
 				continue
 			}
-			ev = pr.Prove(ctx, base, *l)
-			done[k] = ev
+			h = &Hole{App: base, Name: name, Lead: *l, Evidence: pr.Prove(ctx, base, *l)}
+			done[k] = h
+			if h.Evidence != "" {
+				*order = append(*order, h)
+			}
 		}
-		if ev != "" {
-			l.Proven = ev
+		if h.Evidence != "" {
+			l.Proven = h.Evidence
 			n++
 		}
 	}
@@ -291,6 +394,15 @@ func dedupe(in []rules.Finding) []rules.Finding {
 }
 
 func (c *Catalog) runOne(ctx context.Context, p Plan, j Job, limit time.Duration) ([]Lead, error) {
+	raw, err := c.runRaw(ctx, p, j, limit)
+	if err != nil || raw == nil {
+		return nil, err
+	}
+	return Parse(j.Scanner.Format, raw)
+}
+
+// runRaw runs one scanner and returns what it wrote; nil with no error means it ran cleanly and found nothing.
+func (c *Catalog) runRaw(ctx context.Context, p Plan, j Job, limit time.Duration) ([]byte, error) {
 	s := j.Scanner
 	out, err := os.MkdirTemp(p.Work, s.Name+"-")
 	if err != nil {
@@ -324,6 +436,19 @@ func (c *Catalog) runOne(ctx context.Context, p Plan, j Job, limit time.Duration
 		if u, err := url.Parse(j.Target); err == nil {
 			repl["{host}"] = u.Hostname()
 		}
+		if t := p.targets[j.Target]; t != nil {
+			t.mu.Lock()
+			if s.Crawler() {
+				if t.seeds != "" {
+					args = append(args, "-v", t.seeds+":"+SeedsMount+":ro")
+					repl["{seeds}"] = SeedsMount
+				}
+			} else {
+				args = append(args, "-v", t.urls+":"+TargetsMount+":ro", "-v", t.requests+":"+RequestsMount+":ro")
+				repl["{targets}"], repl["{requests}"] = TargetsMount, RequestsMount
+			}
+			t.mu.Unlock()
+		}
 	}
 	if s.Asset != nil {
 		dir, err := fetchAsset(ctx, p.Cache, s.Asset)
@@ -343,9 +468,9 @@ func (c *Catalog) runOne(ctx context.Context, p Plan, j Job, limit time.Duration
 	rctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	cmd := exec.CommandContext(rctx, p.Docker[0], append(p.Docker[1:], args...)...)
-	var tail bytes.Buffer
+	tail := &lastBytes{max: 64 << 10} // what it said last, to explain a failure (both streams when it writes a file)
 	printed := &capped{max: 64 << 20}
-	cmd.Stdout, cmd.Stderr = io.Discard, &tail
+	cmd.Stdout, cmd.Stderr = tail, tail
 	if s.Output == "-" {
 		cmd.Stdout = printed
 	}
@@ -366,8 +491,8 @@ func (c *Catalog) runOne(ctx context.Context, p Plan, j Job, limit time.Duration
 		}
 	} else {
 		raw, err = readOutput(out, s.Output)
-		if err != nil && s.Format == Sqlmap && runErr == nil {
-			return nil, nil // sqlmap writes a log only for a target it could inject: none means none found
+		if err != nil && (s.Format == Sqlmap || s.Crawler()) && runErr == nil {
+			return nil, nil // sqlmap writes only for a target it could inject, a crawler only what it found: none means none
 		}
 	}
 	if err != nil {
@@ -380,14 +505,18 @@ func (c *Catalog) runOne(ctx context.Context, p Plan, j Job, limit time.Duration
 		}
 		return nil, fmt.Errorf("no output (%v): %s", err, clean(msg, 300))
 	}
-	if s.Format == Nuclei && len(bytes.TrimSpace(raw)) == 0 {
-		// nuclei writes nothing when it finds nothing, and also when it dies: only a clean exit counts as "none"
+	if (s.Format == Nuclei || s.Crawler()) && len(bytes.TrimSpace(raw)) == 0 {
+		// nuclei and katana write nothing when they find nothing, and also when they die: only a clean exit is "none"
 		if runErr != nil || bytes.Contains(tail.Bytes(), []byte("FTL")) {
 			return nil, fmt.Errorf("%v: %s", runErr, clean(lastRunes(tail.String(), 300), 300))
 		}
 		return nil, nil
 	}
-	return Parse(s.Format, raw)
+	if len(bytes.TrimSpace(raw)) == 0 && s.Output != "-" {
+		// an empty report is never "nothing found": the scanner stopped before writing it, and says why
+		return nil, fmt.Errorf("wrote an empty report: %s", clean(lastRunes(tail.String(), 300), 300))
+	}
+	return raw, nil
 }
 
 // hasFiles reports whether a folder holds a file whose name matches one of the patterns (vendored and VCS folders
@@ -447,6 +576,23 @@ func readOutput(dir, name string) ([]byte, error) {
 	}
 	return all, nil
 }
+
+// lastBytes keeps the last max bytes written to it.
+type lastBytes struct {
+	buf []byte
+	max int
+}
+
+func (l *lastBytes) Write(p []byte) (int, error) {
+	l.buf = append(l.buf, p...)
+	if over := len(l.buf) - l.max; over > 0 {
+		l.buf = append(l.buf[:0], l.buf[over:]...)
+	}
+	return len(p), nil
+}
+
+func (l *lastBytes) Bytes() []byte  { return l.buf }
+func (l *lastBytes) String() string { return string(l.buf) }
 
 // capped keeps what a scanner prints, up to max bytes.
 type capped struct {

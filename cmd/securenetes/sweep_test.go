@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"crypto/rand"
+	"github.com/mzpworkspace/securenetes/internal/scanners"
 	"math/big"
 	"os"
 	"os/exec"
@@ -175,18 +176,41 @@ func TestSweepDeepProvesOnRealDocker(t *testing.T) {
 	}
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	md := filepath.Join(t.TempDir(), "deep.md")
+	healDir := filepath.Join(t.TempDir(), "heal")
 	var out, errb bytes.Buffer
 	code := run([]string{"sweep", t.TempDir(), "--mode", "deep", "--app", "securenetes-test/vuln-app:1=80",
-		"--only", "wapiti", "sqlmap", "-o", md}, &out, &errb)
+		"--only", "katana", "nuclei-dast", "wapiti", "sqlmap", "--parallel", "2", "--heal-out", healDir, "-o", md}, &out, &errb)
 	all := out.String() + errb.String()
 	if code != exitFailOn {
 		t.Fatalf("exit %d\n%s", code, all)
 	}
-	for _, want := range []string{"**5 distinct holes proven on the mirror** (6 scanner reports", "SQL injection confirmed by sqlmap", "printed the planted canary through host",
-		"read the planted canary file through name", "the database ran Securenetes's own query through id",
-		"marker as live markup through q", "a host that exists nowhere through to", "| sqlmap | deep |"} {
+	// nine holes, every one proven by Securenetes's own attack: the query and form fields of the pages linked from
+	// /, the login form (POST), and /archive, seven links deep, which only a crawl that goes on round after round
+	// reaches; no lead is left unproven
+	for _, want := range []string{"**9 distinct holes proven on the mirror**", "SQL injection confirmed by sqlmap",
+		"printed the planted canary through host", "read the planted canary file through name",
+		"the database ran Securenetes's own query through id", "the database ran Securenetes's own query through the form field user",
+		"marker as live markup through q", "marker as live markup through msg (POST http://app-1:80/note with msg=",
+		"marker as live markup through year", "a host that exists nowhere through to", "| sqlmap | deep |",
+		"| katana | deep |", "| katana (round 2) | deep |", "| nuclei-dast (round 2) | deep |"} {
 		if !strings.Contains(all, want) {
 			t.Errorf("missing %q", want)
+		}
+	}
+	if strings.Contains(all, "### Leads") {
+		t.Errorf("a lead was left unproven:\n%s", all)
+	}
+	// the heal: a virtual patch in front of the app's mirror copy; the same nine attacks fail through it, and every
+	// request the crawl saw the app answer comes back the same
+	for _, want := range []string{"SOLUTION: put the virtual patch in front of the real app now", "virtual patch **PASSED**",
+		"failed through it on 9 of 9 proven holes"} {
+		if !strings.Contains(all, want) {
+			t.Errorf("heal: missing %q", want)
+		}
+	}
+	for _, f := range []string{scanners.PatchFile, "APPLY.md"} {
+		if _, err := os.Stat(filepath.Join(healDir, "app-1", f)); err != nil {
+			t.Errorf("heal file: %v", err)
 		}
 	}
 	if strings.Contains(all, "| failed") {

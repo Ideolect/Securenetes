@@ -91,10 +91,10 @@ func mins(d time.Duration) string {
 // cmdSweep runs the open-source scanners of a mode one after another: normal up to 15 minutes, deep up to an
 // hour, ultra up to six. Web scanners attack the company's apps rebuilt in the mirror, never the real ones.
 func cmdSweep(c *ctx, args []string) (int, error) {
-	o, err := parse(spec{bools: []string{"plan", "push", "push-dry-run", "json", "no-apps"}, lists: []string{"app", "only"},
-		strs:   map[string]string{"mode": "normal", "source": "", "out": "", "docker": "", "parallel": "1"},
+	o, err := parse(spec{bools: []string{"plan", "push", "push-dry-run", "json", "no-apps", "no-heal"}, lists: []string{"app", "only"},
+		strs:   map[string]string{"mode": "normal", "source": "", "out": "", "docker": "", "parallel": "1", "heal-out": "securenetes-web-heal"},
 		choice: map[string][]string{"mode": {"normal", "deep", "ultra"}}, short: map[string]string{"-o": "--out"},
-		minPos: 1, usage: "securenetes sweep PATH... [--mode normal|deep|ultra] [--app IMAGE[=PORT]]... [--only NAME...] [--parallel N] [--plan] [--push|--push-dry-run]"},
+		minPos: 1, usage: "securenetes sweep PATH... [--mode normal|deep|ultra] [--app IMAGE[=PORT]]... [--only NAME...] [--parallel N] [--heal-out DIR|--no-heal] [--plan] [--push|--push-dry-run]"},
 		args, nil)
 	if err != nil {
 		return 0, err
@@ -130,6 +130,9 @@ func cmdSweep(c *ctx, args []string) (int, error) {
 	}
 	plan := scanners.Plan{Mode: mode, Src: o.pos, Cache: cacheDir(), HostNet: os.Getenv("SN_SCANNER_HOSTNET") == "1",
 		Log: c.stderr, Only: o.l["only"]}
+	if !o.b["no-heal"] && c.ent.Allows("fix") {
+		plan.HealDir = o.str("heal-out")
+	}
 	par, perr := strconv.Atoi(o.str("parallel"))
 	if perr != nil || par < 1 || par > 16 {
 		return 0, usageErr("--parallel takes 1 to 16 (scanners at once)")
@@ -247,7 +250,7 @@ func runSweep(c *ctx, cat *scanners.Catalog, plan scanners.Plan, apps []webApp, 
 	if err != nil {
 		return nil, refuse("check the app list.", err.Error())
 	}
-	res.Took = time.Since(start) // what the company waited: rebuilding the apps in the mirror included
+	res.Took = time.Since(start) - res.HealTook // the check: rebuilding the apps in the mirror included, the heal not
 	return res, nil
 }
 
@@ -267,6 +270,66 @@ func sevRank(s string) int {
 }
 
 // sweepMarkdown is the report: solution first, then what each scanner did, then every lead.
+// distinctProven returns one finding per hole the mirror proved, and how many scanner reports it proved in all.
+// Several scanners can report one hole; the mirror proves it once (one app, method, path, parameter, kind), so its
+// evidence, attack request included, is the same for each of them: it counts once.
+func distinctProven(fs []rules.Finding) ([]rules.Finding, int) {
+	var out []rules.Finding
+	seen, reports := map[string]bool{}, 0
+	for _, f := range fs {
+		ev, ok := strings.CutPrefix(f.Detail, scanners.ProvenPrefix)
+		if !ok {
+			continue
+		}
+		reports++
+		ev, _, _ = strings.Cut(ev, " (reported by ")
+		if !seen[ev] {
+			seen[ev] = true
+			out = append(out, f)
+		}
+	}
+	return out, reports
+}
+
+// healMarkdown says what the virtual patch of each app did on the mirror.
+func healMarkdown(r *scanners.Result) string {
+	if len(r.Heals) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "\n### Healed on the mirror (%s)\n\n", mins(r.HealTook))
+	for _, w := range r.Heals {
+		closed := 0
+		for _, h := range w.Holes {
+			if h.Closed {
+				closed++
+			}
+		}
+		verdict := "**PASSED**: ship it"
+		if !w.Passed {
+			verdict = "**NOT PROVEN**: do not apply"
+		}
+		fmt.Fprintf(&b, "- %s: virtual patch %s. Securenetes's own attack failed through it on %d of %d proven holes; %d of the "+
+			"app's %d own requests answered the same with it as without it.", w.Name, verdict, closed, len(w.Holes), w.Checked-len(w.Broken), w.Checked)
+		if w.Dir != "" {
+			fmt.Fprintf(&b, " Files: `%s`.", w.Dir)
+		}
+		b.WriteString("\n")
+		for _, h := range w.Holes {
+			if !h.Closed {
+				fmt.Fprintf(&b, "  - still open: %s %s (%s): %s\n", h.Lead.Kind, h.Lead.Path, h.Lead.Param, h.Note)
+			}
+		}
+		for _, x := range w.Broken {
+			fmt.Fprintf(&b, "  - changed: %s\n", x)
+		}
+		if w.Note != "" {
+			fmt.Fprintf(&b, "  - %s\n", w.Note)
+		}
+	}
+	return b.String()
+}
+
 func sweepMarkdown(r *scanners.Result) string {
 	var b strings.Builder
 	count := map[string]int{}
@@ -284,7 +347,20 @@ func sweepMarkdown(r *scanners.Result) string {
 			}
 		}
 	}
+	var passed []scanners.WebHeal
+	for _, w := range r.Heals {
+		if w.Passed {
+			passed = append(passed, w)
+		}
+	}
 	switch {
+	case len(passed) > 0:
+		var where []string
+		for _, w := range passed {
+			where = append(where, filepath.Join(w.Dir, "APPLY.md"))
+		}
+		fmt.Fprintf(&b, "SOLUTION: put the virtual patch in front of the real app now (%s): on the mirror it stopped every "+
+			"proven attack and changed nothing the app does. Then fix the code: each lead below names its fix.\n\n", strings.Join(where, ", "))
 	case count["critical"]+count["high"] > 0:
 		fmt.Fprintf(&b, "SOLUTION: fix the %d critical and %d high leads below first (each names its fix), then run the check again.\n\n",
 			count["critical"], count["high"])
@@ -294,34 +370,33 @@ func sweepMarkdown(r *scanners.Result) string {
 		b.WriteString("SOLUTION: nothing to fix: no scanner reported a lead.\n\n")
 	}
 	fmt.Fprintf(&b, "## Securenetes %s check: took %s (estimate %s, at most %s)\n\n", r.Mode, mins(r.Took), mins(r.Estimate), mins(r.Mode.Cap()))
-	proven, holes := 0, map[string]bool{}
-	for _, f := range r.Findings {
-		if ev, ok := strings.CutPrefix(f.Detail, scanners.ProvenPrefix); ok {
-			proven++
-			// several scanners can report one hole; the mirror proves it once (one app, path, parameter, kind), so
-			// its evidence, attack URL included, is the same for each of them: count it once
-			ev, _, _ = strings.Cut(ev, " (reported by ")
-			holes[ev] = true
-		}
-	}
+	holes, proven := distinctProven(r.Findings)
 	fmt.Fprintf(&b, "%d critical, %d high, %d medium, %d low, %d info. **%d distinct holes proven on the mirror** (%d scanner reports; Securenetes attacked the app's mirror copy again with its own payloads and saw its own canary, marker or answer come back); the rest are leads a scanner reported.\n",
 		count["critical"], count["high"], count["medium"], count["low"], count["info"], len(holes), proven)
 	if failed+skipped > 0 {
 		fmt.Fprintf(&b, "\n%d scanner runs failed and %d did not fit in the time budget: see the table. A scanner that did not run found nothing, it did not clear anything.\n", failed, skipped)
 	}
+	b.WriteString(healMarkdown(r))
 	b.WriteString("\n| Scanner | Mode | Target | Result | Took |\n|---|---|---|---|---|\n")
 	for _, run := range r.Runs {
 		res := run.Status
 		switch run.Status {
 		case "done":
 			res = fmt.Sprintf("%d leads", run.Leads)
+			if run.Crawl {
+				res = fmt.Sprintf("mapped %d requests on the app for the scanners after it", run.Mapped)
+			}
 			if run.Proven > 0 {
 				res += fmt.Sprintf(", %d proven", run.Proven)
 			}
 		case "failed", "skipped":
 			res = run.Status + ": " + strings.ReplaceAll(run.Note, "|", "/")
 		}
-		fmt.Fprintf(&b, "| %s | %s | %s | %s | %s |\n", run.Scanner, run.Mode, strings.ReplaceAll(run.Target, "|", "/"), res, mins(run.Took))
+		name := run.Scanner
+		if run.Round > 1 {
+			name += fmt.Sprintf(" (round %d)", run.Round)
+		}
+		fmt.Fprintf(&b, "| %s | %s | %s | %s | %s |\n", name, run.Mode, strings.ReplaceAll(run.Target, "|", "/"), res, mins(run.Took))
 	}
 	if len(r.Findings) > 0 {
 		esc := strings.NewReplacer("|", "/", "\n", " ")
@@ -334,10 +409,12 @@ func sweepMarkdown(r *scanners.Result) string {
 				}
 			}
 		}
-		b.WriteString("\n### Leads\n\n| Severity | Lead | Where | Fix |\n|---|---|---|---|\n")
-		for _, f := range r.Findings {
-			if !strings.HasPrefix(f.Detail, scanners.ProvenPrefix) {
-				fmt.Fprintf(&b, "| %s | %s | %s | %s |\n", f.Severity, esc.Replace(f.Title), esc.Replace(f.Resource), esc.Replace(f.Solution))
+		if proven < len(r.Findings) { // every finding proven: no empty table of leads
+			b.WriteString("\n### Leads\n\n| Severity | Lead | Where | Fix |\n|---|---|---|---|\n")
+			for _, f := range r.Findings {
+				if !strings.HasPrefix(f.Detail, scanners.ProvenPrefix) {
+					fmt.Fprintf(&b, "| %s | %s | %s | %s |\n", f.Severity, esc.Replace(f.Title), esc.Replace(f.Resource), esc.Replace(f.Solution))
+				}
 			}
 		}
 	}
@@ -345,7 +422,7 @@ func sweepMarkdown(r *scanners.Result) string {
 }
 
 // sweepStage runs the scanners of a mode as one stage of `on`. Web apps join only where the plan has the mirror.
-func sweepStage(c *ctx, r *onResult, roots []string, modeName, docker string, parallel int) {
+func sweepStage(c *ctx, r *onResult, roots []string, modeName, docker, out string, parallel int) {
 	mode, _ := scanners.ParseMode(modeName)
 	cat, err := scanners.Load()
 	if err != nil {
@@ -358,6 +435,9 @@ func sweepStage(c *ctx, r *onResult, roots []string, modeName, docker string, pa
 	}
 	plan := scanners.Plan{Mode: mode, Src: roots, Cache: cacheDir(), HostNet: os.Getenv("SN_SCANNER_HOSTNET") == "1",
 		Log: c.stderr, Parallel: parallel}
+	if c.ent.Allows("fix") && out != "" {
+		plan.HealDir = filepath.Join(out, "web-heal")
+	}
 	res, err := runSweep(c, cat, plan, apps, docker)
 	if err != nil {
 		r.add("sweep", "failed", err.Error())
@@ -367,15 +447,47 @@ func sweepStage(c *ctx, r *onResult, roots []string, modeName, docker string, pa
 	for _, f := range res.Findings {
 		count[f.Severity]++
 	}
+	holes, _ := distinctProven(res.Findings)
 	var detail []string
+	healed := 0
+	for _, w := range res.Heals { // the heal leads: it is what to put in front of the real app now
+		closed := 0
+		for _, h := range w.Holes {
+			if h.Closed {
+				closed++
+			}
+		}
+		word := "HEALED"
+		if !w.Passed {
+			word = "NOT HEALED"
+		} else {
+			healed += closed
+		}
+		detail = append(detail, fmt.Sprintf("%s %s: virtual patch closed %d of %d proven holes on the mirror, %d of %d of the app's requests "+
+			"unchanged (%s)", word, w.Name, closed, len(w.Holes), w.Checked-len(w.Broken), w.Checked, w.Dir))
+	}
+	for _, f := range holes { // what the mirror proved comes first: it is what to fix first
+		ev, _ := strings.CutPrefix(f.Detail, scanners.ProvenPrefix)
+		ev, _, _ = strings.Cut(ev, " (reported by ")
+		detail = append(detail, fmt.Sprintf("PROVEN %s %s: %s", f.Severity, f.Resource, ev))
+	}
 	failed := 0
 	for _, run := range res.Runs {
 		line := fmt.Sprintf("%s on %s: %s", run.Scanner, run.Target, run.Status)
+		if run.Round > 1 {
+			line = fmt.Sprintf("%s (round %d) on %s: %s", run.Scanner, run.Round, run.Target, run.Status)
+		}
 		if run.Status == "done" {
-			line += fmt.Sprintf(", %d leads in %s", run.Leads, mins(run.Took))
+			if run.Crawl {
+				line += fmt.Sprintf(", mapped %d requests in %s", run.Mapped, mins(run.Took))
+			} else {
+				line += fmt.Sprintf(", %d leads in %s", run.Leads, mins(run.Took))
+			}
 		} else {
 			line += ": " + run.Note
-			failed++
+			if run.Status == "failed" {
+				failed++
+			}
 		}
 		detail = append(detail, line)
 	}
@@ -383,6 +495,8 @@ func sweepStage(c *ctx, r *onResult, roots []string, modeName, docker string, pa
 	if failed > 0 {
 		status = "partial"
 	}
-	r.add("sweep", status, fmt.Sprintf("%s check in %s (estimate %s, at most %s): %d critical, %d high, %d medium leads from %d scanner runs",
-		mode, mins(res.Took), mins(res.Estimate), mins(mode.Cap()), count["critical"], count["high"], count["medium"], len(res.Runs)), detail...)
+	r.add("sweep", status, fmt.Sprintf("%s check in %s (estimate %s, at most %s): %d holes proven on the mirror by "+
+		"Securenetes's own attack, %d healed there by a virtual patch; %d critical, %d high, %d medium leads from %d scanner runs",
+		mode, mins(res.Took), mins(res.Estimate), mins(mode.Cap()), len(holes), healed, count["critical"], count["high"],
+		count["medium"], len(res.Runs)), detail...)
 }

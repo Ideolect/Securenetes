@@ -335,3 +335,31 @@ func TestNetworkOfSnapshotsHealsBetweenSegments(t *testing.T) {
 		t.Fatal("web's SSH answers other segments: it gets a network heal too")
 	}
 }
+
+// `securenetes normal|deep|ultra PATH` is the whole loop with a check of that length: the same as `on --mode`.
+func TestThreeChecksAreThreeCommands(t *testing.T) {
+	t.Setenv("SECURENETES_LICENSE", "")
+	t.Setenv("SECURENETES_LICENSE_FILE", "/nonexistent/sn")
+	t.Setenv("KUBECONFIG", filepath.Join(t.TempDir(), "none"))
+	for _, m := range []string{"normal", "deep", "ultra"} {
+		var out bytes.Buffer
+		run([]string{m, "--json", "--out", t.TempDir(), "--docker", "/nonexistent/docker", "../../examples/vulnerable"}, &out, io.Discard)
+		var r onResult
+		if err := json.Unmarshal(out.Bytes(), &r); err != nil {
+			t.Fatalf("%s: %v: %s", m, err, out.String())
+		}
+		st := status(r)
+		if st["scan"] != "done" || st["heal"] != "done" || st["sweep"] != "failed" {
+			t.Fatalf("%s: %+v", m, r.Stages)
+		}
+		for _, s := range r.Stages {
+			if s.Name == "sweep" && !strings.Contains(s.Summary, "Docker") {
+				t.Fatalf("%s: the check names what it needs: %+v", m, s)
+			}
+		}
+	}
+	var errb bytes.Buffer
+	if code := run([]string{"deep", ".", "--mode", "ultra"}, io.Discard, &errb); code == 0 || !strings.Contains(errb.String(), "already sets") {
+		t.Fatalf("deep --mode ultra: %d %s", code, errb.String())
+	}
+}

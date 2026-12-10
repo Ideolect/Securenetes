@@ -124,6 +124,17 @@ func cmdOn(c *ctx, args []string, lockGiven bool) (int, error) {
 	return finishOn(c, onLoop(c, o, lockGiven), o), nil
 }
 
+// cmdMode is `on` with a check of one length: `securenetes normal|deep|ultra PATH...` (15 min, 1 h, 6 h).
+func cmdMode(c *ctx, mode string, args []string, lockGiven bool) (int, error) {
+	for _, a := range args {
+		if a == "--mode" || strings.HasPrefix(a, "--mode=") {
+			return 0, refuse("run `securenetes "+mode+" PATH...` alone, or `securenetes on PATH --mode M`.",
+				"`"+mode+"` already sets the check's length.")
+		}
+	}
+	return cmdOn(c, append(append([]string(nil), args...), "--mode", mode), lockGiven)
+}
+
 // onLoop runs the loop and returns what each stage did; `on` prints it, `guard on` builds on it.
 func onLoop(c *ctx, o opts, lockGiven bool) onResult {
 	roots, out := o.pos, o.str("out")
@@ -196,7 +207,7 @@ func onLoop(c *ctx, o opts, lockGiven bool) onResult {
 	// 3b SWEEP: the open-source scanners of the chosen mode, one after another, web ones on the mirror only
 	if ms := o.str("mode"); ms != "" {
 		par, _ := strconv.Atoi(o.str("parallel"))
-		sweepStage(c, &r, roots, ms, o.str("docker"), min(max(par, 1), 16))
+		sweepStage(c, &r, roots, ms, o.str("docker"), out, min(max(par, 1), 16))
 	}
 
 	// 4 HEAL (to a copy; the originals are untouched)

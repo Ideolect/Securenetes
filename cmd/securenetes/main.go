@@ -26,6 +26,9 @@ const usage = `SOLUTION: run ` + "`securenetes on <folder>`" + ` to switch every
 usage: securenetes [--license TOKEN|FILE] [--lock FILE] COMMAND ...
 
   on       PATH... [--apply]            analyze, select packs, scan, heal, defend, mirror, lock, apply
+  normal   PATH... [--parallel N]       the whole loop (on) with the 15-minute check: holes, proof on the mirror, heal, lock
+  deep     PATH... [--parallel N]       the same with the 1-hour check: crawl each app, fuzz every request, round after round
+  ultra    PATH... [--parallel N]       the same with the 6-hour check: every tool, the deepest crawl, until nothing new
   guard    on PATH... [--apply --context C --image I]   with a plan: lock, the check on every change, live
            defence and the admission gate, switched on to fit this infra (guard status PATH: what is on)
   auto     PATH...                      which packs fit this infra, and what each finds
@@ -135,6 +138,8 @@ func runWith(args []string, stdout, stderr io.Writer, entitle func(lic string) l
 		return exitOK
 	case "on":
 		code, err = cmdOn(c, rest, lockGiven)
+	case "normal", "deep", "ultra":
+		code, err = cmdMode(c, cmd, rest, lockGiven)
 	case "guard":
 		code, err = cmdGuard(c, rest)
 	case "auto":

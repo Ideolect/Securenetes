@@ -64,7 +64,7 @@ Do not ask him to repeat these points.
 - AWS (`internal/aws`, `prove/aws.go`): `collect aws` reads an account read-only (no secrets), 17 rules; `prove` rebuilds
   it in an AWS API twin (LocalStack 4.14.0, no network), runs the real heal script (AWS CLI), reads it back with the same
   collector, integrity gate. Config-level proof; live account NOT RUN yet. Not yet: GCP, Azure, AD, Windows hosts.
-- `sweep`/`on --mode normal|deep|ultra` (15m/1h/6h): pinned scanners, web on mirror only; proven = own payload's canary.
+- `normal|deep|ultra PATH` (`on --mode`, 15m/1h/6h): mirror-only scanners, crawl rounds, canary proof, WAF heal re-attacked.
 - AI hunters (`hunt`, `on`): parallel LLM attackers, mirror only; a claim counts only if re-run and the canary shows;
   then heal, re-attack, replay without a model (`internal/agent`, Securenetes AI). Live model NOT RUN yet.
 - `verify`/`respond --twin-context sn-mirror`: a real API server (`tools/mirror-plane.sh`, Pod Security "restricted",

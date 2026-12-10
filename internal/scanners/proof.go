@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/url"
 	"os/exec"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -40,81 +41,119 @@ func token() string {
 	return hex.EncodeToString(b)
 }
 
-// curlAll fetches each URL from inside the mirror (one container for all) and returns each raw response.
-func (p *Prover) curlAll(ctx context.Context, urls []string) map[string]string {
-	script := `for u in "$@"; do printf '\n=====SN-BEGIN %s\n' "$u"; curl -s -i --max-time 8 --max-filesize 1048576 "$u"; done`
-	args := append([]string{"run", "--rm", "--network", p.Net, "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
-		"--entrypoint", "sh", ProofCurl, "-c", script, "sn"}, urls...)
-	cctx, cancel := context.WithTimeout(ctx, time.Duration(10*len(urls)+30)*time.Second)
+// request is one replay: a GET with the payload in the query, or a form POST with it in the body.
+type request struct {
+	Method, URL, Body string
+}
+
+// String is how evidence names the request.
+func (r request) String() string {
+	if r.Method == "POST" {
+		return "POST " + r.URL + " with " + r.Body
+	}
+	return r.URL
+}
+
+// curlAll sends each request from inside the mirror (one container for all) and returns each raw response, by
+// position.
+func (p *Prover) curlAll(ctx context.Context, reqs []request) []string {
+	script := `i=0; while [ $# -ge 3 ]; do m=$1; u=$2; d=$3; shift 3; printf '\n=====SN-BEGIN %d\n' "$i"; i=$((i+1));
+if [ "$m" = POST ]; then curl -s -i --max-time 8 --max-filesize 1048576 -X POST \
+  -H 'Content-Type: application/x-www-form-urlencoded' --data-raw "$d" "$u";
+else curl -s -i --max-time 8 --max-filesize 1048576 "$u"; fi; done`
+	args := []string{"run", "--rm", "--network", p.Net, "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
+		"--entrypoint", "sh", ProofCurl, "-c", script, "sn"}
+	for _, r := range reqs {
+		args = append(args, r.Method, r.URL, r.Body)
+	}
+	cctx, cancel := context.WithTimeout(ctx, time.Duration(10*len(reqs)+30)*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(cctx, p.Docker[0], append(p.Docker[1:], args...)...)
 	var out bytes.Buffer
 	cmd.Stdout = &out
 	cmd.WaitDelay = 5 * time.Second
 	_ = cmd.Run()
-	res := map[string]string{}
+	res := make([]string, len(reqs))
 	for _, part := range strings.Split(out.String(), "\n=====SN-BEGIN ")[1:] {
-		u, body, _ := strings.Cut(part, "\n")
-		res[u] = body
+		n, body, _ := strings.Cut(part, "\n")
+		if i, err := strconv.Atoi(n); err == nil && i >= 0 && i < len(res) {
+			res[i] = body
+		}
 	}
 	return res
 }
 
-// with sets one query parameter of an app URL.
-func with(base, path, param, value string) string {
+// with builds a request that sets one parameter of an app page: in the query for GET, in a form body for POST.
+func with(base, method, path, param, value string) request {
 	u, err := url.Parse(base)
 	if err != nil {
-		return ""
+		return request{}
 	}
 	if path != "" {
 		u.Path = path
 	}
 	q := url.Values{}
 	q.Set(param, value)
+	if method == "POST" {
+		u.RawQuery = ""
+		return request{Method: "POST", URL: u.String(), Body: q.Encode()}
+	}
 	u.RawQuery = q.Encode()
-	return u.String()
+	return request{Method: "GET", URL: u.String()}
+}
+
+// replayMethod is the method a lead is replayed with ("" when Securenetes cannot replay it).
+func replayMethod(m string) string {
+	switch strings.ToUpper(strings.TrimSpace(m)) {
+	case "", "GET":
+		return "GET"
+	case "POST":
+		return "POST"
+	}
+	return ""
 }
 
 // Prove tries to prove one web lead on the app at base. It returns the evidence, or "" when the lead stays a lead.
 func (p *Prover) Prove(ctx context.Context, base string, l Lead) string {
-	if l.Param == "" || (l.Method != "" && l.Method != "GET") {
-		return "" // only GET query parameters are replayed for now
+	m := replayMethod(l.Method)
+	if l.Param == "" || m == "" {
+		return "" // query (GET) and form (POST) parameters are replayed; others stay leads
 	}
 	path := l.Path
-	if l.Kind == "sql" && path == "" {
+	if (l.Kind == "sql" || m == "POST") && path == "" {
 		return ""
 	}
-	var urls []string
+	var urls []request
 	switch l.Kind {
 	case "file":
 		target := strings.TrimPrefix(p.CanaryPath, "/")
-		urls = append(urls, with(base, path, l.Param, p.CanaryPath))
+		urls = append(urls, with(base, m, path, l.Param, p.CanaryPath))
 		for k := 1; k <= 12; k++ {
-			urls = append(urls, with(base, path, l.Param, strings.Repeat("../", k)+target))
+			urls = append(urls, with(base, m, path, l.Param, strings.Repeat("../", k)+target))
 		}
 		for _, u := range p.found(ctx, urls, func(body string) bool { return strings.Contains(body, p.Canary) }) {
-			return "read the planted canary file through " + l.Param + " (" + u + ")"
+			return "read the planted canary file through " + l.Param + " (" + u.String() + ")"
 		}
 	case "exec":
 		cmd := "cat " + p.CanaryPath
 		for _, v := range []string{";" + cmd, "|" + cmd, "&&" + cmd, "$(" + cmd + ")", "`" + cmd + "`", "\n" + cmd} {
-			urls = append(urls, with(base, path, l.Param, "x"+v))
+			urls = append(urls, with(base, m, path, l.Param, "x"+v))
 		}
 		for _, u := range p.found(ctx, urls, func(body string) bool { return strings.Contains(body, p.Canary) }) {
-			return "ran a command that printed the planted canary through " + l.Param + " (" + u + ")"
+			return "ran a command that printed the planted canary through " + l.Param + " (" + u.String() + ")"
 		}
 	case "xss":
 		mark := "sn-xss-" + token()
-		urls = append(urls, with(base, path, l.Param, `"><`+mark+`>`), with(base, path, l.Param, "<"+mark+">"))
+		urls = append(urls, with(base, m, path, l.Param, `"><`+mark+`>`), with(base, m, path, l.Param, "<"+mark+">"))
 		for _, u := range p.found(ctx, urls, func(body string) bool {
 			head, rest, _ := strings.Cut(body, "\r\n\r\n")
 			return strings.Contains(strings.ToLower(head), "text/html") && strings.Contains(rest, "<"+mark+">")
 		}) {
-			return "the page returned Securenetes's marker as live markup through " + l.Param + " (" + u + ")"
+			return "the page returned Securenetes's marker as live markup through " + l.Param + " (" + u.String() + ")"
 		}
 	case "redirect":
 		host := "sn-redirect-" + token() + ".invalid"
-		urls = append(urls, with(base, path, l.Param, "https://"+host+"/"), with(base, path, l.Param, "//"+host+"/"))
+		urls = append(urls, with(base, m, path, l.Param, "https://"+host+"/"), with(base, m, path, l.Param, "//"+host+"/"))
 		for _, u := range p.found(ctx, urls, func(body string) bool {
 			for _, ln := range strings.Split(body, "\r\n") {
 				if k, v, ok := strings.Cut(ln, ":"); ok && strings.EqualFold(k, "location") {
@@ -125,21 +164,21 @@ func (p *Prover) Prove(ctx context.Context, base string, l Lead) string {
 			}
 			return false
 		}) {
-			return "the app sent the browser to a host that exists nowhere through " + l.Param + " (" + u + ")"
+			return "the app sent the browser to a host that exists nowhere through " + l.Param + " (" + u.String() + ")"
 		}
 	case "sql":
-		return p.proveSQL(ctx, with(base, path, l.Param, "1"), l.Param)
+		return p.proveSQL(ctx, with(base, m, path, l.Param, "1"), l.Param)
 	}
 	return ""
 }
 
-// found returns the URLs whose response passes the oracle.
-func (p *Prover) found(ctx context.Context, urls []string, ok func(string) bool) []string {
-	var hit []string
-	res := p.curlAll(ctx, urls)
-	for _, u := range urls {
-		if ok(res[u]) {
-			hit = append(hit, u)
+// found returns the requests whose response passes the oracle.
+func (p *Prover) found(ctx context.Context, reqs []request, ok func(string) bool) []request {
+	var hit []request
+	res := p.curlAll(ctx, reqs)
+	for i, r := range reqs {
+		if ok(res[i]) {
+			hit = append(hit, r)
 		}
 	}
 	return hit
@@ -147,14 +186,20 @@ func (p *Prover) found(ctx context.Context, urls []string, ok func(string) bool)
 
 // proveSQL has sqlmap run Securenetes's own query through the parameter: the answer can only come back if the
 // database ran it.
-func (p *Prover) proveSQL(ctx context.Context, u, param string) string {
-	if p.Sqlmap == "" {
+func (p *Prover) proveSQL(ctx context.Context, r request, param string) string {
+	if p.Sqlmap == "" || r.URL == "" {
 		return ""
 	}
 	want := "sncanary" + token()
 	args := []string{"run", "--rm", "--network", p.Net, "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
-		p.Sqlmap, "-u", u, "-p", param, "--batch", "--disable-coloring", "--flush-session",
-		"--sql-query", "SELECT '" + want + "'"}
+		p.Sqlmap, "-u", r.URL}
+	if r.Method == "POST" {
+		args = append(args, "--data", r.Body)
+	}
+	// risk 3 adds OR payloads, which reach a query whose row the replayed value does not match (a login form);
+	// they can change rows, which is why they only ever run here, on the mirror
+	args = append(args, "-p", param, "--batch", "--disable-coloring", "--flush-session", "--level", "2", "--risk", "3",
+		"--sql-query", "SELECT '"+want+"'")
 	cctx, cancel := context.WithTimeout(ctx, 4*time.Minute)
 	defer cancel()
 	cmd := exec.CommandContext(cctx, p.Docker[0], append(p.Docker[1:], args...)...)
@@ -165,7 +210,11 @@ func (p *Prover) proveSQL(ctx context.Context, u, param string) string {
 	for _, ln := range strings.Split(out.String(), "\n") {
 		// sqlmap prints the query's answer as: SELECT '...': 'answer' (the literal alone also appears in the query echo)
 		if strings.Contains(ln, ": '"+want+"'") {
-			return fmt.Sprintf("the database ran Securenetes's own query through %s and returned its answer", param)
+			where := param
+			if r.Method == "POST" {
+				where = "the form field " + param
+			}
+			return fmt.Sprintf("the database ran Securenetes's own query through %s and returned its answer", where)
 		}
 	}
 	return ""
