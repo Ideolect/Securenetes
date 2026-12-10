@@ -216,6 +216,12 @@ func runSweep(c *ctx, cat *scanners.Catalog, plan scanners.Plan, apps []webApp, 
 			"docker is not available")
 	}
 	plan.Docker = m.Command()
+	if fit, mem := scanners.FitParallel(plan.Docker, plan.Parallel); fit < plan.Parallel {
+		fmt.Fprintf(c.stderr, "--parallel %d: this Docker host has %.1f GiB of memory and each scanner may use %d GiB, so %d run "+
+			"at once (more would starve each other and crash); a bigger host runs more\n", plan.Parallel, float64(mem)/(1<<30),
+			scanners.ScannerMemory>>30, fit)
+		plan.Parallel = fit
+	}
 	work, err := os.MkdirTemp("", "securenetes-sweep-")
 	if err != nil {
 		return nil, err

@@ -2,6 +2,7 @@ package scanners
 
 import (
 	"context"
+	"fmt"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -275,5 +276,34 @@ func TestVirtualPatchRules(t *testing.T) {
 		if got := status(raw); got != want {
 			t.Errorf("status(%q) = %q", raw, got)
 		}
+	}
+}
+
+func TestFitParallelToTheDockerHost(t *testing.T) {
+	dir := t.TempDir()
+	fake := func(out string) []string {
+		p := filepath.Join(dir, "docker-"+strings.ReplaceAll(out, " ", ""))
+		if err := os.WriteFile(p, []byte("#!/bin/sh\necho '"+out+"'\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return []string{p}
+	}
+	gib := int64(1 << 30)
+	for _, c := range []struct {
+		out       string
+		want, fit int
+	}{
+		{fmt.Sprint(7 * gib), 4, 2},  // 7 GiB: 6 GiB for scanners, 3 each
+		{fmt.Sprint(64 * gib), 8, 8}, // a big host runs every one asked for
+		{fmt.Sprint(2 * gib), 4, 1},  // never below one
+		{"not a number", 4, 4},       // Docker did not say: as asked
+		{fmt.Sprint(7 * gib), 1, 1},  // one is one
+	} {
+		if got, _ := FitParallel(fake(c.out), c.want); got != c.fit {
+			t.Errorf("%s, want %d: %d (expected %d)", c.out, c.want, got, c.fit)
+		}
+	}
+	if got := why("noise\nfatal error: runtime: cannot allocate memory\nrax 0x0\nrbx 0x1", 300); !strings.HasPrefix(got, "fatal error: runtime: cannot allocate memory ... ") {
+		t.Errorf("crash reason not first: %q", got)
 	}
 }
