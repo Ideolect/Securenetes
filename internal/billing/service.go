@@ -112,6 +112,7 @@ type Options struct {
 	TestPlan  bool       // sell the hidden ₹1 / $1 test plan
 	AI        *AI        // Securenetes AI gateway; nil = off
 	Launch    int64      // launch offer runs until this time (unix); 0 = off
+	Seller    *Seller    // issues a GST tax invoice for every payment; nil = no invoices
 }
 
 // Service is the billing logic.
@@ -124,6 +125,7 @@ type Service struct {
 	publicURL string
 	testPlan  bool
 	launch    int64
+	seller    *Seller
 	Now       func() int64
 }
 
@@ -131,6 +133,11 @@ type Service struct {
 func Open(path string, signer *license.Signer, o Options) (*Service, error) {
 	if o.UPI != nil && !vpaRe.MatchString(o.UPI.VPA) {
 		return nil, errors.New("UPI ID must look like name@bank")
+	}
+	if o.Seller != nil {
+		if err := o.Seller.Check(); err != nil {
+			return nil, err
+		}
 	}
 	if o.PublicURL != "" {
 		u, err := url.Parse(o.PublicURL)
@@ -142,18 +149,18 @@ func Open(path string, signer *license.Signer, o Options) (*Service, error) {
 	if err != nil {
 		return nil, err
 	}
-	if _, err := db.Exec(schema + ";" + certSchema + ";" + aiSchema + ";" + teamSchema); err != nil {
+	if _, err := db.Exec(schema + ";" + certSchema + ";" + aiSchema + ";" + teamSchema + ";" + invoiceSchema); err != nil {
 		db.Close()
 		return nil, err
 	}
-	for _, q := range migrations {
+	for _, q := range append(append([]string{}, migrations...), buyerMigrations...) {
 		if _, err := db.Exec(q); err != nil && !strings.Contains(err.Error(), "duplicate column") {
 			db.Close()
 			return nil, err
 		}
 	}
 	s := &Service{db: db, signer: signer, providers: map[string]Provider{}, upi: o.UPI,
-		publicURL: strings.TrimRight(o.PublicURL, "/"), testPlan: o.TestPlan, launch: o.Launch, ai: o.AI, Now: func() int64 { return time.Now().Unix() }}
+		publicURL: strings.TrimRight(o.PublicURL, "/"), testPlan: o.TestPlan, launch: o.Launch, ai: o.AI, seller: o.Seller, Now: func() int64 { return time.Now().Unix() }}
 	for _, p := range o.Providers {
 		if p.Name() == "upi" || p.Name() == "manual" {
 			return nil, errors.New("provider name is reserved")
@@ -703,6 +710,9 @@ func (s *Service) activate(o *order, provider, paymentID string, amount int64, c
 			strings.ToUpper(currency), "captured", source, by, now); err != nil {
 			return err
 		}
+		if err := s.issueInvoice(t, o, provider, paymentID, amount, currency, now); err != nil {
+			return err
+		}
 		res, err := t.Exec("UPDATE orders SET status='paid', paid_at=? WHERE id=? AND status='created'", now, o.ID)
 		if err != nil {
 			return err
@@ -782,6 +792,9 @@ func (s *Service) refund(provider, paymentID string) (string, error) {
 			return err
 		}
 		if _, err := t.Exec("UPDATE payments SET status='refunded' WHERE provider=? AND payment_id=?", provider, paymentID); err != nil {
+			return err
+		}
+		if err := s.creditNote(t, provider, paymentID, s.Now()); err != nil {
 			return err
 		}
 		if _, err := t.Exec("UPDATE tenants SET plan='free', status='revoked', period_end=? WHERE id=?", s.Now(), tenant); err != nil {

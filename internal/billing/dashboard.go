@@ -103,7 +103,7 @@ func dashRoute(svc *Service, logins *limiter, w http.ResponseWriter, r *http.Req
 		http.SetCookie(w, &http.Cookie{Name: cookieName, Value: "", Path: "/", MaxAge: -1, Secure: true, HttpOnly: true,
 			SameSite: http.SameSiteStrictMode})
 		return map[string]bool{"ok": true}, 200, nil
-	case !strings.HasPrefix(path, "/app/api/"):
+	case !strings.HasPrefix(path, "/app/api/") && path != "/app/invoice":
 		return nil, 0, bad(404, "not found")
 	}
 	c, err := r.Cookie(cookieName)
@@ -130,6 +130,10 @@ func dashRoute(svc *Service, logins *limiter, w http.ResponseWriter, r *http.Req
 				"note": "give this token to " + m.Name + " privately; it is shown once"}, 201, err
 		case "/app/api/team/remove":
 			return map[string]bool{"ok": true}, 200, svc.RemoveMember(seat, str(b, "id", ""))
+		case "/app/api/billing":
+			bu, err := svc.SetBuyer(seat, Buyer{Name: str(b, "name", ""), GSTIN: str(b, "gstin", ""),
+				State: str(b, "state", ""), Address: str(b, "address", "")})
+			return map[string]any{"buyer": bu}, 200, err
 		}
 		return nil, 0, bad(404, "not found")
 	}
@@ -151,6 +155,25 @@ func dashRoute(svc *Service, logins *limiter, w http.ResponseWriter, r *http.Req
 	case "/app/api/activity":
 		a, err := svc.ActivityOf(tid)
 		return map[string]any{"activity": a}, 200, err
+	case "/app/api/billing":
+		if seat.Role == RoleViewer {
+			return nil, 0, bad(403, "invoices are for the owner and admins")
+		}
+		bu, err := svc.BuyerOf(tid)
+		if err != nil {
+			return nil, 0, err
+		}
+		invs, err := svc.Invoices(tid)
+		return map[string]any{"buyer": bu, "invoices": invs, "issuing": svc.seller != nil, "states": States}, 200, err
+	case "/app/invoice":
+		if seat.Role == RoleViewer {
+			return nil, 0, bad(403, "invoices are for the owner and admins")
+		}
+		inv, err := svc.InvoiceOf(tid, r.URL.Query().Get("n"))
+		if err != nil {
+			return nil, 0, err
+		}
+		return nil, 200, writeInvoice(w, inv)
 	}
 	return nil, 0, bad(404, "not found")
 }

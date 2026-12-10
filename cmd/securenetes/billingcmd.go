@@ -25,6 +25,7 @@ const billingUsage = `securenetes billing: the vendor-side tool (your server, ne
   securenetes billing license TENANT                 print a fresh licence
   securenetes billing upi-pending                    UPI orders a customer says they paid (check your bank)
   securenetes billing upi-confirm ORDER UTR          you saw the money: unlock that order
+  securenetes billing invoices --month 2026-12       every tax invoice and credit note of a month, as CSV (GSTR-1)
 
 Environment (server only; never commit these):
   SN_DB                      SQLite file (default securenetes-billing.db)
@@ -36,7 +37,10 @@ Environment (server only; never commit these):
   SN_UPI_VPA, SN_UPI_NAME    direct UPI to your own UPI ID (you confirm each payment)
   RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, RAZORPAY_WEBHOOK_SECRET
   STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET
-  PAYPAL_CLIENT_ID, PAYPAL_CLIENT_SECRET, PAYPAL_WEBHOOK_ID, PAYPAL_LIVE=1 (unset = sandbox)`
+  PAYPAL_CLIENT_ID, PAYPAL_CLIENT_SECRET, PAYPAL_WEBHOOK_ID, PAYPAL_LIVE=1 (unset = sandbox)
+  SN_GST_GSTIN, SN_GST_NAME, SN_GST_ADDRESS   issue a GST tax invoice (SAC 997331, prices include 18%) for every
+  SN_GST_LEGAL, SN_GST_PHONE, SN_GST_EMAIL    payment, and a credit note for every refund
+  SN_GST_PREFIX (default SN), SN_GST_LUT      invoice number prefix; LUT ARN: exports zero-rated without IGST`
 
 func need(name string) (string, error) {
 	if v := os.Getenv(name); v != "" {
@@ -98,6 +102,15 @@ func billingService() (*billing.Service, error) {
 			name = "Securenetes"
 		}
 		opts.UPI = &billing.UPI{VPA: vpa, Payee: name}
+	}
+	if g := os.Getenv("SN_GST_GSTIN"); g != "" {
+		prefix := os.Getenv("SN_GST_PREFIX")
+		if prefix == "" {
+			prefix = "SN"
+		}
+		opts.Seller = &billing.Seller{GSTIN: strings.ToUpper(strings.TrimSpace(g)), Name: os.Getenv("SN_GST_NAME"),
+			Legal: os.Getenv("SN_GST_LEGAL"), Address: os.Getenv("SN_GST_ADDRESS"), Phone: os.Getenv("SN_GST_PHONE"),
+			Email: os.Getenv("SN_GST_EMAIL"), Prefix: prefix, LUT: os.Getenv("SN_GST_LUT")}
 	}
 	db := os.Getenv("SN_DB")
 	if db == "" {
@@ -272,6 +285,24 @@ func cmdBilling(c *ctx, args []string) (int, error) {
 			return fail(err)
 		}
 		jsonOut(c.stdout, a)
+	case "invoices":
+		o, err := parse(spec{strs: map[string]string{"month": ""}, usage: "invoices --month YYYY-MM"}, rest, nil)
+		if err != nil {
+			return 0, err
+		}
+		m, err := time.ParseInLocation("2006-01", o.str("month"), time.FixedZone("IST", 19800))
+		if err != nil {
+			return 0, usageErr("--month takes a month such as 2026-12")
+		}
+		invs, err := svc.InvoicesBetween(m.Unix(), m.AddDate(0, 1, 0).Unix())
+		if err != nil {
+			return fail(err)
+		}
+		b, err := billing.InvoicesCSV(invs)
+		if err != nil {
+			return fail(err)
+		}
+		_, _ = c.stdout.Write(b)
 	default:
 		return 0, usageErr("unknown billing command " + sub)
 	}

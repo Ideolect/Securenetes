@@ -53,7 +53,18 @@ SN_UPI_NAME=Your Business Name
 # RAZORPAY_KEY_ID=... RAZORPAY_KEY_SECRET=... RAZORPAY_WEBHOOK_SECRET=...
 # Stripe: off for now (leave STRIPE_* unset)
 # PAYPAL_CLIENT_ID=... PAYPAL_CLIENT_SECRET=... PAYPAL_WEBHOOK_ID=... PAYPAL_LIVE=1
+# GST tax invoices (one per payment, a credit note per refund); these are not secret
+SN_GST_GSTIN=24ABCDE1234F1Z5       # your GSTIN (checked on start)
+SN_GST_NAME=Trade Name
+SN_GST_LEGAL=Proprietor Name       # optional
+SN_GST_ADDRESS=Full address with PIN
+SN_GST_PHONE=+91 ...               # optional
+SN_GST_PREFIX=SN                   # invoices SN/2627/00001, credit notes SNC/2627/00001
+# SN_GST_LUT=AD240...              # LUT number: exports billed without IGST
 ```
+
+Each month, run `securenetes billing invoices --month 2026-12 > gst-2026-12.csv` as the service user with the
+same environment as the server: every invoice and credit note of the month, ready for GSTR-1.
 
 Keys go only in this file. Never paste them in chat, a ticket or git.
 
