@@ -267,6 +267,27 @@ func sevRank(s string) int {
 }
 
 // sweepMarkdown is the report: solution first, then what each scanner did, then every lead.
+// distinctProven returns one finding per hole the mirror proved, and how many scanner reports it proved in all.
+// Several scanners can report one hole; the mirror proves it once (one app, method, path, parameter, kind), so its
+// evidence, attack request included, is the same for each of them: it counts once.
+func distinctProven(fs []rules.Finding) ([]rules.Finding, int) {
+	var out []rules.Finding
+	seen, reports := map[string]bool{}, 0
+	for _, f := range fs {
+		ev, ok := strings.CutPrefix(f.Detail, scanners.ProvenPrefix)
+		if !ok {
+			continue
+		}
+		reports++
+		ev, _, _ = strings.Cut(ev, " (reported by ")
+		if !seen[ev] {
+			seen[ev] = true
+			out = append(out, f)
+		}
+	}
+	return out, reports
+}
+
 func sweepMarkdown(r *scanners.Result) string {
 	var b strings.Builder
 	count := map[string]int{}
@@ -294,16 +315,7 @@ func sweepMarkdown(r *scanners.Result) string {
 		b.WriteString("SOLUTION: nothing to fix: no scanner reported a lead.\n\n")
 	}
 	fmt.Fprintf(&b, "## Securenetes %s check: took %s (estimate %s, at most %s)\n\n", r.Mode, mins(r.Took), mins(r.Estimate), mins(r.Mode.Cap()))
-	proven, holes := 0, map[string]bool{}
-	for _, f := range r.Findings {
-		if ev, ok := strings.CutPrefix(f.Detail, scanners.ProvenPrefix); ok {
-			proven++
-			// several scanners can report one hole; the mirror proves it once (one app, path, parameter, kind), so
-			// its evidence, attack URL included, is the same for each of them: count it once
-			ev, _, _ = strings.Cut(ev, " (reported by ")
-			holes[ev] = true
-		}
-	}
+	holes, proven := distinctProven(r.Findings)
 	fmt.Fprintf(&b, "%d critical, %d high, %d medium, %d low, %d info. **%d distinct holes proven on the mirror** (%d scanner reports; Securenetes attacked the app's mirror copy again with its own payloads and saw its own canary, marker or answer come back); the rest are leads a scanner reported.\n",
 		count["critical"], count["high"], count["medium"], count["low"], count["info"], len(holes), proven)
 	if failed+skipped > 0 {
@@ -376,7 +388,13 @@ func sweepStage(c *ctx, r *onResult, roots []string, modeName, docker string, pa
 	for _, f := range res.Findings {
 		count[f.Severity]++
 	}
+	holes, _ := distinctProven(res.Findings)
 	var detail []string
+	for _, f := range holes { // what the mirror proved comes first: it is what to fix first
+		ev, _ := strings.CutPrefix(f.Detail, scanners.ProvenPrefix)
+		ev, _, _ = strings.Cut(ev, " (reported by ")
+		detail = append(detail, fmt.Sprintf("PROVEN %s %s: %s", f.Severity, f.Resource, ev))
+	}
 	failed := 0
 	for _, run := range res.Runs {
 		line := fmt.Sprintf("%s on %s: %s", run.Scanner, run.Target, run.Status)
@@ -391,7 +409,9 @@ func sweepStage(c *ctx, r *onResult, roots []string, modeName, docker string, pa
 			}
 		} else {
 			line += ": " + run.Note
-			failed++
+			if run.Status == "failed" {
+				failed++
+			}
 		}
 		detail = append(detail, line)
 	}
@@ -399,6 +419,8 @@ func sweepStage(c *ctx, r *onResult, roots []string, modeName, docker string, pa
 	if failed > 0 {
 		status = "partial"
 	}
-	r.add("sweep", status, fmt.Sprintf("%s check in %s (estimate %s, at most %s): %d critical, %d high, %d medium leads from %d scanner runs",
-		mode, mins(res.Took), mins(res.Estimate), mins(mode.Cap()), count["critical"], count["high"], count["medium"], len(res.Runs)), detail...)
+	r.add("sweep", status, fmt.Sprintf("%s check in %s (estimate %s, at most %s): %d holes proven on the mirror by "+
+		"Securenetes's own attack; %d critical, %d high, %d medium leads from %d scanner runs",
+		mode, mins(res.Took), mins(res.Estimate), mins(mode.Cap()), len(holes), count["critical"], count["high"],
+		count["medium"], len(res.Runs)), detail...)
 }

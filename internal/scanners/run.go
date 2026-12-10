@@ -493,6 +493,10 @@ func (c *Catalog) runRaw(ctx context.Context, p Plan, j Job, limit time.Duration
 		}
 		return nil, nil
 	}
+	if len(bytes.TrimSpace(raw)) == 0 && s.Output != "-" {
+		// an empty report is never "nothing found": the scanner stopped before writing it, and says why
+		return nil, fmt.Errorf("wrote an empty report: %s", clean(lastRunes(tail.String(), 300), 300))
+	}
 	return raw, nil
 }
 
