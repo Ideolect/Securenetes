@@ -171,6 +171,10 @@ ol.chokes, ul.plainlist { padding-left: 1.1rem; margin: 0; }
 }
 .sw-path { border-color: var(--high); } .sw-cut { border-color: var(--signal); border-top-style: dashed; } .sw-other { border-color: #b6c0c4; }
 .field.narrow { flex: 0 0 140px; min-width: 120px; }
+.field.wide { flex: 1 1 100%; }
+#invoices a { color: var(--heal-ink); font-weight: 600; }
+.field { grid-template-columns: minmax(0, 1fr); }
+.field select { width: 100%; }
 .side .hole { grid-template-columns: 1fr; gap: .2rem; }
 .side .sev { justify-self: start; }
 #nodeholes { max-height: 70vh; overflow: auto; }

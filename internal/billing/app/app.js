@@ -57,6 +57,7 @@
     if (v === "holes") drawHoles();
     if (v === "team") loadTeam();
     if (v === "activity") loadActivity();
+    if (v === "billing") loadBilling();
   }
   document.querySelectorAll("nav.rail button").forEach(b => b.addEventListener("click", () => setView(b.dataset.view)));
 
@@ -393,6 +394,45 @@
     catch (x) { say("teammsg", "Copy is blocked here: select the token and copy it.", "err"); }
   });
 
+  // ---------- invoices ----------
+  const money = (v, cur) => (cur === "INR" ? "₹" : cur + " ") + (v / 100).toLocaleString(cur === "INR" ? "en-IN" : "en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  async function loadBilling() {
+    try {
+      const b = await call("/app/api/billing");
+      const st = $("bstate");
+      if (st.options.length === 1) {
+        Object.entries(b.states).filter(([c]) => c !== "96" && c !== "97").sort((x, y) => x[1].localeCompare(y[1]))
+          .forEach(([c, n]) => { const o = el("option", "", n + " (" + c + ")"); o.value = c; st.append(o); });
+      }
+      $("bname").value = b.buyer.name || ""; $("bgstin").value = b.buyer.gstin || ""; st.value = b.buyer.state || "";
+      $("baddr").value = b.buyer.address || "";
+      const tb = clear($("invoices"));
+      if (!b.invoices.length) {
+        const tr = el("tr"), td = el("td", "sub", b.issuing ? "No invoice yet: one is issued with every payment." : "Invoices are not issued on this server yet.");
+        td.colSpan = 5; tr.append(td); tb.append(tr);
+      }
+      b.invoices.forEach(i => {
+        const tr = el("tr"), a = el("a", "", "Open");
+        a.href = "/app/invoice?n=" + encodeURIComponent(i.number); a.target = "_blank"; a.rel = "noopener";
+        a.setAttribute("aria-label", "Open " + i.number);
+        const what = i.kind === "credit" ? "Credit note for " + i.refers : i.plan + ", " + i.cycle;
+        tr.append(el("td", "mono", i.number), el("td", "sub", when(i.issued)), el("td", "", what),
+          el("td", "num", (i.kind === "credit" ? "−" : "") + money(i.total, i.currency)), el("td"));
+        tr.lastChild.append(a); tb.append(tr);
+      });
+    } catch (e) { say("billmsg", e.message, "err"); }
+  }
+  $("billform").addEventListener("submit", async ev => {
+    ev.preventDefault();
+    const gstin = $("bgstin").value.trim().toUpperCase();
+    if (gstin && !/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(gstin)) return say("billmsg", "A GSTIN has 15 characters, like 24ABCDE1234F1Z5.", "err");
+    try {
+      await call("/app/api/billing", { name: $("bname").value, gstin, state: $("bstate").value, address: $("baddr").value });
+      say("billmsg", "Saved. Your next invoice uses these details.", "ok");
+      loadBilling();
+    } catch (e) { say("billmsg", e.message, "err"); }
+  });
+
   // ---------- activity ----------
   async function loadActivity() {
     const box = clear($("activity"));
@@ -408,6 +448,7 @@
     try { S.me = await call("/app/api/me"); }
     catch (e) { return; }
     $("signin").hidden = true; $("app").hidden = false;
+    $("billingnav").hidden = S.me.role === "viewer";
     drawPlan();
     const o = await call("/app/api/overview");
     S.sources = o.sources;

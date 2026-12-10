@@ -76,8 +76,8 @@ Do not ask him to repeat these points.
 - Free = the whole loop once on the company's machine (holes in detail, heal, mirror proof, apply, report); never metered.
 - Starter ₹4,999 / Pro ₹10,999 / Enterprise ₹29,999 per month; yearly is always 20% off 12 months. A plan keeps
   Securenetes on guard inside the company while it pays: lock, gate (pehra), live defence and fight-back for
-  availability, integrity, consistency, AI hunters, certificate. Plans differ only in limits; prices in `plans/plans.go`.
-  Never name other companies or compare with them in product or docs.
+  availability, integrity, consistency, AI hunters, certificate. Plans differ only in limits (`plans/plans.go`); never
+  name or compare other companies. Prices include 18% GST: each payment a GST invoice, a refund a credit note (`billing/invoice.go`).
 - Comeback offer (`billing/offer.go`): a company that left unpaid and came back gets 50% off its first month
   (₹2,499 / ₹5,499 / ₹14,999) for 48 hours, never an existing customer. Paid-plan gift: **Mirror Proof Certificate**
   (`certify`: every heal proven on the mirror, signed SNC1, public `/c/<id>`, `certificate verify`; tests ran company-side).
