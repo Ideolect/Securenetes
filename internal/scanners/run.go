@@ -18,7 +18,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/mzpworkspace/securenetes/internal/exploited"
 	"github.com/mzpworkspace/securenetes/internal/rules"
 )
 
@@ -194,11 +193,13 @@ func (c *Catalog) Execute(ctx context.Context, p Plan) (*Result, error) {
 	}
 	budget := p.Mode.Cap()
 	start := time.Now()
-	proved := map[string]*Hole{} // kind, method, app, path, param -> the proof, so a lead two scanners report is proved once
-	var holes []*Hole            // in the order they were proved
+	var proved *proofs // one record for the check: apps are proved at once, each hole once, within MaxProofs
+	if p.Prover != nil {
+		proved = newProofs(p.Prover.Prove, MaxProofs)
+	}
 	ctx, cancel := context.WithTimeout(ctx, budget)
 	defer cancel()
-	var mu sync.Mutex // guards proved and the log
+	var mu sync.Mutex // keeps log lines whole
 	one := func(j Job, round int) (r Run, fs []rules.Finding) {
 		left := budget - time.Since(start)
 		r = Run{Scanner: j.Scanner.Name, Mode: j.Scanner.Mode, Target: j.Name, Crawl: j.Scanner.Crawler(), Round: round}
@@ -251,10 +252,8 @@ func (c *Catalog) Execute(ctx context.Context, p Plan) (*Result, error) {
 			return r, nil
 		}
 		r.Status, r.Leads = "done", len(leads)
-		if j.Scanner.Target == Web && p.Prover != nil {
-			mu.Lock() // proofs run one at a time: they share one record of what was proved
-			r.Proven = proveAll(ctx, p.Prover, j.Target, j.Name, leads, proved, &holes)
-			mu.Unlock()
+		if j.Scanner.Target == Web && proved != nil { // other apps' proofs go on at the same time
+			r.Proven = proved.proveAll(ctx, j.Target, j.Name, leads)
 		}
 		fs = j.Scanner.Findings(leads, j.Name)
 		if j.Scanner.Target == Web { // name the company's app, not its address inside the mirror
@@ -348,8 +347,11 @@ func (c *Catalog) Execute(ctx context.Context, p Plan) (*Result, error) {
 	if err := learned.save(p.Cache); err != nil {
 		fmt.Fprintf(p.Log, "%s: could not keep how long the scanners took (%v); the next check plans with what it had\n", p.Mode, err)
 	}
-	for _, h := range holes {
-		res.Holes = append(res.Holes, *h)
+	if proved != nil {
+		res.Holes = proved.holes()
+		if n := proved.over.Load(); n > 0 {
+			fmt.Fprintf(p.Log, "%s: the proof budget (%d) was used up, riskiest first; %d more leads stay leads\n", p.Mode, MaxProofs, n)
+		}
 	}
 	// heal: a virtual patch in front of each app's mirror copy, judged by the same attack and the app's own requests
 	if p.HealDir != "" && p.Prover != nil && len(res.Holes) > 0 {
@@ -364,50 +366,6 @@ func (c *Catalog) Execute(ctx context.Context, p Plan) (*Result, error) {
 
 // MaxRounds caps the rounds of one check (crawl again from what was found, attack only what is new).
 const MaxRounds = 8
-
-// MaxProofs caps the leads one check tries to prove.
-const MaxProofs = 100
-
-// proveAll asks the prover about every provable lead of one web run and marks the ones it proved.
-func proveAll(ctx context.Context, pr *Prover, base, name string, leads []Lead, done map[string]*Hole, order *[]*Hole) int {
-	n := 0
-	for _, i := range byAttackers(leads) { // proofs are capped (MaxProofs): the CVEs attackers use are proved first
-		l := &leads[i]
-		if l.Kind == "" {
-			continue
-		}
-		k := strings.Join([]string{l.Kind, replayMethod(l.Method), base, l.Path, l.Param}, "\x00")
-		h, seen := done[k]
-		if !seen {
-			if len(done) >= MaxProofs || ctx.Err() != nil {
-				continue
-			}
-			h = &Hole{App: base, Name: name, Lead: *l, Evidence: pr.Prove(ctx, base, *l)}
-			done[k] = h
-			if h.Evidence != "" {
-				*order = append(*order, h)
-			}
-		}
-		if h.Evidence != "" {
-			l.Proven = h.Evidence
-			n++
-		}
-	}
-	return n
-}
-
-// byAttackers returns the leads' positions, those whose CVE is exploited in the wild (CISA KEV) or likely to be
-// (FIRST EPSS) first, the scanner's own order otherwise. The leads themselves keep their order.
-func byAttackers(leads []Lead) []int {
-	idx := make([]int, len(leads))
-	marks := make([]exploited.Mark, len(leads))
-	for i, l := range leads {
-		idx[i] = i
-		marks[i], _ = exploited.Best(l.ID, l.Name) // ok=false leaves the zero mark
-	}
-	sort.SliceStable(idx, func(a, b int) bool { return marks[idx[a]].Above(marks[idx[b]]) })
-	return idx
-}
 
 // dedupe keeps one finding per lead and place when a deeper scanner reports what a quicker one already did (the
 // same template or plugin): the deeper scanner's, which ran later and saw more, replaces the earlier one.
