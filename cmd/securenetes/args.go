@@ -155,6 +155,9 @@ func (c *ctx) printFindings(fs []rules.Finding, w io.Writer) {
 		fmt.Fprintf(w, "[%-8s] %s %s\n", strings.ToUpper(f.Severity), f.RuleID, f.Resource)
 		fmt.Fprintf(w, "    SOLUTION: %s\n", f.Solution)
 		fmt.Fprintf(w, "    problem:  %s\n", f.Detail)
+		if x := f.InTheWild(); x != "" {
+			fmt.Fprintf(w, "    attacks:  %s\n", x)
+		}
 	}
 }
 

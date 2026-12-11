@@ -18,6 +18,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/mzpworkspace/securenetes/internal/exploited"
 	"github.com/mzpworkspace/securenetes/internal/rules"
 )
 
@@ -356,7 +357,7 @@ const MaxProofs = 100
 // proveAll asks the prover about every provable lead of one web run and marks the ones it proved.
 func proveAll(ctx context.Context, pr *Prover, base, name string, leads []Lead, done map[string]*Hole, order *[]*Hole) int {
 	n := 0
-	for i := range leads {
+	for _, i := range byAttackers(leads) { // proofs are capped (MaxProofs): the CVEs attackers use are proved first
 		l := &leads[i]
 		if l.Kind == "" {
 			continue
@@ -379,6 +380,19 @@ func proveAll(ctx context.Context, pr *Prover, base, name string, leads []Lead, 
 		}
 	}
 	return n
+}
+
+// byAttackers returns the leads' positions, those whose CVE is exploited in the wild (CISA KEV) or likely to be
+// (FIRST EPSS) first, the scanner's own order otherwise. The leads themselves keep their order.
+func byAttackers(leads []Lead) []int {
+	idx := make([]int, len(leads))
+	marks := make([]exploited.Mark, len(leads))
+	for i, l := range leads {
+		idx[i] = i
+		marks[i], _ = exploited.Best(l.ID, l.Name) // ok=false leaves the zero mark
+	}
+	sort.SliceStable(idx, func(a, b int) bool { return marks[idx[a]].Above(marks[idx[b]]) })
+	return idx
 }
 
 // dedupe keeps one finding per lead and place when a deeper scanner reports what a quicker one already did (the

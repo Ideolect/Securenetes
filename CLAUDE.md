@@ -41,10 +41,10 @@ Do not ask him to repeat these points.
 3. **Intelligence layer**: every red-team tool (A-poc/RedTeam-Tools, 133 tools) maps to ATT&CK
    techniques, and every technique has heal layers (close -> lock -> contain -> shield -> detect ->
    respond). New tools or techniques must keep this true; tests enforce it.
-4. **Knowledge grows every day, many tools at once.** New packs (`internal/intel/catalog/*.yaml` or any folder in
-   `$SECURENETES_CATALOG`) add attack tools, techniques and heal tools with no code change; a pack is refused if
-   any tool or technique would be left without a heal plan (and a prevent layer). Attackers bring many tools
-   together, so `securenetes intel --tool A B C ...` answers with one combined heal plan against all of them.
+4. **Knowledge grows every day, many tools at once.** New packs (`internal/intel/catalog/*.yaml` or `$SECURENETES_CATALOG`)
+   add attack tools, techniques and heal tools with no code change; a pack is refused if any tool or technique would be
+   left without a heal plan (and a prevent layer). `securenetes intel --tool A B C ...`: one heal plan against them all.
+   CISA KEV + FIRST EPSS (`internal/exploited`, refreshed daily) mark every CVE finding; exploited ones go first.
 5. **Honesty**: a domain Securenetes cannot read yet is shown as "collector needed" with its heal plan, never covered.
 6. Every message to the user leads with **SOLUTION:** first.
 

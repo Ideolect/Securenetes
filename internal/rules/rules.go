@@ -30,6 +30,13 @@ type Finding struct {
 	Fixable  bool   `json:"fixable"`
 	Solution string `json:"solution"`
 	Source   string `json:"source"`
+
+	// What attackers do with it, when it names a CVE (rules.MarkExploited; empty when nothing was checked):
+	CVE        string  `json:"cve,omitempty"`             // its most exploited CVE, the one the marks below are about
+	Exploited  bool    `json:"exploited,omitempty"`       // CISA KEV: exploited in the wild
+	Ransomware bool    `json:"ransomware,omitempty"`      // CISA KEV: known use in ransomware campaigns
+	EPSS       float64 `json:"epss,omitempty"`            // FIRST EPSS: chance of exploitation in the next 30 days (0-1)
+	EPSSRank   float64 `json:"epss_percentile,omitempty"` // share of all scored CVEs at or below that chance (0-1)
 }
 
 // Rule = check (+ optional fix).
@@ -416,7 +423,8 @@ func Scan(docs []k8s.Doc, rules []*Rule) []Finding {
 	for _, d := range docs {
 		for _, r := range rules {
 			for _, detail := range r.Check(d, docs) {
-				out = append(out, Finding{r.ID, r.Title, r.Severity, d.Ref(), detail, r.Fix != nil, r.Solution, d.Source()})
+				out = append(out, Finding{RuleID: r.ID, Title: r.Title, Severity: r.Severity, Resource: d.Ref(), Detail: detail,
+					Fixable: r.Fix != nil, Solution: r.Solution, Source: d.Source()})
 			}
 		}
 	}

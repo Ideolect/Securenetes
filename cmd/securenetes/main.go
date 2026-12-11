@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/mzpworkspace/securenetes/internal/aikey"
+	"github.com/mzpworkspace/securenetes/internal/exploited"
 	"github.com/mzpworkspace/securenetes/internal/heal"
 	"github.com/mzpworkspace/securenetes/internal/license"
 	"github.com/mzpworkspace/securenetes/internal/rules"
@@ -36,6 +37,7 @@ usage: securenetes [--license TOKEN|FILE] [--lock FILE] COMMAND ...
   scan     PATH... [--json --fail-on L --cve]   Kubernetes holes + attack paths (solution first)
   cicd     PATH... [--fix]              CI/CD pipeline holes (GitHub Actions, GitLab CI)
   deps     PATH... [--fix --offline]    vulnerable npm / composer / pip packages (OSV)
+  kev      update|status|CVE...         which CVEs attackers use: CISA KEV + FIRST EPSS (exit 2: one is exploited)
   fix      PATH... [-o OUT --in-place]  healed manifests + regression lock
   switch   OLD NEW                      what a change added, removed or brought back
   lock     BEFORE AFTER                 lock rules that a fix removed completely
@@ -126,6 +128,7 @@ func runWith(args []string, stdout, stderr io.Writer, entitle func(lic string) l
 		lock = heal.LockFile
 	}
 	c := &ctx{ent: entitle(lic), lic: lic, lock: lock, stdout: stdout, stderr: stderr}
+	exploited.SetDir(kevDir()) // what attackers use (CISA KEV, FIRST EPSS): read only when a finding names a CVE
 	cmd, rest := args[0], args[1:]
 	var code int
 	switch cmd {
@@ -195,6 +198,8 @@ func runWith(args []string, stdout, stderr io.Writer, entitle func(lic string) l
 		code, err = cmdLicense(c, rest, lic)
 	case "ai":
 		code, err = cmdAI(c, rest)
+	case "kev":
+		code, err = cmdKEV(c, rest)
 	case "billing":
 		code, err = cmdBilling(c, rest)
 	case "certify":

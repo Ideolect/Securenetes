@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mzpworkspace/securenetes/internal/exploited/exploitedtest"
 	"github.com/mzpworkspace/securenetes/internal/rules"
 )
 
@@ -79,5 +80,35 @@ func TestFixBumpsOnlyInsideTheMajor(t *testing.T) {
 func TestVersionOrder(t *testing.T) {
 	if cmpVer("1.10.0", "1.2.0") <= 0 || cmpVer("3.2.25", "3.2.13") <= 0 || cmpVer("1.0", "1.0.0") >= 0 {
 		t.Fatal("version comparison is wrong")
+	}
+}
+
+// The advisory attackers use is the one a dependency finding names first, even when another is more severe, and
+// the finding says how many of its holes are exploited in the wild; those findings come first.
+func TestExploitedAdvisoriesFirst(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "requirements.txt"), []byte("aaa==1.0.0\nzzz==2.0.0\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	hits := Hits{
+		"PyPI|aaa|1.0.0": {{ID: "GHSA-crit", Aliases: []string{exploitedtest.LowEPSS}, Summary: "critical one", Severity: "critical"}},
+		"PyPI|zzz|2.0.0": {
+			{ID: "GHSA-a", Aliases: []string{exploitedtest.HighEPSS}, Summary: "high one", Severity: "high"},
+			{ID: "GHSA-b", Aliases: []string{exploitedtest.KEVOnly}, Summary: "attackers use this", Severity: "medium"},
+		},
+	}
+	lookup := func([]Package) (Hits, error) { return hits, nil }
+	before, _, _ := Scan([]string{dir}, lookup, io.Discard)
+	if before[0].Resource != "PyPI:aaa@1.0.0" || before[1].Exploited || !strings.Contains(before[1].Detail, "(CVE-2024-0002, CVE-2026-136858)") {
+		t.Fatalf("with no copy the order is severity's: %+v", before)
+	}
+	exploitedtest.Use(t)
+	f, _, _ := Scan([]string{dir}, lookup, io.Discard)
+	if f[0].Resource != "PyPI:zzz@2.0.0" || !f[0].Exploited || f[0].CVE != exploitedtest.KEVOnly ||
+		!strings.HasPrefix(f[0].Detail, "1 exploited in the wild (CISA KEV); 2 known vulnerabilities (CVE-2026-136858, CVE-2024-0002): attackers use this") {
+		t.Fatalf("exploited first: %+v", f[0])
+	}
+	if f[1].Exploited || f[1].CVE != exploitedtest.LowEPSS || f[1].EPSS != 0.04753 {
+		t.Fatalf("the rest keep severity order, marked with EPSS: %+v", f[1])
 	}
 }
