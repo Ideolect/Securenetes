@@ -46,6 +46,8 @@ type Plan struct {
 	Log      io.Writer
 
 	targets map[string]*targetList // each app's {targets} list, filled by the crawlers
+	dbs     *dbs                   // each scanner's database, fetched at most once per check
+	timings Timings                // how long each scanner took here before (nil: the catalog's estimates)
 }
 
 // Run is what one scanner run did.
@@ -122,12 +124,12 @@ func (c *Catalog) Jobs(p Plan) ([]Job, time.Duration) {
 		case Repo:
 			for _, d := range p.Src {
 				jobs = append(jobs, Job{s, d, d})
-				est += s.estimate
+				est += p.timings.Expect(s)
 			}
 		case Web:
 			for _, a := range p.Apps {
 				jobs = append(jobs, Job{s, a.URL, a.Name})
-				est += s.estimate
+				est += p.timings.Expect(s)
 			}
 		}
 	}
@@ -164,6 +166,13 @@ func (c *Catalog) Execute(ctx context.Context, p Plan) (*Result, error) {
 	if p.Log == nil {
 		p.Log = io.Discard
 	}
+	p.Log = &syncWriter{w: p.Log} // runs at once (and a database fetch) write to it
+	p.dbs = &dbs{}
+	learned, err := LoadTimings(p.Cache)
+	if err != nil {
+		fmt.Fprintf(p.Log, "%s: planning with the catalog's estimates; what earlier checks learned could not be read (%v) and is written again after this one\n", p.Mode, err)
+	}
+	p.timings = learned
 	jobs, est := c.Jobs(p)
 	workers := min(max(p.Parallel, 1), MaxParallel)
 	if workers > 1 { // with N at once the whole check takes about 1/N as long
@@ -193,9 +202,9 @@ func (c *Catalog) Execute(ctx context.Context, p Plan) (*Result, error) {
 	one := func(j Job, round int) (r Run, fs []rules.Finding) {
 		left := budget - time.Since(start)
 		r = Run{Scanner: j.Scanner.Name, Mode: j.Scanner.Mode, Target: j.Name, Crawl: j.Scanner.Crawler(), Round: round}
-		if j.Scanner.estimate > left || ctx.Err() != nil {
+		if need := p.timings.Expect(j.Scanner); need > left || ctx.Err() != nil {
 			r.Status, r.Note = "skipped", fmt.Sprintf("no time left in the %s budget (%s left, needs about %s)",
-				p.Mode, max(left, 0).Round(time.Second), j.Scanner.estimate)
+				p.Mode, max(left, 0).Round(time.Second), need.Round(time.Second))
 			if j.Scanner.Rotate {
 				r.Note += "; it is in the daily pool, which turns by one place a day, so it runs first on a coming day"
 			}
@@ -217,7 +226,7 @@ func (c *Catalog) Execute(ctx context.Context, p Plan) (*Result, error) {
 		mu.Unlock()
 		t0 := time.Now()
 		if j.Scanner.Crawler() {
-			raw, err := c.runRaw(ctx, p, j, limit, nil)
+			raw, err := c.runRaw(ctx, p, j, limit, nil, nil)
 			r.Took = time.Since(t0)
 			if err != nil {
 				r.Status, r.Note = "failed", err.Error()+"; the scanners after it attack what is already mapped"
@@ -232,10 +241,11 @@ func (c *Catalog) Execute(ctx context.Context, p Plan) (*Result, error) {
 			r.Status, r.Mapped = "done", n
 			return r, nil
 		}
-		var egressNote string
-		leads, err := c.runOne(ctx, p, j, limit, &egressNote)
+		var egressNote, dbNote string
+		leads, err := c.runOne(ctx, p, j, limit, &egressNote, &dbNote)
 		r.Took = time.Since(t0)
 		r.Egress = egressNote
+		r.Note = dbNote
 		if err != nil {
 			r.Status, r.Note = "failed", err.Error()
 			return r, nil
@@ -275,7 +285,7 @@ func (c *Catalog) Execute(ctx context.Context, p Plan) (*Result, error) {
 				}
 			}()
 		}
-		for i := range js {
+		for _, i := range startOrder(js, p.timings, workers) {
 			next <- i
 		}
 		close(next)
@@ -334,6 +344,10 @@ func (c *Catalog) Execute(ctx context.Context, p Plan) (*Result, error) {
 	}
 	res.Findings = correlate(dedupe(res.Findings)) // one finding per bug, naming every scanner that saw it
 	res.Took = time.Since(start)
+	learned.learn(c, res.Runs)
+	if err := learned.save(p.Cache); err != nil {
+		fmt.Fprintf(p.Log, "%s: could not keep how long the scanners took (%v); the next check plans with what it had\n", p.Mode, err)
+	}
 	for _, h := range holes {
 		res.Holes = append(res.Holes, *h)
 	}
@@ -417,8 +431,8 @@ func dedupe(in []rules.Finding) []rules.Finding {
 	return out
 }
 
-func (c *Catalog) runOne(ctx context.Context, p Plan, j Job, limit time.Duration, egressNote *string) ([]Lead, error) {
-	raw, err := c.runRaw(ctx, p, j, limit, egressNote)
+func (c *Catalog) runOne(ctx context.Context, p Plan, j Job, limit time.Duration, egressNote, dbNote *string) ([]Lead, error) {
+	raw, err := c.runRaw(ctx, p, j, limit, egressNote, dbNote)
 	if err != nil || raw == nil {
 		return nil, err
 	}
@@ -426,7 +440,7 @@ func (c *Catalog) runOne(ctx context.Context, p Plan, j Job, limit time.Duration
 }
 
 // runRaw runs one scanner and returns what it wrote; nil with no error means it ran cleanly and found nothing.
-func (c *Catalog) runRaw(ctx context.Context, p Plan, j Job, limit time.Duration, egressNote *string) ([]byte, error) {
+func (c *Catalog) runRaw(ctx context.Context, p Plan, j Job, limit time.Duration, egressNote, dbNote *string) ([]byte, error) {
 	s := j.Scanner
 	image, err := p.imageOf(ctx, s)
 	if err != nil {
@@ -457,6 +471,31 @@ func (c *Catalog) runRaw(ctx context.Context, p Plan, j Job, limit time.Duration
 			args = append(args, "--network", "none")
 		} else {
 			args = append(args, proxyArgs(p.HostNet)...)
+		}
+		if s.DB != nil {
+			if p.dbs == nil {
+				p.dbs = &dbs{}
+			}
+			kept, note, err := p.dbs.get(ctx, &p, s, image)
+			if err != nil {
+				return nil, err
+			}
+			own, err := os.MkdirTemp(p.Work, s.Name+"-db-")
+			if err != nil {
+				return nil, err
+			}
+			defer os.RemoveAll(own)
+			if err := copyDB(kept, own); err != nil {
+				return nil, fmt.Errorf("copying its database: %w", err)
+			}
+			args = append(args, "-v", own+":"+s.DB.Mount+":rw")
+			for _, e := range append(append([]string{}, s.DB.Env...), s.DB.ScanEnv...) {
+				args = append(args, "-e", strings.ReplaceAll(e, "{db}", s.DB.Mount))
+			}
+			repl["{db}"] = s.DB.Mount
+			if dbNote != nil {
+				*dbNote = note
+			}
 		}
 	case Web:
 		args = append(args, "--network", p.Net)
