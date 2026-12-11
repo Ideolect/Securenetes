@@ -306,9 +306,13 @@ func TestHuntWithoutAModelKeySaysHow(t *testing.T) {
 	t.Setenv("ANTHROPIC_API_KEY", "")
 	t.Setenv("AWS_BEARER_TOKEN_BEDROCK", "")
 	t.Setenv("SECURENETES_API_KEY", "")
+	for _, k := range []string{"OPENAI_API_KEY", "GEMINI_API_KEY", "DEEPSEEK_API_KEY"} {
+		t.Setenv(k, "")
+	}
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir()) // no company key or model connected on this machine
 	var out, errb bytes.Buffer
 	code := run([]string{"hunt", "--license", tok, "../../examples/hosts"}, &out, &errb)
-	if code == 0 || !strings.Contains(errb.String(), "SECURENETES_API_KEY") {
+	if code == 0 || !strings.Contains(errb.String(), "securenetes ai connect claude") || !strings.Contains(errb.String(), "license login") {
 		t.Fatalf("code %d: %s", code, errb.String())
 	}
 }

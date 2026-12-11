@@ -33,7 +33,7 @@ type Build struct {
 type ModelOption struct {
 	When   string            `yaml:"when"`   // the variable that must be set here (ANTHROPIC_API_KEY, SN_AGENT_OLLAMA...)
 	Env    map[string]string `yaml:"env"`    // the agent's variable -> this machine's variable (values never in a catalog)
-	Set    map[string]string `yaml:"set"`    // the agent's variable -> a fixed value (a provider name, an endpoint)
+	Set    map[string]string `yaml:"set"`    // the agent's variable -> a fixed value or a default env overrides when set
 	Args   []string          `yaml:"args"`   // put where {model} stands in the scanner's args
 	Egress []string          `yaml:"egress"` // host:port the agent may reach, and nothing else
 	// Files are small config files the agent reads (container path -> content), for a setting it takes from no
@@ -355,6 +355,9 @@ func agentArgs(m *ModelOption, proxy string, apps []App, work string) (args, env
 	set := map[string]string{"HTTPS_PROXY": proxy, "HTTP_PROXY": proxy, "https_proxy": proxy, "http_proxy": proxy,
 		"NO_PROXY": strings.Join(noProxy, ","), "no_proxy": strings.Join(noProxy, ",")}
 	for k, v := range m.Set {
+		if src, ok := m.Env[k]; ok && os.Getenv(src) != "" {
+			continue // the machine's own value (SN_AGENT_MODEL) wins over the catalog's default
+		}
 		set[k] = v
 	}
 	keys := make([]string, 0, len(set))
@@ -371,8 +374,12 @@ func agentArgs(m *ModelOption, proxy string, apps []App, work string) (args, env
 	}
 	sort.Strings(ks)
 	for _, k := range ks {
+		v := os.Getenv(m.Env[k])
+		if v == "" {
+			continue // nothing set here: the catalog's default (or the agent's own) stands
+		}
 		args = append(args, "-e", k)
-		env = append(env, k+"="+os.Getenv(m.Env[k]))
+		env = append(env, k+"="+v)
 	}
 	paths := make([]string, 0, len(m.Files))
 	for p := range m.Files {

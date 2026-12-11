@@ -14,6 +14,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/mzpworkspace/securenetes/internal/aikey"
 	"github.com/mzpworkspace/securenetes/internal/heal"
 	"github.com/mzpworkspace/securenetes/internal/license"
 	"github.com/mzpworkspace/securenetes/internal/rules"
@@ -60,6 +61,7 @@ usage: securenetes [--license TOKEN|FILE] [--lock FILE] COMMAND ...
   certificate verify FILE               check a certificate offline
   gate     [--port --cert --key]        admission webhook server
   license  status|activate|pull         plan this machine is on
+  ai       status|connect NAME|disconnect  connect Claude, ChatGPT, Gemini or DeepSeek once; every check uses it
   comment  REPORT.md                    create / update the one Securenetes PR comment (GitHub Action)
   mcp [--http 127.0.0.1:PORT]           serve the tools to AI agents (Model Context Protocol, stdio or HTTP;
                                         --hosted: the public door, knowledge tools only)
@@ -98,6 +100,7 @@ func globals(args []string) (rest []string, lic, lock string, lockGiven bool, er
 }
 
 func run(args []string, stdout, stderr io.Writer) int {
+	aikey.Apply() // a model connected once is found by every command (a variable set for this run wins)
 	return runWith(args, stdout, stderr, license.Load)
 }
 
@@ -190,6 +193,8 @@ func runWith(args []string, stdout, stderr io.Writer, entitle func(lic string) l
 		code, err = cmdGate(c, rest)
 	case "license":
 		code, err = cmdLicense(c, rest, lic)
+	case "ai":
+		code, err = cmdAI(c, rest)
 	case "billing":
 		code, err = cmdBilling(c, rest)
 	case "certify":

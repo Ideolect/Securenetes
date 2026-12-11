@@ -333,22 +333,20 @@ scanners:
     model:
       - when: ANTHROPIC_API_KEY
         env: {PENTESTSWARM_ORCHESTRATOR_API_KEY: ANTHROPIC_API_KEY, PENTESTSWARM_ORCHESTRATOR_MODEL: SN_AGENT_MODEL}
-        set: {PENTESTSWARM_ORCHESTRATOR_PROVIDER: claude}
+        set: {PENTESTSWARM_ORCHESTRATOR_PROVIDER: claude, PENTESTSWARM_ORCHESTRATOR_MODEL: claude-opus-5-5}
         egress: ["api.anthropic.com:443"]
       - when: OPENAI_API_KEY
         env: {PENTESTSWARM_ORCHESTRATOR_API_KEY: OPENAI_API_KEY, PENTESTSWARM_ORCHESTRATOR_MODEL: SN_AGENT_MODEL}
-        set: {PENTESTSWARM_ORCHESTRATOR_PROVIDER: openai}
+        set: {PENTESTSWARM_ORCHESTRATOR_PROVIDER: openai, PENTESTSWARM_ORCHESTRATOR_MODEL: gpt-5.5}
         egress: ["api.openai.com:443"]
-      - when: SN_AGENT_OLLAMA
-        env: {PENTESTSWARM_ORCHESTRATOR_MODEL: SN_AGENT_OLLAMA}
-        set: {PENTESTSWARM_ORCHESTRATOR_PROVIDER: ollama}
-        egress: ["host.docker.internal:11434"]
-        files: {/etc/pentestswarm/config.yaml: "orchestrator:\n  provider: ollama\n  endpoint: http://host.docker.internal:11434\n"}
-      - when: SN_AGENT_LOCAL
-        env: {PENTESTSWARM_ORCHESTRATOR_MODEL: SN_AGENT_LOCAL}
-        set: {PENTESTSWARM_ORCHESTRATOR_PROVIDER: lmstudio}
-        egress: ["host.docker.internal:1234"]
-        files: {/etc/pentestswarm/config.yaml: "orchestrator:\n  provider: lmstudio\n  endpoint: http://host.docker.internal:1234\n"}
+      - when: GEMINI_API_KEY
+        env: {PENTESTSWARM_ORCHESTRATOR_API_KEY: GEMINI_API_KEY, PENTESTSWARM_ORCHESTRATOR_MODEL: SN_AGENT_MODEL}
+        set: {PENTESTSWARM_ORCHESTRATOR_PROVIDER: gemini, PENTESTSWARM_ORCHESTRATOR_MODEL: gemini-3.8-flash}
+        egress: ["generativelanguage.googleapis.com:443"]
+      - when: DEEPSEEK_API_KEY
+        env: {PENTESTSWARM_ORCHESTRATOR_API_KEY: DEEPSEEK_API_KEY, PENTESTSWARM_ORCHESTRATOR_MODEL: SN_AGENT_MODEL}
+        set: {PENTESTSWARM_ORCHESTRATOR_PROVIDER: dsh, PENTESTSWARM_ORCHESTRATOR_MODEL: deepseek-flash}
+        egress: ["api.deepseek.com:443"]
     output: "*.json"
     format: swarm-json
     estimate: 25m
@@ -370,22 +368,20 @@ scanners:
     model:
       - when: ANTHROPIC_API_KEY
         env: {PENTESTSWARM_ORCHESTRATOR_API_KEY: ANTHROPIC_API_KEY, PENTESTSWARM_ORCHESTRATOR_MODEL: SN_AGENT_MODEL}
-        set: {PENTESTSWARM_ORCHESTRATOR_PROVIDER: claude}
+        set: {PENTESTSWARM_ORCHESTRATOR_PROVIDER: claude, PENTESTSWARM_ORCHESTRATOR_MODEL: claude-opus-5-5}
         egress: ["api.anthropic.com:443"]
       - when: OPENAI_API_KEY
         env: {PENTESTSWARM_ORCHESTRATOR_API_KEY: OPENAI_API_KEY, PENTESTSWARM_ORCHESTRATOR_MODEL: SN_AGENT_MODEL}
-        set: {PENTESTSWARM_ORCHESTRATOR_PROVIDER: openai}
+        set: {PENTESTSWARM_ORCHESTRATOR_PROVIDER: openai, PENTESTSWARM_ORCHESTRATOR_MODEL: gpt-5.5}
         egress: ["api.openai.com:443"]
-      - when: SN_AGENT_OLLAMA
-        env: {PENTESTSWARM_ORCHESTRATOR_MODEL: SN_AGENT_OLLAMA}
-        set: {PENTESTSWARM_ORCHESTRATOR_PROVIDER: ollama}
-        egress: ["host.docker.internal:11434"]
-        files: {/etc/pentestswarm/config.yaml: "orchestrator:\n  provider: ollama\n  endpoint: http://host.docker.internal:11434\n"}
-      - when: SN_AGENT_LOCAL
-        env: {PENTESTSWARM_ORCHESTRATOR_MODEL: SN_AGENT_LOCAL}
-        set: {PENTESTSWARM_ORCHESTRATOR_PROVIDER: lmstudio}
-        egress: ["host.docker.internal:1234"]
-        files: {/etc/pentestswarm/config.yaml: "orchestrator:\n  provider: lmstudio\n  endpoint: http://host.docker.internal:1234\n"}
+      - when: GEMINI_API_KEY
+        env: {PENTESTSWARM_ORCHESTRATOR_API_KEY: GEMINI_API_KEY, PENTESTSWARM_ORCHESTRATOR_MODEL: SN_AGENT_MODEL}
+        set: {PENTESTSWARM_ORCHESTRATOR_PROVIDER: gemini, PENTESTSWARM_ORCHESTRATOR_MODEL: gemini-3.8-flash}
+        egress: ["generativelanguage.googleapis.com:443"]
+      - when: DEEPSEEK_API_KEY
+        env: {PENTESTSWARM_ORCHESTRATOR_API_KEY: DEEPSEEK_API_KEY, PENTESTSWARM_ORCHESTRATOR_MODEL: SN_AGENT_MODEL}
+        set: {PENTESTSWARM_ORCHESTRATOR_PROVIDER: dsh, PENTESTSWARM_ORCHESTRATOR_MODEL: deepseek-flash}
+        egress: ["api.deepseek.com:443"]
     output: "*.json"
     format: swarm-json
     estimate: 60m

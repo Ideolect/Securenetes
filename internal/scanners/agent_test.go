@@ -240,3 +240,25 @@ exit 0
 		t.Fatalf("the proxy must start before the agent and go after it:\n%s", calls)
 	}
 }
+
+// The catalog's model is the default; this machine's SN_AGENT_MODEL, when set, names another.
+func TestAgentModelDefaultAndOverride(t *testing.T) {
+	m := &ModelOption{When: "SN_TEST_KEY_A", Env: map[string]string{"AGENT_KEY": "SN_TEST_KEY_A", "AGENT_MODEL": "SN_TEST_MODEL"},
+		Set: map[string]string{"AGENT_MODEL": "claude-opus-5-5"}, Egress: []string{"api.anthropic.com:443"}}
+	t.Setenv("SN_TEST_KEY_A", "sk-x")
+	t.Setenv("SN_TEST_MODEL", "")
+	args, env, err := agentArgs(m, "http://p:3128", nil, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if line := strings.Join(args, " "); !strings.Contains(line, "-e AGENT_MODEL=claude-opus-5-5") || strings.Contains(line, "-e AGENT_MODEL ") ||
+		len(env) != 1 {
+		t.Fatalf("default: %s %v", line, env)
+	}
+	t.Setenv("SN_TEST_MODEL", "claude-sonnet-5-5")
+	args, env, _ = agentArgs(m, "http://p:3128", nil, t.TempDir())
+	if line := strings.Join(args, " "); strings.Contains(line, "AGENT_MODEL=claude-opus-5-5") || !strings.Contains(line, "-e AGENT_MODEL") ||
+		!strings.Contains(strings.Join(env, " "), "AGENT_MODEL=claude-sonnet-5-5") {
+		t.Fatalf("override: %s %v", line, env)
+	}
+}
