@@ -55,13 +55,13 @@ usage: securenetes [--license TOKEN|FILE] [--lock FILE] COMMAND ...
   prove    PATH...                      attack, heal and re-attack real duplicates in Docker (apps, databases, hosts, AWS)
   collect  host [--out DIR] [--role R]  read this Linux host (and its network) into a snapshot, read-only
   collect  aws [--region R|all] [--profile P] [--out DIR]   read one AWS account into a snapshot, read-only
-  hunt     HOST.snhost.json...          parallel LLM hunters attack the mirror on their own (Anthropic or Bedrock key)
+  hunt     HOST.snhost.json...          parallel LLM hunters attack the mirror on their own (the AI from ai connect)
   respond  PATH... [--compromised W]    fight back live: runtime defences, quarantine, respawn
   certify  PATH...                      Mirror Proof Certificate: proven heals, signed by Securenetes, public link
   certificate verify FILE               check a certificate offline
   gate     [--port --cert --key]        admission webhook server
   license  status|activate|pull         plan this machine is on
-  ai       status|connect NAME|disconnect  connect Claude, ChatGPT, Gemini or DeepSeek once; every check uses it
+  ai       status|connect|disconnect   pick a number: Claude (subscription or API key), ChatGPT, Gemini, DeepSeek, Securenetes AI
   comment  REPORT.md                    create / update the one Securenetes PR comment (GitHub Action)
   mcp [--http 127.0.0.1:PORT]           serve the tools to AI agents (Model Context Protocol, stdio or HTTP;
                                         --hosted: the public door, knowledge tools only)

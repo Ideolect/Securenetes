@@ -775,8 +775,13 @@ var stdin io.Reader = os.Stdin
 // shell history and the process list would show it) and pulls the licence with it. From then on `license pull`
 // renews by itself, and paying more days on the same key needs nothing on this machine.
 func licenseLogin(c *ctx, o opts) (int, error) {
-	fmt.Fprint(c.stderr, "Paste your company key (snk_...) and press Enter: ")
-	line, err := bufio.NewReader(io.LimitReader(stdin, 4096)).ReadString('\n')
+	return licenseLoginFrom(c, o, bufio.NewReader(io.LimitReader(stdin, 4096)))
+}
+
+// licenseLoginFrom reads the company key from in (`ai connect` shares its reader with the choices before it).
+func licenseLoginFrom(c *ctx, o opts, in *bufio.Reader) (int, error) {
+	fmt.Fprint(c.stderr, "Paste your company key (snk_...) and press Enter (it is not shown): ")
+	line, err := readSecret(in)
 	if err != nil && !errors.Is(err, io.EOF) {
 		return 0, err
 	}

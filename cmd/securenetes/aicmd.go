@@ -2,9 +2,7 @@ package main
 
 import (
 	"bufio"
-	"errors"
 	"fmt"
-	"io"
 	"os"
 	"strings"
 
@@ -13,12 +11,14 @@ import (
 	"github.com/mzpworkspace/securenetes/internal/license"
 )
 
-const aiUsage = "securenetes ai status | connect claude|chatgpt|gemini|deepseek [--key-file F] | disconnect NAME|all"
+const aiUsage = "securenetes ai status | connect [claude|chatgpt|gemini|deepseek] [--with subscription|key|plan] " +
+	"[--key-file F] | disconnect NAME|all|claude-code|codex"
 
 // cmdAI connects a company's own model once: after `ai connect`, every check finds it with nothing to set, and the
 // model is told how Securenetes works on every run (its playbook, tools, mirror and budget come with each request).
 func cmdAI(c *ctx, args []string) (int, error) {
-	o, err := parse(spec{strs: map[string]string{"key-file": ""}, usage: aiUsage}, args, nil)
+	o, err := parse(spec{strs: map[string]string{"key-file": "", "with": ""},
+		choice: map[string][]string{"with": {"", "subscription", "key", "plan"}}, usage: aiUsage}, args, nil)
 	if err != nil {
 		return 0, err
 	}
@@ -29,45 +29,38 @@ func cmdAI(c *ctx, args []string) (int, error) {
 	case "status":
 		return aiStatus(c)
 	case "connect":
-		if len(o.pos) != 2 {
-			return 0, usageErr("ai connect needs one of claude, chatgpt, gemini, deepseek")
+		if len(o.pos) > 2 {
+			return 0, usageErr("ai connect takes one name: claude, chatgpt, gemini or deepseek")
 		}
-		s, ok := aikey.Find(o.pos[1])
-		if !ok {
-			return 0, usageErr("ai connect: claude, chatgpt, gemini or deepseek (a Securenetes plan's own AI needs only `securenetes license login`)")
+		name := ""
+		if len(o.pos) == 2 {
+			name = o.pos[1]
 		}
-		var key string
 		if f := o.str("key-file"); f != "" {
+			s, ok := aikey.Find(name)
+			if !ok {
+				return 0, usageErr("ai connect NAME --key-file F: claude, chatgpt, gemini or deepseek")
+			}
 			b, err := os.ReadFile(f)
 			if err != nil {
 				return 0, err
 			}
-			key = string(b)
-		} else {
-			fmt.Fprintf(c.stderr, "Paste your %s API key (from %s) and press Enter: ", s.Label, s.Get)
-			line, err := bufio.NewReader(io.LimitReader(stdin, 4096)).ReadString('\n')
-			if err != nil && !errors.Is(err, io.EOF) {
-				return 0, err
-			}
-			fmt.Fprintln(c.stderr)
-			key = line
+			return aiKey(c, bufio.NewReader(strings.NewReader(string(b)+"\n")), s)
 		}
-		if err := aikey.Connect(s, key); err != nil {
-			fmt.Fprintf(c.stderr, "SOLUTION: copy the whole key from %s and run `securenetes ai connect %s` again.\n    problem:  %v\n",
-				s.Get, s.Name, err)
-			return exitFailOn, nil
-		}
-		fmt.Fprintf(c.stdout, "%s connected: saved to %s (only you can read it). The AI hunters and the AI agents in "+
-			"`deep` and `ultra` now use it; nothing else to set.\n", s.Label, aikey.Path())
-		aikey.Apply()
-		return aiStatus(c)
+		return aiConnect(c, name, o.str("with"))
 	case "disconnect":
 		if len(o.pos) != 2 {
 			return 0, usageErr("ai disconnect needs a name or all")
 		}
 		name := strings.ToLower(o.pos[1])
+		switch name {
+		case "claude-code":
+			return aiDisconnectApp(c, "claude")
+		case "codex":
+			return aiDisconnectApp(c, "chatgpt")
+		}
 		if _, ok := aikey.Find(name); !ok && name != "all" {
-			return 0, usageErr("ai disconnect: claude, chatgpt, gemini, deepseek or all")
+			return 0, usageErr("ai disconnect: claude, chatgpt, gemini, deepseek, all (saved keys), claude-code or codex")
 		}
 		if err := aikey.Disconnect(name); err != nil {
 			return 0, err
@@ -96,11 +89,13 @@ func aiStatus(c *ctx) (int, error) {
 		plan = "company key saved: part of every paid plan, nothing else to connect"
 	}
 	fmt.Fprintf(c.stdout, "  %-20s %s\n", "Securenetes AI", plan)
+	fmt.Fprintln(c.stdout, "With your subscription, inside its own app (Securenetes as its tools, Free and limited):")
+	appStatus(c)
 	if m, ok := agent.Choose(); ok {
 		fmt.Fprintf(c.stdout, "SOLUTION: the hunters think with %s.\n", m.Name())
 	} else {
-		fmt.Fprintln(c.stdout, "SOLUTION: connect one: `securenetes ai connect claude` (or chatgpt, gemini, deepseek), or "+
-			"`securenetes license login` for Securenetes AI in your plan.")
+		fmt.Fprintln(c.stdout, "SOLUTION: run `securenetes ai connect` and pick a number: Claude (recommended), "+
+			"ChatGPT, Gemini, DeepSeek, or Securenetes AI in your plan.")
 	}
 	return exitOK, nil
 }
