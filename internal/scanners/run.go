@@ -394,6 +394,9 @@ func (c *Catalog) runOne(ctx context.Context, p Plan, j Job, limit time.Duration
 	if err != nil || raw == nil {
 		return nil, err
 	}
+	if j.Scanner.Format == JSON {
+		return parseFields(j.Scanner.Fields, raw)
+	}
 	return Parse(j.Scanner.Format, raw)
 }
 
@@ -550,6 +553,9 @@ func (c *Catalog) runRaw(ctx context.Context, p Plan, j Job, limit time.Duration
 			return nil, nil // sqlmap writes only for a target it could inject, a crawler only what it found: none means none
 		}
 	}
+	if err != nil && s.Output == "-" && !printed.over && runErr == nil && s.Format == JSON && s.Fields.Records == "" {
+		return nil, nil // a JSON-lines tool prints nothing when it finds nothing: only a clean exit is "none"
+	}
 	if err != nil {
 		msg := why(tail.String(), 300)
 		if runErr != nil {
@@ -589,8 +595,13 @@ func hasFiles(root string, patterns []string) bool {
 			}
 			return nil
 		}
+		rel, _ := filepath.Rel(root, path)
 		for _, p := range patterns {
-			if ok, _ := filepath.Match(p, d.Name()); ok {
+			name := d.Name()
+			if strings.Contains(p, "/") { // a pattern with a folder matches the path from the top of the files
+				name = filepath.ToSlash(rel)
+			}
+			if ok, _ := filepath.Match(p, name); ok {
 				found = true
 				return filepath.SkipAll
 			}

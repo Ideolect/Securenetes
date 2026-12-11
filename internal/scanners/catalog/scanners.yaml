@@ -212,6 +212,53 @@ scanners:
     licence: Apache-2.0
     url: https://github.com/anchore/grype
 
+  # Keys its detectors know by shape (cloud, payment, chat, database URLs), next to gitleaks's rules. It reads
+  # the files only: nothing is verified against the key's service, so no key leaves the machine.
+  - name: trufflehog
+    mode: normal
+    rotate: true
+    target: repo
+    image: trufflesecurity/trufflehog:3.100.1@sha256:9c7a8325d43a4af2960d3f21d61a08981d8a1bf0542e007efa2e47097e386452
+    args: [filesystem, --json, --no-verification, --no-update, /src] # the image's entrypoint splits the last argument: keep it one word
+    output: "-"
+    format: json
+    fields: # JSON lines; the key itself (Raw, Redacted) is never read
+      id: DetectorName
+      name: DetectorDescription
+      default: high
+      file: SourceMetadata.Data.Filesystem.file
+      line: SourceMetadata.Data.Filesystem.line
+    network: none
+    estimate: 1m
+    timeout: 6m
+    rule: SCN110
+    domain: code
+    techniques: [T1552.001]
+    solution: "Revoke and rotate the key now (it is exposed), then load it from a secret store at run time; never commit it again."
+    licence: AGPL-3.0 (run unmodified in its own container)
+    url: https://github.com/trufflesecurity/trufflehog
+
+  # The build pipeline itself: GitHub Actions workflows an attacker can inject into, steal tokens from or swap a
+  # mutable action in.
+  - name: zizmor
+    mode: normal
+    rotate: true
+    target: repo
+    files: [".github/workflows/*.yml", ".github/workflows/*.yaml", "action.yml", "action.yaml"]
+    image: ghcr.io/zizmorcore/zizmor:1.33.1@sha256:ecd3ffe6158de1322e05a044ed43749bee12b1dccb7e1a7859bc6ac4b2a1c516
+    args: [--offline, --format, sarif, /src]
+    output: "-"
+    format: sarif
+    network: none
+    estimate: 30s
+    timeout: 4m
+    rule: SCN111
+    domain: cicd
+    techniques: [T1552.001] # a hijacked workflow takes the job's token and secrets
+    solution: "Fix the workflow line named: pass untrusted input through an env variable, pin actions to a full commit, give the token only the permissions the job needs."
+    licence: MIT
+    url: https://github.com/zizmorcore/zizmor
+
   # ---------------- deep (a check of up to 1 hour) ----------------
   - name: katana
     mode: deep

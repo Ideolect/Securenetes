@@ -1,0 +1,317 @@
+package scanners
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/mzpworkspace/securenetes/internal/rules"
+)
+
+// shipped returns one entry of the built-in catalog, so a golden test reads its output through the real entry.
+func shipped(t *testing.T, name string) *Scanner {
+	t.Helper()
+	t.Setenv("SECURENETES_SCANNERS", "")
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range c.Scanners {
+		if s.Name == name {
+			return s
+		}
+	}
+	t.Fatalf("%s is not in the catalog", name)
+	return nil
+}
+
+func fixture(t *testing.T, name string) []byte {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join("testdata", "adapters", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+// Each adapter finds its planted bugs, and nothing on the clean twin.
+func TestAdapterGoldens(t *testing.T) {
+	th := shipped(t, "trufflehog")
+	if th.Format != JSON || th.Network != "none" || th.Domain != "code" || !strings.HasPrefix(th.Licence, "AGPL-3.0") {
+		t.Fatalf("trufflehog entry: %+v", th)
+	}
+	leads, err := parseFields(th.Fields, fixture(t, "trufflehog.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// the same key found plain and base64-decoded is one place with two sightings
+	if len(leads) != 2 || leads[0].ID != "Stripe" || leads[0].Where != "deploy/settings.py:12" || leads[0].Count != 2 ||
+		leads[0].Severity != "high" || leads[1].ID != "Postgres" || leads[1].Where != "app/db.go:3" {
+		t.Fatalf("trufflehog leads: %+v", leads)
+	}
+	for _, f := range th.Findings(leads, "repo") {
+		for _, s := range []string{f.Title, f.Detail, f.Resource, f.Solution} {
+			if strings.Contains(s, "sn-planted-fake-key") {
+				t.Fatalf("the key itself reached a finding: %+v", f)
+			}
+		}
+	}
+	if leads, err := parseFields(th.Fields, fixture(t, "trufflehog-clean.jsonl")); err != nil || len(leads) != 0 {
+		t.Fatalf("clean twin: %v %+v", err, leads)
+	}
+
+	zz := shipped(t, "zizmor")
+	if zz.Format != SARIF || zz.Domain != "cicd" || zz.Network != "none" || zz.Licence != "MIT" {
+		t.Fatalf("zizmor entry: %+v", zz)
+	}
+	leads, err = Parse(zz.Format, fixture(t, "zizmor.sarif"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(leads) != 2 || leads[0].ID != "zizmor/template-injection" || leads[0].Severity != "high" ||
+		leads[0].Where != ".github/workflows/pr.yml:21" || leads[1].Severity != "medium" ||
+		leads[0].Ref != "https://docs.zizmor.sh/audits/#template-injection" {
+		t.Fatalf("zizmor leads: %+v", leads)
+	}
+	if leads, err := Parse(zz.Format, fixture(t, "zizmor-clean.sarif")); err != nil || len(leads) != 0 {
+		t.Fatalf("clean twin: %v %+v", err, leads)
+	}
+	// it runs only where there is a workflow or an action, not on any YAML
+	repo := t.TempDir()
+	os.WriteFile(filepath.Join(repo, "deploy.yml"), []byte("a: 1"), 0o644)
+	if hasFiles(repo, zz.Files) {
+		t.Fatal("ran on a repo with no workflow")
+	}
+	os.MkdirAll(filepath.Join(repo, ".github", "workflows"), 0o755)
+	os.WriteFile(filepath.Join(repo, ".github", "workflows", "ci.yml"), []byte("on: push"), 0o644)
+	if !hasFiles(repo, zz.Files) {
+		t.Fatal("missed the workflow")
+	}
+}
+
+// A tool that writes its own JSON plugs in with one YAML entry and no code.
+func TestNewToolPlugsInWithYAMLOnly(t *testing.T) {
+	dir := t.TempDir()
+	entry := `scanners:
+  - name: depcheck-x
+    mode: normal
+    target: repo
+    image: example/depcheck:1.0@sha256:` + strings.Repeat("b", 64) + `
+    args: [scan, /src, --json, --out, /out/r.json]
+    output: r.json
+    format: json
+    fields:
+      records: report.packages.*.vulns
+      id: id
+      name: summary
+      severity: sev
+      levels: {CRIT: critical, MOD: medium}
+      score: cvss
+      file: manifest
+      cwe: weakness
+      aliases: also
+      fix: fixed_in
+      ref: link
+    network: none
+    estimate: 1m
+    timeout: 3m
+    rule: SCN990
+    domain: deps
+    techniques: [T1190]
+    solution: "Upgrade the package."
+    licence: MIT
+    url: https://example.com/depcheck
+  - name: webprobe-x
+    mode: deep
+    target: web
+    image: example/webprobe:2.0@sha256:` + strings.Repeat("c", 64) + `
+    args: ["{url}", --json]
+    output: "-"
+    format: json
+    fields: {id: check, name: title, severity: risk, url: at, method: verb, param: field, cwe: cwe}
+    estimate: 2m
+    timeout: 5m
+    rule: SCN991
+    domain: web
+    techniques: [T1190]
+    solution: "Fix the page."
+    licence: Apache-2.0
+    url: https://example.com/webprobe
+`
+	if err := os.WriteFile(filepath.Join(dir, "extra.yaml"), []byte(entry), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("SECURENETES_SCANNERS", dir)
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var dep, web *Scanner
+	for _, s := range c.Scanners {
+		switch s.Name {
+		case "depcheck-x":
+			dep = s
+		case "webprobe-x":
+			web = s
+		}
+	}
+	if dep == nil || web == nil {
+		t.Fatal("the new entries were not loaded")
+	}
+	raw := `{"report":{"packages":[
+	  {"name":"lodash","vulns":[{"id":"GHSA-jf85-cpcp-j695","summary":"Prototype pollution\nmore","sev":"CRIT","manifest":"/src/web/package-lock.json","weakness":["CWE-1321"],"also":["CVE-2019-10744"],"fixed_in":"upgrade to 4.17.12","link":"https://github.com/advisories/GHSA-jf85-cpcp-j695"}]},
+	  {"name":"yaml","vulns":[{"id":"CVE-2017-18342","summary":"Unsafe load","cvss":9.8,"manifest":"api/requirements.txt","weakness":502,"link":"http://insecure.example"},
+	                          {"id":"","summary":"a stats record, not a finding"},
+	                          {"id":"X-1","summary":"Weird level","sev":"SPICY","manifest":"a.txt"}]}]}}`
+	leads, err := parseFields(dep.Fields, []byte(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(leads) != 3 {
+		t.Fatalf("leads: %+v", leads)
+	}
+	l := leads[0]
+	if l.ID != "GHSA-jf85-cpcp-j695" || l.Name != "Prototype pollution" || l.Severity != "critical" ||
+		l.Where != "web/package-lock.json" || l.CWE != "CWE-1321" || len(l.Aliases) != 1 || l.Aliases[0] != "CVE-2019-10744" ||
+		l.Fix != "upgrade to 4.17.12" || l.Ref != "https://github.com/advisories/GHSA-jf85-cpcp-j695" {
+		t.Fatalf("first: %+v", l)
+	}
+	if l := leads[1]; l.Severity != "critical" || l.CWE != "CWE-502" || l.Ref != "" || l.Where != "api/requirements.txt" {
+		t.Fatalf("score and a bare CWE number: %+v", l)
+	}
+	if leads[2].Severity != "info" {
+		t.Fatalf("a level the map does not name: %+v", leads[2])
+	}
+	// web: the CWE gives the kind, so the mirror replays the parameter it names
+	wraw := `{"check":"xss-reflect","title":"Reflected XSS","risk":"high","at":"http://app-1:80/search?q=1","verb":"get","field":"q","cwe":"CWE-79"}
+{"check":"hdr","title":"Missing header","risk":"low","at":"http://app-1:80/","cwe":"CWE-693"}`
+	leads, err = parseFields(web.Fields, []byte(wraw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(leads) != 2 || leads[0].Kind != "xss" || leads[0].Path != "/search" || leads[0].Method != "GET" ||
+		leads[0].Param != "q" || leads[1].Kind != "" {
+		t.Fatalf("web leads: %+v", leads)
+	}
+	// a pretty-printed list and objects one after another read the same as JSON lines
+	for _, raw := range []string{"[\n {\"check\":\"a\",\"risk\":\"low\",\"at\":\"http://x/\"}\n]", "{\n\"check\":\"a\",\"risk\":\"low\",\"at\":\"http://x/\"\n}\n{\"check\":\"b\",\"risk\":\"low\",\"at\":\"http://x/\"}"} {
+		if leads, err := parseFields(web.Fields, []byte(raw)); err != nil || len(leads) == 0 || leads[0].ID != "a" {
+			t.Fatalf("%q: %v %+v", raw, err, leads)
+		}
+	}
+	for _, raw := range []string{"not json", `{"check":`, `{"report":{"packages":{"a":1}}}`} {
+		f := web.Fields
+		if strings.HasPrefix(raw, `{"report"`) {
+			f = &FieldMap{Records: "report.packages", ID: "id", File: "f", Severity: "s"}
+		}
+		if _, err := parseFields(f, []byte(raw)); err == nil {
+			t.Fatalf("%q read as a report", raw)
+		}
+	}
+	if _, err := Parse(JSON, []byte("[]")); err == nil {
+		t.Fatal("a json report read without its field map")
+	}
+}
+
+func TestCatalogRefusesBadFieldMaps(t *testing.T) {
+	jsonEntry := func() *Scanner {
+		s := good()
+		s.Format, s.Fields = JSON, &FieldMap{ID: "id", File: "path", Severity: "level"}
+		return s
+	}
+	if _, err := build([]*Scanner{jsonEntry()}); err != nil {
+		t.Fatal(err)
+	}
+	for name, mut := range map[string]func(*Scanner){
+		"json with no map":  func(s *Scanner) { s.Fields = nil },
+		"map on sarif":      func(s *Scanner) { s.Format = SARIF },
+		"no id":             func(s *Scanner) { s.Fields.ID = "" },
+		"repo with a url":   func(s *Scanner) { s.Fields.URL = "u" },
+		"repo with no file": func(s *Scanner) { s.Fields.File = "" },
+		"no way to rank":    func(s *Scanner) { s.Fields.Severity = "" },
+		"bad level":         func(s *Scanner) { s.Fields.Levels = map[string]string{"E": "urgent"} },
+		"bad default":       func(s *Scanner) { s.Fields.Default = "severe" },
+		"levels with no field": func(s *Scanner) {
+			s.Fields.Severity, s.Fields.Score, s.Fields.Levels = "", "cvss", map[string]string{"E": "high"}
+		},
+		"star outside records":   func(s *Scanner) { s.Fields.ID = "a.*.id" },
+		"bad path":               func(s *Scanner) { s.Fields.File = "a..b" },
+		"path with a bracket":    func(s *Scanner) { s.Fields.Name = "a[0]" },
+		"web with a file":        func(s *Scanner) { s.Target, s.Args, s.Network, s.Fields.URL = Web, []string{"{url}"}, "", "u" },
+		"files outside the repo": func(s *Scanner) { s.Files = []string{"../x/*.yml"} },
+		"files from root":        func(s *Scanner) { s.Files = []string{"/etc/*.conf"} },
+	} {
+		s := jsonEntry()
+		mut(s)
+		if _, err := build([]*Scanner{s}); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
+// One scanner names the CVE, another the same bug's GHSA (with the CVE as an alias): one finding, both scanners.
+func TestCorrelateJoinsACVEAndItsGHSA(t *testing.T) {
+	in := []rules.Finding{
+		{Title: "trivy: CVE-2019-10744 lodash", Severity: "high", Resource: "web/package-lock.json:10", Source: "trivy", Detail: "d"},
+		{Title: "depcheck: GHSA-jf85-cpcp-j695 Prototype pollution", Severity: "critical", Resource: "web/package-lock.json",
+			Source: "depcheck", Aliases: "CVE-2019-10744", Detail: "d"},
+		{Title: "osv: GHSA-JF85-CPCP-J695 lodash", Severity: "high", Resource: "web/package-lock.json:3", Source: "osv", Detail: "d"},
+		{Title: "trivy: CVE-2019-10744 lodash", Severity: "high", Resource: "other/package-lock.json", Source: "trivy", Detail: "d"},
+	}
+	out := correlate(in)
+	if len(out) != 2 || out[0].Source != "depcheck" || !strings.Contains(out[0].Detail, "trivy, depcheck, osv (3 scanners agree)") {
+		t.Fatalf("%+v", out)
+	}
+	if out[1].Resource != "other/package-lock.json" {
+		t.Fatalf("another place was folded: %+v", out[1])
+	}
+}
+
+// SARIF tags such as "CWE-89: SQL Injection" (semgrep, gosec) name the weakness; a bare number in tags does not.
+func TestSARIFNamesTheWeakness(t *testing.T) {
+	raw := `{"runs":[{"tool":{"driver":{"rules":[{"id":"r1","shortDescription":{"text":"SQL"},"properties":{"tags":["security","CWE-89: Improper Neutralization"]}},
+	{"id":"r2","shortDescription":{"text":"Other"},"properties":{"tags":["2021","external/cwe/cwe-079"]}},{"id":"r3","properties":{"tags":["2021"]}}]}},
+	"results":[{"ruleId":"r1","level":"error","message":{"text":"m"}},{"ruleId":"r2","level":"error","message":{"text":"m"}},{"ruleId":"r3","level":"error","message":{"text":"m"}}]}]}`
+	leads, err := Parse(SARIF, []byte(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(leads) != 3 || leads[0].CWE != "CWE-89" || leads[1].CWE != "CWE-79" || leads[2].CWE != "" {
+		t.Fatalf("%+v", leads)
+	}
+	f := (&Scanner{Name: "s", Rule: "SCN901"}).Findings(leads[:1], "repo")
+	if f[0].CWE != "CWE-89" {
+		t.Fatalf("finding lost its CWE: %+v", f[0])
+	}
+}
+
+// A JSON-lines tool that finds nothing prints nothing: a clean exit is "none", a failed one is a failure.
+func TestJSONLinesToolThatFindsNothing(t *testing.T) {
+	dir := t.TempDir()
+	script := filepath.Join(dir, "docker")
+	body := "#!/bin/sh\ncase \"$*\" in *rm\\ -f*) exit 0;; *crash*) echo dead >&2; exit 2;; esac\nexit 0\n"
+	if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	quiet := good()
+	quiet.Name, quiet.Output, quiet.Format = "quiet", "-", JSON
+	quiet.Fields = &FieldMap{ID: "id", File: "f", Default: "high"}
+	crash := good()
+	crash.Name, crash.Rule, crash.Output, crash.Format, crash.Args = "crash", "SCN902", "-", JSON, []string{"crash", "{src}"}
+	crash.Fields = &FieldMap{ID: "id", File: "f", Default: "high"}
+	c, err := build([]*Scanner{quiet, crash})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := c.Execute(context.Background(), Plan{Mode: Normal, Src: []string{t.TempDir()}, Docker: []string{script},
+		Work: t.TempDir(), Cache: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Runs) != 2 || res.Runs[0].Status != "done" || res.Runs[0].Leads != 0 || res.Runs[1].Status != "failed" ||
+		!strings.Contains(res.Runs[1].Note, "dead") {
+		t.Fatalf("%+v", res.Runs)
+	}
+}
