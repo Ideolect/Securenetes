@@ -501,12 +501,12 @@ func proveHosts(learnedRoots, roots []string, docker, outDir string, guard bool)
 	if !m.Available() {
 		return nil, []string{"host mirror: docker daemon not reachable"}
 	}
-	model, hunters := agent.FromEnv()
+	model, hunters := agent.Choose()
 	if hunters && !guard {
 		hunters = false
 		detail = append(detail, "AI hunters: off (they keep watch every day for as long as you are subscribed: "+planAndUp("gate")+")")
 	} else if !hunters {
-		detail = append(detail, "AI hunters: off (set SECURENETES_API_KEY and SECURENETES_BILLING_URL for Securenetes AI, part of every paid plan, and they hunt the mirror on their own every run)")
+		detail = append(detail, "AI hunters: off (run `securenetes license login` for Securenetes AI, part of every paid plan, or connect your own model once with `securenetes ai connect claude` (or chatgpt, gemini, deepseek), and they hunt the mirror on their own every run)")
 	}
 	if err := m.Open(); err != nil {
 		f := false

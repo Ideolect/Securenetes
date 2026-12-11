@@ -321,7 +321,78 @@ scanners:
     licence: GPL-2.0 (run as its own container, not linked)
     url: https://github.com/sullo/nikto
 
+  # An AI agent swarm (an open-source tool, run as it is in its own container: AGPL-3.0, not part of Securenetes). It
+  # thinks with a model this machine has a key for and attacks only the app in the mirror; its one way out is to
+  # that model. Every hole it claims is replayed by Securenetes on the mirror and counts only when proven.
+  - name: pentest-swarm
+    mode: deep
+    target: web
+    build: {git: "https://github.com/mzpworkspace/Pentest-Swarm-AI--Forked", commit: 348852b27f8faa09200cad76c6450a7d3f7b81b6}
+    args: [scan, "{url}", --scope, "{host}", --authorized, --format, json, --output, /out, --dashboard=false,
+           --objective, "find every exploitable vulnerability and reproduce each with one HTTP request"]
+    model:
+      - when: ANTHROPIC_API_KEY
+        env: {PENTESTSWARM_ORCHESTRATOR_API_KEY: ANTHROPIC_API_KEY, PENTESTSWARM_ORCHESTRATOR_MODEL: SN_AGENT_MODEL}
+        set: {PENTESTSWARM_ORCHESTRATOR_PROVIDER: claude, PENTESTSWARM_ORCHESTRATOR_MODEL: claude-opus-5-5}
+        egress: ["api.anthropic.com:443"]
+      - when: OPENAI_API_KEY
+        env: {PENTESTSWARM_ORCHESTRATOR_API_KEY: OPENAI_API_KEY, PENTESTSWARM_ORCHESTRATOR_MODEL: SN_AGENT_MODEL}
+        set: {PENTESTSWARM_ORCHESTRATOR_PROVIDER: openai, PENTESTSWARM_ORCHESTRATOR_MODEL: gpt-5.5}
+        egress: ["api.openai.com:443"]
+      - when: GEMINI_API_KEY
+        env: {PENTESTSWARM_ORCHESTRATOR_API_KEY: GEMINI_API_KEY, PENTESTSWARM_ORCHESTRATOR_MODEL: SN_AGENT_MODEL}
+        set: {PENTESTSWARM_ORCHESTRATOR_PROVIDER: gemini, PENTESTSWARM_ORCHESTRATOR_MODEL: gemini-3.8-flash}
+        egress: ["generativelanguage.googleapis.com:443"]
+      - when: DEEPSEEK_API_KEY
+        env: {PENTESTSWARM_ORCHESTRATOR_API_KEY: DEEPSEEK_API_KEY, PENTESTSWARM_ORCHESTRATOR_MODEL: SN_AGENT_MODEL}
+        set: {PENTESTSWARM_ORCHESTRATOR_PROVIDER: dsh, PENTESTSWARM_ORCHESTRATOR_MODEL: deepseek-flash}
+        egress: ["api.deepseek.com:443"]
+    output: "*.json"
+    format: swarm-json
+    estimate: 25m
+    timeout: 40m
+    rule: SCN210
+    domain: web
+    techniques: [T1190]
+    solution: "Fix the request the agent broke in the code; until then the virtual patch Securenetes proves on the mirror holds the line."
+    licence: AGPL-3.0 (run unmodified in its own container)
+    url: https://github.com/Armur-Ai/Pentest-Swarm-AI
+
   # ---------------- ultra (a check of up to 6 hours) ----------------
+  - name: pentest-swarm-full
+    mode: ultra
+    target: web
+    build: {git: "https://github.com/mzpworkspace/Pentest-Swarm-AI--Forked", commit: 348852b27f8faa09200cad76c6450a7d3f7b81b6}
+    args: [scan, "{url}", --scope, "{host}", --authorized, --swarm, --dashboard=false, --exploration-bias, high, --format, json,
+           --output, /out, --objective, "find every exploitable vulnerability and reproduce each with one HTTP request"]
+    model:
+      - when: ANTHROPIC_API_KEY
+        env: {PENTESTSWARM_ORCHESTRATOR_API_KEY: ANTHROPIC_API_KEY, PENTESTSWARM_ORCHESTRATOR_MODEL: SN_AGENT_MODEL}
+        set: {PENTESTSWARM_ORCHESTRATOR_PROVIDER: claude, PENTESTSWARM_ORCHESTRATOR_MODEL: claude-opus-5-5}
+        egress: ["api.anthropic.com:443"]
+      - when: OPENAI_API_KEY
+        env: {PENTESTSWARM_ORCHESTRATOR_API_KEY: OPENAI_API_KEY, PENTESTSWARM_ORCHESTRATOR_MODEL: SN_AGENT_MODEL}
+        set: {PENTESTSWARM_ORCHESTRATOR_PROVIDER: openai, PENTESTSWARM_ORCHESTRATOR_MODEL: gpt-5.5}
+        egress: ["api.openai.com:443"]
+      - when: GEMINI_API_KEY
+        env: {PENTESTSWARM_ORCHESTRATOR_API_KEY: GEMINI_API_KEY, PENTESTSWARM_ORCHESTRATOR_MODEL: SN_AGENT_MODEL}
+        set: {PENTESTSWARM_ORCHESTRATOR_PROVIDER: gemini, PENTESTSWARM_ORCHESTRATOR_MODEL: gemini-3.8-flash}
+        egress: ["generativelanguage.googleapis.com:443"]
+      - when: DEEPSEEK_API_KEY
+        env: {PENTESTSWARM_ORCHESTRATOR_API_KEY: DEEPSEEK_API_KEY, PENTESTSWARM_ORCHESTRATOR_MODEL: SN_AGENT_MODEL}
+        set: {PENTESTSWARM_ORCHESTRATOR_PROVIDER: dsh, PENTESTSWARM_ORCHESTRATOR_MODEL: deepseek-flash}
+        egress: ["api.deepseek.com:443"]
+    output: "*.json"
+    format: swarm-json
+    estimate: 60m
+    timeout: 3h
+    rule: SCN210
+    domain: web
+    techniques: [T1190]
+    solution: "Fix the request the agent broke in the code; until then the virtual patch Securenetes proves on the mirror holds the line."
+    licence: AGPL-3.0 (run unmodified in its own container)
+    url: https://github.com/Armur-Ai/Pentest-Swarm-AI
+
   - name: katana-deep
     mode: ultra
     target: web

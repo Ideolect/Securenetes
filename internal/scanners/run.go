@@ -58,6 +58,7 @@ type Run struct {
 	Proven  int           `json:"proven,omitempty"` // leads the mirror proved
 	Round   int           `json:"round"`            // 1, then each round that attacks what the last crawl found
 	Crawl   bool          `json:"crawl,omitempty"`  // a crawler: it maps the app, it finds no holes
+	Egress  string        `json:"egress,omitempty"` // an AI agent: where it went outside the mirror (only its model)
 	Mapped  int           `json:"mapped,omitempty"` // new requests it added to the app's map
 	Note    string        `json:"note,omitempty"`
 }
@@ -199,6 +200,12 @@ func (c *Catalog) Execute(ctx context.Context, p Plan) (*Result, error) {
 			}
 			return r, nil
 		}
+		if j.Scanner.Agent() {
+			if _, err := j.Scanner.pickModel(); err != nil {
+				r.Status, r.Note = "skipped", err.Error()
+				return r, nil
+			}
+		}
 		if j.Scanner.Target == Repo && len(j.Scanner.Files) > 0 && !hasFiles(j.Target, j.Scanner.Files) {
 			r.Status, r.Note = "skipped", "nothing of its kind here ("+strings.Join(j.Scanner.Files, ", ")+")"
 			return r, nil
@@ -209,7 +216,7 @@ func (c *Catalog) Execute(ctx context.Context, p Plan) (*Result, error) {
 		mu.Unlock()
 		t0 := time.Now()
 		if j.Scanner.Crawler() {
-			raw, err := c.runRaw(ctx, p, j, limit)
+			raw, err := c.runRaw(ctx, p, j, limit, nil)
 			r.Took = time.Since(t0)
 			if err != nil {
 				r.Status, r.Note = "failed", err.Error()+"; the scanners after it attack what is already mapped"
@@ -224,8 +231,10 @@ func (c *Catalog) Execute(ctx context.Context, p Plan) (*Result, error) {
 			r.Status, r.Mapped = "done", n
 			return r, nil
 		}
-		leads, err := c.runOne(ctx, p, j, limit)
+		var egressNote string
+		leads, err := c.runOne(ctx, p, j, limit, &egressNote)
 		r.Took = time.Since(t0)
+		r.Egress = egressNote
 		if err != nil {
 			r.Status, r.Note = "failed", err.Error()
 			return r, nil
@@ -394,8 +403,8 @@ func dedupe(in []rules.Finding) []rules.Finding {
 	return out
 }
 
-func (c *Catalog) runOne(ctx context.Context, p Plan, j Job, limit time.Duration) ([]Lead, error) {
-	raw, err := c.runRaw(ctx, p, j, limit)
+func (c *Catalog) runOne(ctx context.Context, p Plan, j Job, limit time.Duration, egressNote *string) ([]Lead, error) {
+	raw, err := c.runRaw(ctx, p, j, limit, egressNote)
 	if err != nil || raw == nil {
 		return nil, err
 	}
@@ -403,8 +412,12 @@ func (c *Catalog) runOne(ctx context.Context, p Plan, j Job, limit time.Duration
 }
 
 // runRaw runs one scanner and returns what it wrote; nil with no error means it ran cleanly and found nothing.
-func (c *Catalog) runRaw(ctx context.Context, p Plan, j Job, limit time.Duration) ([]byte, error) {
+func (c *Catalog) runRaw(ctx context.Context, p Plan, j Job, limit time.Duration, egressNote *string) ([]byte, error) {
 	s := j.Scanner
+	image, err := p.imageOf(ctx, s)
+	if err != nil {
+		return nil, err
+	}
 	out, err := os.MkdirTemp(p.Work, s.Name+"-")
 	if err != nil {
 		return nil, err
@@ -459,8 +472,35 @@ func (c *Catalog) runRaw(ctx context.Context, p Plan, j Job, limit time.Duration
 		args = append(args, "-v", dir+":"+s.Asset.Mount+":ro")
 		repl["{assets}"] = s.Asset.Mount
 	}
-	args = append(args, s.Image)
+	var modelArgs, agentEnv []string
+	if s.Agent() {
+		m, err := s.pickModel()
+		if err != nil {
+			return nil, err
+		}
+		e, err := p.startEgress(ctx, out, m.Egress)
+		if err != nil {
+			return nil, err
+		}
+		defer func() {
+			if egressNote != nil {
+				*egressNote = e.report()
+			}
+			e.stop()
+		}()
+		var dockerArgs []string
+		if dockerArgs, agentEnv, err = agentArgs(m, "http://"+e.alias+":3128", p.Apps, out); err != nil {
+			return nil, err
+		}
+		args = append(args, dockerArgs...)
+		modelArgs = m.Args
+	}
+	args = append(args, image)
 	for _, a := range s.Args {
+		if a == "{model}" {
+			args = append(args, modelArgs...)
+			continue
+		}
 		for k, v := range repl {
 			a = strings.ReplaceAll(a, k, v)
 		}
@@ -469,6 +509,9 @@ func (c *Catalog) runRaw(ctx context.Context, p Plan, j Job, limit time.Duration
 	rctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	cmd := exec.CommandContext(rctx, p.Docker[0], append(p.Docker[1:], args...)...)
+	if len(agentEnv) > 0 { // the model's key reaches docker through its environment, never its command line
+		cmd.Env = append(os.Environ(), agentEnv...)
+	}
 	tail := &lastBytes{max: 64 << 10} // what it said last, to explain a failure (both streams when it writes a file)
 	printed := &capped{max: 64 << 20}
 	cmd.Stdout, cmd.Stderr = tail, tail

@@ -398,6 +398,9 @@ func sweepMarkdown(r *scanners.Result) string {
 		case "failed", "skipped":
 			res = run.Status + ": " + strings.ReplaceAll(run.Note, "|", "/")
 		}
+		if run.Egress != "" { // an AI agent: where it went outside the mirror
+			res += "; " + strings.ReplaceAll(run.Egress, "|", "/")
+		}
 		name := run.Scanner
 		if run.Round > 1 {
 			name += fmt.Sprintf(" (round %d)", run.Round)
