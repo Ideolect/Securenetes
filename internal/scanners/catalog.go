@@ -119,6 +119,9 @@ type Scanner struct {
 	Licence    string   `yaml:"licence"`
 	URL        string   `yaml:"url"`
 	Asset      *Asset   `yaml:"asset"`
+	// DB is the scanner's own vulnerability database: fetched once and kept between checks, each run reading a
+	// private copy ({db}), instead of every run downloading it again.
+	DB *DB `yaml:"db"`
 	// Rotate puts the scanner in the daily pool: core scanners always run first, then the pool in an order that
 	// changes every day, as far as the mode's time allows. A tool left out today leads the line on another day.
 	Rotate bool `yaml:"rotate"`
@@ -175,7 +178,7 @@ var (
 var Domains = map[string]bool{"code": true, "deps": true, "web": true, "kubernetes": true, "cicd": true}
 
 var holders = map[string]map[string]bool{
-	Repo: {"{src}": true, "{out}": true, "{assets}": true},
+	Repo: {"{src}": true, "{out}": true, "{assets}": true, "{db}": true},
 	Web: {"{url}": true, "{host}": true, "{out}": true, "{assets}": true, "{targets}": true, "{requests}": true,
 		"{seeds}": true, "{model}": true},
 }
@@ -233,11 +236,19 @@ func (s *Scanner) check() error {
 		if strings.Contains(a, "{assets}") && s.Asset == nil {
 			return bad("{assets} is used but the entry has no asset")
 		}
+		if strings.Contains(a, "{db}") && s.DB == nil {
+			return bad("{db} is used but the entry has no db")
+		}
 		if (strings.Contains(a, "{targets}") || strings.Contains(a, "{requests}")) && s.Crawler() {
 			return bad("a crawler writes the app's map ({targets}, {requests}); it cannot read it")
 		}
 		if strings.Contains(a, "{seeds}") && !s.Crawler() {
 			return bad("{seeds} (where a crawler starts) is only for crawlers")
+		}
+	}
+	if s.DB != nil {
+		if err := s.DB.check(s); err != nil {
+			return err
 		}
 	}
 	if s.estimate, err = time.ParseDuration(s.Estimate); err != nil || s.estimate <= 0 {

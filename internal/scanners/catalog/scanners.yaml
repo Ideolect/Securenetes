@@ -10,10 +10,13 @@ scanners:
     mode: normal
     target: repo
     image: aquasec/trivy:0.58.1@sha256:ab70a02200597efa04748f210f793936eb647cbcdb0ea69cc30b226d6f5a22c7
-    args: [fs, --quiet, --scanners, "vuln,secret,misconfig", --format, sarif, --output, /out/trivy.sarif, /src]
+    args: [fs, --quiet, --cache-dir, "{db}", --skip-db-update, --scanners, "vuln,secret,misconfig", --format, sarif, --output, /out/trivy.sarif, /src]
     output: trivy.sarif
     format: sarif
-    network: internet # downloads its vulnerability database; the files are mounted read-only
+    network: internet # its misconfig checks (and the Java index, for jars) still come at run time; the files are mounted read-only
+    db: # fetched once, kept 6 hours; each run reads its own copy (one Trivy database cannot be opened by two runs at once)
+      mount: /db
+      fetch: [[image, --quiet, --cache-dir, "{db}", --download-db-only]]
     estimate: 2m
     timeout: 8m
     rule: SCN101
@@ -194,7 +197,12 @@ scanners:
     args: ["dir:/src", -o, sarif, --file, /out/grype.sarif]
     output: grype.sarif
     format: sarif
-    network: internet # downloads its vulnerability database; the files are mounted read-only
+    network: internet # the files are mounted read-only
+    db: # fetched once, kept 6 hours; each run reads its own copy and refuses by itself a copy over 5 days old
+      mount: /db
+      fetch: [[db, update]]
+      env: ["GRYPE_DB_CACHE_DIR={db}"]
+      scan_env: [GRYPE_DB_AUTO_UPDATE=false]
     estimate: 1m
     timeout: 8m
     rule: SCN109

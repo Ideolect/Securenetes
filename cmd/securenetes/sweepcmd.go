@@ -91,9 +91,9 @@ func mins(d time.Duration) string {
 // hour, ultra up to six. Web scanners attack the company's apps rebuilt in the mirror, never the real ones.
 func cmdSweep(c *ctx, args []string) (int, error) {
 	o, err := parse(spec{bools: []string{"plan", "push", "push-dry-run", "json", "no-apps", "no-heal"}, lists: []string{"app", "only"},
-		strs:   map[string]string{"mode": "normal", "source": "", "out": "", "docker": "", "parallel": "1", "heal-out": "securenetes-web-heal"},
+		strs:   map[string]string{"mode": "normal", "source": "", "out": "", "docker": "", "parallel": "auto", "heal-out": "securenetes-web-heal"},
 		choice: map[string][]string{"mode": {"normal", "deep", "ultra"}}, short: map[string]string{"-o": "--out"},
-		minPos: 1, usage: "securenetes sweep PATH... [--mode normal|deep|ultra] [--app IMAGE[=PORT]]... [--only NAME...] [--parallel N] [--heal-out DIR|--no-heal] [--plan] [--push|--push-dry-run]"},
+		minPos: 1, usage: "securenetes sweep PATH... [--mode normal|deep|ultra] [--app IMAGE[=PORT]]... [--only NAME...] [--parallel auto|N] [--heal-out DIR|--no-heal] [--plan] [--push|--push-dry-run]"},
 		args, nil)
 	if err != nil {
 		return 0, err
@@ -132,9 +132,9 @@ func cmdSweep(c *ctx, args []string) (int, error) {
 	if !o.b["no-heal"] && c.ent.Allows("fix") {
 		plan.HealDir = o.str("heal-out")
 	}
-	par, perr := strconv.Atoi(o.str("parallel"))
-	if perr != nil || par < 1 || par > 16 {
-		return 0, usageErr("--parallel takes 1 to 16 (scanners at once)")
+	par, err := parallelFlag(o.str("parallel"))
+	if err != nil {
+		return 0, err
 	}
 	plan.Parallel = par
 	for _, n := range plan.Only {
@@ -205,6 +205,19 @@ func cmdSweep(c *ctx, args []string) (int, error) {
 	return exitOK, nil
 }
 
+// parallelFlag reads --parallel: auto (the default: as many scanners at once as the Docker host holds) or 1 to
+// scanners.MaxParallel. Auto is 0.
+func parallelFlag(s string) (int, error) {
+	if s == "auto" {
+		return 0, nil
+	}
+	n, err := strconv.Atoi(s)
+	if err != nil || n < 1 || n > scanners.MaxParallel {
+		return 0, usageErr(fmt.Sprintf("--parallel takes auto or 1 to %d (scanners at once)", scanners.MaxParallel))
+	}
+	return n, nil
+}
+
 // runSweep rebuilds the apps in a fresh mirror (its internal network has no way out) and runs the plan's scanners.
 func runSweep(c *ctx, cat *scanners.Catalog, plan scanners.Plan, apps []webApp, docker string) (*scanners.Result, error) {
 	start := time.Now()
@@ -215,7 +228,18 @@ func runSweep(c *ctx, cat *scanners.Catalog, plan scanners.Plan, apps []webApp, 
 	}
 	plan.Docker = m.Command()
 	freshKEV(c) // the scanners' CVE leads: which of them attackers use decides what is proved and shown first
-	if fit, mem := scanners.FitParallel(plan.Docker, plan.Parallel); fit < plan.Parallel {
+	// --parallel auto: as many as this Docker host holds
+	if plan.Parallel == 0 {
+		n, mem, cpus := scanners.AutoParallel(plan.Docker)
+		if mem == 0 {
+			fmt.Fprintf(c.stderr, "--parallel auto: Docker did not say this host's memory and CPUs, so 1 scanner runs at a "+
+				"time; pass --parallel N to choose\n")
+		} else {
+			fmt.Fprintf(c.stderr, "--parallel auto: %d scanners at once (this Docker host: %.1f GiB, %d CPUs, %d GiB per scanner)\n",
+				n, float64(mem)/(1<<30), cpus, scanners.ScannerMemory>>30)
+		}
+		plan.Parallel = n
+	} else if fit, mem := scanners.FitParallel(plan.Docker, plan.Parallel); fit < plan.Parallel {
 		fmt.Fprintf(c.stderr, "--parallel %d: this Docker host has %.1f GiB of memory and each scanner may use %d GiB, so %d run "+
 			"at once (more would starve each other and crash); a bigger host runs more\n", plan.Parallel, float64(mem)/(1<<30),
 			scanners.ScannerMemory>>30, fit)
@@ -287,6 +311,22 @@ func distinctProven(fs []rules.Finding) ([]rules.Finding, int) {
 		}
 	}
 	return out, reports
+}
+
+// scannerReports is how many scanner reports the proven holes stand for: each hole names every scanner that
+// reported it ("(reported by a, b)"), since one finding stands for the hole whichever scanners saw it.
+func scannerReports(holes []rules.Finding) int {
+	n := 0
+	for _, f := range holes {
+		_, by, ok := strings.Cut(f.Detail, " (reported by ")
+		if !ok {
+			n++
+			continue
+		}
+		by = strings.TrimSuffix(by, ")")
+		n += len(strings.Split(by, ", "))
+	}
+	return n
 }
 
 // healMarkdown says what the virtual patch of each app did on the mirror.
@@ -370,7 +410,7 @@ func sweepMarkdown(r *scanners.Result) string {
 	fmt.Fprintf(&b, "## Securenetes %s check: took %s (estimate %s, at most %s)\n\n", r.Mode, mins(r.Took), mins(r.Estimate), mins(r.Mode.Cap()))
 	holes, proven := distinctProven(r.Findings)
 	fmt.Fprintf(&b, "%d critical, %d high, %d medium, %d low, %d info. **%d distinct holes proven on the mirror** (%d scanner reports; Securenetes attacked the app's mirror copy again with its own payloads and saw its own canary, marker or answer come back); the rest are leads a scanner reported.\n",
-		count["critical"], count["high"], count["medium"], count["low"], count["info"], len(holes), proven)
+		count["critical"], count["high"], count["medium"], count["low"], count["info"], len(holes), scannerReports(holes))
 	if failed+skipped > 0 {
 		fmt.Fprintf(&b, "\n%d scanner runs failed and %d did not fit in the time budget: see the table. A scanner that did not run found nothing, it did not clear anything.\n", failed, skipped)
 	}

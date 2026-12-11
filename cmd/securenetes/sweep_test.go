@@ -57,6 +57,31 @@ func TestParseApp(t *testing.T) {
 	}
 }
 
+// --parallel is auto by default (the host decides) or a number from 1 to MaxParallel; anything else is refused.
+func TestParallelFlag(t *testing.T) {
+	for in, want := range map[string]int{"auto": 0, "1": 1, "16": 16} {
+		if got, err := parallelFlag(in); err != nil || got != want {
+			t.Errorf("%s: %d %v", in, got, err)
+		}
+	}
+	for _, bad := range []string{"0", "17", "-1", "two", "", "Auto"} {
+		if _, err := parallelFlag(bad); err == nil {
+			t.Errorf("%q accepted", bad)
+		}
+	}
+}
+
+// A proven hole that several scanners reported is one finding naming them all; the report still counts each report.
+func TestScannerReportsCountsEveryScannerOfAHole(t *testing.T) {
+	holes := []rules.Finding{
+		{Detail: scanners.ProvenPrefix + "id answered our query (reported by zap-full, sqlmap, nuclei-dast)"},
+		{Detail: scanners.ProvenPrefix + "canary came back (reported by wapiti)"},
+	}
+	if n := scannerReports(holes); n != 4 {
+		t.Fatalf("scanner reports: %d", n)
+	}
+}
+
 func TestSweepReportCarriesModeTimeAndLeads(t *testing.T) {
 	rep := buildReport([]rules.Finding{
 		{RuleID: "SCN202", Title: "nuclei-quick: git-config", Severity: "medium", Resource: "shop (mirror) /.git/config", Solution: "remove it"},

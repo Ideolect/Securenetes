@@ -303,6 +303,26 @@ func TestFitParallelToTheDockerHost(t *testing.T) {
 			t.Errorf("%s, want %d: %d (expected %d)", c.out, c.want, got, c.fit)
 		}
 	}
+	// auto: memory and CPUs both bound it; a host that says nothing clear runs one at a time
+	for _, c := range []struct {
+		out string
+		n   int
+	}{
+		{fmt.Sprint(64*gib) + " 32", 16}, // 63 GiB holds 21, 32 CPUs: MaxParallel
+		{fmt.Sprint(64*gib) + " 4", 4},   // memory for 21, only 4 CPUs
+		{fmt.Sprint(7*gib) + " 8", 2},    // 8 CPUs, memory for 2
+		{fmt.Sprint(2*gib) + " 8", 1},    // never below one
+		{fmt.Sprint(64 * gib), 1},        // CPUs not said
+		{"lots 8", 1},                    // memory not a number
+		{fmt.Sprint(64*gib) + " 0", 1},   // no CPUs said
+	} {
+		if got, _, _ := AutoParallel(fake(c.out)); got != c.n {
+			t.Errorf("auto on %q: %d (expected %d)", c.out, got, c.n)
+		}
+	}
+	if got, mem, _ := AutoParallel(nil); got != 1 || mem != 0 {
+		t.Errorf("auto with no docker: %d %d", got, mem)
+	}
 	if got := why("noise\nfatal error: runtime: cannot allocate memory\nrax 0x0\nrbx 0x1", 300); !strings.HasPrefix(got, "fatal error: runtime: cannot allocate memory ... ") {
 		t.Errorf("crash reason not first: %q", got)
 	}
