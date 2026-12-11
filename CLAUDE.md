@@ -65,8 +65,8 @@ Do not ask him to repeat these points.
   it in an AWS API twin (LocalStack 4.14.0, no network), runs the real heal script (AWS CLI), reads it back with the same
   collector, integrity gate. Config-level proof; live account NOT RUN yet. Not yet: GCP, Azure, AD, Windows hosts.
 - `normal|deep|ultra PATH` (`on --mode`, 15m/1h/6h): mirror-only scanners, crawl rounds, canary proof, WAF heal re-attacked.
-- AI hunters (`hunt`, `on`): parallel LLM attackers, mirror only; a claim counts only if re-run and the canary shows;
-  then heal, re-attack, replay without a model (`internal/agent`, Securenetes AI). Live model NOT RUN yet.
+- AI hunters (`hunt`, `on`; `internal/agent`, Securenetes AI) and outside agents (Pentest-Swarm, `scanners/agent.go`):
+  mirror only, model-only egress; a claim counts only if the canary shows; heal, re-attack, model-free replay. Live NOT RUN.
 - `verify`/`respond --twin-context sn-mirror`: a real API server (`tools/mirror-plane.sh`, Pod Security "restricted",
   Tetragon/KubeArmor CRDs) judges every fix and runtime policy; `respond` also quarantines, WAFs and plans respawns.
   Anything not yet tested on a real system must say so; never claim it works.

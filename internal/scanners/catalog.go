@@ -89,7 +89,7 @@ const (
 )
 
 var formats = map[string]bool{SARIF: true, Nuclei: true, ZAP: true, Wapiti: true, Nikto: true, Sqlmap: true, Nmap: true,
-	URLs: true}
+	URLs: true, SwarmJSON: true}
 
 // Asset is data a scanner needs that is not in its image (templates, rules), fetched once from a pinned git tag
 // and mounted read-only. The scanner itself never needs the internet for it.
@@ -125,6 +125,11 @@ type Scanner struct {
 	// Files names what a repo scanner reads (file name patterns, e.g. "*.go"); with none of them in the folder it
 	// is skipped as "nothing of its kind here" instead of failing on an empty input.
 	Files []string `yaml:"files"`
+	// Build is an image built from one pinned commit, for a tool that publishes none (then image is left out).
+	Build *Build `yaml:"build"`
+	// Model makes the scanner an AI agent: the ways it can reach a model, the first this machine has a key for.
+	// Its hands stay in the mirror; its only way out is to that model, through Securenetes's egress proxy.
+	Model []ModelOption `yaml:"model"`
 
 	mode     Mode
 	estimate time.Duration
@@ -172,7 +177,7 @@ var Domains = map[string]bool{"code": true, "deps": true, "web": true, "kubernet
 var holders = map[string]map[string]bool{
 	Repo: {"{src}": true, "{out}": true, "{assets}": true},
 	Web: {"{url}": true, "{host}": true, "{out}": true, "{assets}": true, "{targets}": true, "{requests}": true,
-		"{seeds}": true},
+		"{seeds}": true, "{model}": true},
 }
 
 // check refuses an entry that could run unpinned code, write outside its folder, outlive its mode or leave a
@@ -191,8 +196,11 @@ func (s *Scanner) check() error {
 	if s.Target != Repo && s.Target != Web {
 		return bad("target must be repo or web")
 	}
-	if !imageRe.MatchString(s.Image) {
-		return bad("image must be pinned as name:tag@sha256:<digest>")
+	if s.Build == nil && !imageRe.MatchString(s.Image) {
+		return bad("image must be pinned as name:tag@sha256:<digest> (or built from a pinned commit)")
+	}
+	if err := s.checkAgent(); err != nil {
+		return err
 	}
 	if !formats[s.Format] {
 		return bad("format %q is not one Securenetes reads", s.Format)

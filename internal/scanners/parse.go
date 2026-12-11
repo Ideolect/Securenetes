@@ -126,6 +126,8 @@ func Parse(format string, raw []byte) ([]Lead, error) {
 		leads, err = parseSqlmap(raw)
 	case Nmap:
 		leads, err = parseNmap(raw)
+	case SwarmJSON:
+		leads, err = parseSwarm(raw)
 	default:
 		return nil, fmt.Errorf("unknown format %q", format)
 	}
