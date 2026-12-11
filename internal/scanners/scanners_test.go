@@ -413,3 +413,57 @@ func TestExecuteInParallel(t *testing.T) {
 		t.Fatalf("findings: %+v", res.Findings)
 	}
 }
+
+// One bug that several scanners report is one finding that names them all: the same advisory in the same file
+// (any line, the id written each scanner's way), or the same hole the mirror proved. Different bugs, and two places
+// one scanner names, stay apart.
+func TestCorrelateFoldsOneBugAcrossScanners(t *testing.T) {
+	in := []rules.Finding{
+		{Source: "trivy", Severity: "high", Title: "trivy: CVE-2019-14234 Django: SQL injection (django 2.2.0)", Resource: "requirements.txt:3", Detail: "reported by trivy; a lead until the mirror proves it"},
+		{Source: "grype", Severity: "critical", Title: "grype: CVE-2019-14234-django django 2.2.0", Resource: "requirements.txt", Detail: "reported by grype; a lead until the mirror proves it"},
+		{Source: "osv-scanner", Severity: "high", Title: "osv-scanner: GHSA-6r97-cj55-9hrq-django SQL injection", Resource: "requirements.txt", Detail: "reported by osv-scanner; a lead until the mirror proves it"},
+		{Source: "osv-scanner", Severity: "medium", Title: "osv-scanner: cve-2019-14234 again", Resource: "requirements.txt:9", Detail: "reported by osv-scanner; a lead until the mirror proves it"},
+		{Source: "trivy", Severity: "high", Title: "trivy: CVE-2019-14234 Django: SQL injection", Resource: "api/requirements.txt:3", Detail: "reported by trivy; a lead until the mirror proves it"},
+		{Source: "semgrep", Severity: "medium", Title: "semgrep: python.django.security.injection.sql raw SQL", Resource: "app/views.py:12", Detail: "reported by semgrep; a lead until the mirror proves it"},
+		{Source: "zap-full", Severity: "high", Title: "zap-full: zap-40018 SQL Injection", Resource: "GET shop (mirror) /?id=1", Detail: ProvenPrefix + "id answered our query (reported by zap-full)"},
+		{Source: "sqlmap", Severity: "critical", Title: "sqlmap: sqli id", Resource: "GET shop (mirror) /?id=1", Detail: ProvenPrefix + "id answered our query (reported by sqlmap)"},
+		{Source: "nuclei-full", Severity: "medium", Title: "nuclei-full: CVE-2021-41773 Apache path traversal", Resource: "shop (mirror) /icons/.%2e/%2e%2e/etc/passwd", Detail: "reported by nuclei-full; a lead until the mirror proves it"},
+		{Source: "nikto", Severity: "high", Title: "nikto: CVE-2021-41773 path traversal", Resource: "shop (mirror) /icons/.%2e/%2e%2e/etc/passwd (+2 more)", Detail: "reported by nikto; a lead until the mirror proves it"},
+	}
+	out := correlate(in)
+	if len(out) != 6 {
+		for _, f := range out {
+			t.Logf("%s | %s | %s", f.Title, f.Resource, f.Detail)
+		}
+		t.Fatalf("want 6 findings, got %d", len(out))
+	}
+	// trivy and grype name the same CVE in requirements.txt: one finding, the most severe kept, both named.
+	// The GHSA id is another advisory id (an alias needs an alias feed), so it stays its own finding.
+	if out[0].Source != "grype" || out[0].Severity != "critical" ||
+		out[0].Detail != "reported by trivy, grype, osv-scanner (3 scanners agree); a lead until the mirror proves it" {
+		t.Fatalf("CVE cluster: %+v", out[0])
+	}
+	if out[1].Source != "osv-scanner" || !strings.HasPrefix(out[1].Title, "osv-scanner: GHSA-") || out[1].Detail != "reported by osv-scanner; a lead until the mirror proves it" {
+		t.Fatalf("GHSA stays apart: %+v", out[1])
+	}
+	if out[2].Resource != "api/requirements.txt:3" || out[3].Source != "semgrep" {
+		t.Fatalf("other file / no advisory folded: %+v %+v", out[2], out[3])
+	}
+	if out[4].Source != "sqlmap" || out[4].Detail != ProvenPrefix+"id answered our query (reported by zap-full, sqlmap)" {
+		t.Fatalf("proven hole: %+v", out[4])
+	}
+	if out[5].Source != "nikto" || !strings.Contains(out[5].Detail, "nuclei-full, nikto (2 scanners agree)") ||
+		!strings.Contains(out[5].Resource, "(+2 more)") {
+		t.Fatalf("web advisory: %+v", out[5])
+	}
+	// one scanner naming one advisory at two lines of one file: two places to fix, never folded
+	two := []rules.Finding{in[0], in[0]}
+	two[1].Resource = "requirements.txt:7"
+	if got := correlate(two); len(got) != 2 {
+		t.Fatalf("one scanner's two places folded: %+v", got)
+	}
+	// nothing to fold: the same findings come back in the same order
+	if got := correlate(in[5:6]); len(got) != 1 || got[0] != in[5] {
+		t.Fatalf("lone finding changed: %+v", got)
+	}
+}
