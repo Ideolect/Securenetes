@@ -9,7 +9,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -171,7 +170,6 @@ func cmdSweep(c *ctx, args []string) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	sort.SliceStable(res.Findings, func(i, j int) bool { return sevRank(res.Findings[i].Severity) > sevRank(res.Findings[j].Severity) })
 
 	md := sweepMarkdown(res)
 	if p := o.str("out"); p != "" {
@@ -216,6 +214,7 @@ func runSweep(c *ctx, cat *scanners.Catalog, plan scanners.Plan, apps []webApp, 
 			"docker is not available")
 	}
 	plan.Docker = m.Command()
+	freshKEV(c) // the scanners' CVE leads: which of them attackers use decides what is proved and shown first
 	if fit, mem := scanners.FitParallel(plan.Docker, plan.Parallel); fit < plan.Parallel {
 		fmt.Fprintf(c.stderr, "--parallel %d: this Docker host has %.1f GiB of memory and each scanner may use %d GiB, so %d run "+
 			"at once (more would starve each other and crash); a bigger host runs more\n", plan.Parallel, float64(mem)/(1<<30),
@@ -257,6 +256,8 @@ func runSweep(c *ctx, cat *scanners.Catalog, plan scanners.Plan, apps []webApp, 
 		return nil, refuse("check the app list.", err.Error())
 	}
 	res.Took = time.Since(start) - res.HealTook // the check: rebuilding the apps in the mirror included, the heal not
+	rules.MarkExploited(res.Findings)           // what attackers do with each lead's CVE (CISA KEV, FIRST EPSS) puts it first
+	rules.SortByPriority(res.Findings)
 	return res, nil
 }
 
@@ -264,15 +265,6 @@ func randToken() string {
 	b := make([]byte, 8)
 	_, _ = crand.Read(b)
 	return hex.EncodeToString(b)
-}
-
-func sevRank(s string) int {
-	for i, l := range levels {
-		if l == s {
-			return i
-		}
-	}
-	return -1
 }
 
 // sweepMarkdown is the report: solution first, then what each scanner did, then every lead.
@@ -409,11 +401,20 @@ func sweepMarkdown(r *scanners.Result) string {
 	}
 	if len(r.Findings) > 0 {
 		esc := strings.NewReplacer("|", "/", "\n", " ")
+		title := func(f rules.Finding) string { // a lead whose CVE attackers use says so where it is named
+			if w := f.InTheWild(); w != "" {
+				if f.Exploited {
+					return "**" + esc.Replace(w) + "**: " + esc.Replace(f.Title)
+				}
+				return esc.Replace(f.Title) + " (" + esc.Replace(w) + ")"
+			}
+			return esc.Replace(f.Title)
+		}
 		if proven > 0 {
 			b.WriteString("\n### Proven on the mirror\n\n| Severity | Bug | Where | Proof | Fix |\n|---|---|---|---|---|\n")
 			for _, f := range r.Findings {
 				if ev, ok := strings.CutPrefix(f.Detail, scanners.ProvenPrefix); ok {
-					fmt.Fprintf(&b, "| %s | %s | %s | %s | %s |\n", f.Severity, esc.Replace(f.Title), esc.Replace(f.Resource),
+					fmt.Fprintf(&b, "| %s | %s | %s | %s | %s |\n", f.Severity, title(f), esc.Replace(f.Resource),
 						esc.Replace(ev), esc.Replace(f.Solution))
 				}
 			}
@@ -422,7 +423,7 @@ func sweepMarkdown(r *scanners.Result) string {
 			b.WriteString("\n### Leads\n\n| Severity | Lead | Where | Fix |\n|---|---|---|---|\n")
 			for _, f := range r.Findings {
 				if !strings.HasPrefix(f.Detail, scanners.ProvenPrefix) {
-					fmt.Fprintf(&b, "| %s | %s | %s | %s |\n", f.Severity, esc.Replace(f.Title), esc.Replace(f.Resource), esc.Replace(f.Solution))
+					fmt.Fprintf(&b, "| %s | %s | %s | %s |\n", f.Severity, title(f), esc.Replace(f.Resource), esc.Replace(f.Solution))
 				}
 			}
 		}

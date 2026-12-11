@@ -25,6 +25,7 @@ import (
 
 	"github.com/BurntSushi/toml"
 
+	"github.com/mzpworkspace/securenetes/internal/exploited"
 	"github.com/mzpworkspace/securenetes/internal/rules"
 )
 
@@ -615,10 +616,30 @@ func Scan(paths []string, lookup Lookup, warn io.Writer) ([]rules.Finding, []Pac
 				sev = a.Severity
 			}
 		}
-		worst := append([]Advisory{}, advs...)
-		sort.SliceStable(worst, func(i, j int) bool {
-			return rules.SeverityOrder[worst[i].Severity] > rules.SeverityOrder[worst[j].Severity]
+		// the advisories attackers use come first (CISA KEV, then EPSS), then the most severe: they are the ones named
+		marks := make([]exploited.Mark, len(advs))
+		inWild := 0
+		for i, a := range advs {
+			marks[i], _ = exploited.Best(append([]string{a.ID}, a.Aliases...)...) // ok=false leaves the zero mark
+			if marks[i].KEV {
+				inWild++
+			}
+		}
+		idx := make([]int, len(advs))
+		for i := range idx {
+			idx[i] = i
+		}
+		sort.SliceStable(idx, func(i, j int) bool {
+			a, b := marks[idx[i]], marks[idx[j]]
+			if a.Above(b) || b.Above(a) {
+				return a.Above(b)
+			}
+			return rules.SeverityOrder[advs[idx[i]].Severity] > rules.SeverityOrder[advs[idx[j]].Severity]
 		})
+		worst := make([]Advisory, len(idx))
+		for i, k := range idx {
+			worst[i] = advs[k]
+		}
 		if len(worst) > 3 {
 			worst = worst[:3]
 		}
@@ -634,14 +655,18 @@ func Scan(paths []string, lookup Lookup, warn io.Writer) ([]rules.Finding, []Pac
 			more = ", ..."
 		}
 		detail := fmt.Sprintf("%d known vulnerabilit%s (%s%s): %s", len(advs), plural, strings.Join(names, ", "), more, worst[0].Summary)
+		if inWild > 0 && len(advs) > 1 { // which one is named on the finding itself; here, how many of them
+			detail = fmt.Sprintf("%d exploited in the wild (CISA KEV); %s", inWild, detail)
+		}
 		out = append(out, rules.Finding{RuleID: "DEP001", Title: "Vulnerable dependency", Severity: sev,
 			Resource: fmt.Sprintf("%s:%s@%s", p.Ecosystem, p.Name, p.Version), Detail: detail,
 			Fixable: AutoFixable(p, to), Solution: HowToFix(p, to), Source: p.Source})
 	}
+	rules.MarkExploited(out)
 	sort.SliceStable(out, func(i, j int) bool {
 		a, b := out[i], out[j]
-		if rules.SeverityOrder[a.Severity] != rules.SeverityOrder[b.Severity] {
-			return rules.SeverityOrder[a.Severity] > rules.SeverityOrder[b.Severity]
+		if rules.Before(a, b) || rules.Before(b, a) {
+			return rules.Before(a, b)
 		}
 		return a.Resource < b.Resource
 	})

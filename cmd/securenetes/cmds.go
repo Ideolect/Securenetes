@@ -60,12 +60,15 @@ func cmdScan(c *ctx, args []string) (int, error) {
 			return 0, refuse("install Trivy (https://trivy.dev) or drop --cve.", "--cve needs the trivy binary on PATH.")
 		}
 		images.Use(images.Trivy)
+		freshKEV(c) // image CVEs: which of them attackers use
 	}
 	docs, err := c.loadDocs(o.pos)
 	if err != nil {
 		return 0, err
 	}
 	found := rules.Scan(docs, nil)
+	rules.MarkExploited(found)
+	rules.ExploitedFirst(found)
 	paths := graph.AttackPaths(graph.Build(docs), 50)
 	if o.b["json"] {
 		jsonOut(c.stdout, map[string]any{"findings": nonNil(found), "attack_paths": nonNil(paths), "objects": len(docs)})
@@ -353,6 +356,8 @@ func cmdDeps(c *ctx, args []string) (int, error) {
 	lookup := deps.Lookup(deps.OSV)
 	if o.b["offline"] {
 		lookup = deps.Offline
+	} else {
+		freshKEV(c)
 	}
 	found, pkgs, hits := deps.Scan(o.pos, lookup, c.stderr)
 	if o.b["offline"] {
@@ -394,6 +399,9 @@ func cmdReport(c *ctx, args []string) (int, error) {
 	}
 	if len(o.l["k8s"])+len(o.l["cicd"])+len(o.l["deps"])+len(o.l["hosts"])+len(o.l["aws"]) == 0 {
 		return 0, refuse("pass --k8s, --cicd, --deps, --hosts and/or --aws PATH.", "nothing to report on.")
+	}
+	if len(o.l["deps"]) > 0 { // the advisories are looked up online: so are what attackers use
+		freshKEV(c)
 	}
 	md, found, err := report.Build(report.Options{K8s: o.l["k8s"], CICD: o.l["cicd"], Deps: o.l["deps"],
 		Hosts: o.l["hosts"], AWS: o.l["aws"],

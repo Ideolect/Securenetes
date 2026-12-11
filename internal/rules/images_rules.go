@@ -5,6 +5,7 @@ package rules
 import (
 	"fmt"
 
+	"github.com/mzpworkspace/securenetes/internal/exploited"
 	"github.com/mzpworkspace/securenetes/internal/images"
 	"github.com/mzpworkspace/securenetes/internal/k8s"
 )
@@ -27,12 +28,30 @@ func cveCheck(d k8s.Doc, _ []k8s.Doc) []string {
 			}
 		}
 		if len(bad) > 0 {
-			fixed := ""
-			if bad[0].Fixed != "" {
-				fixed = ", fixed in " + bad[0].Fixed
+			// the CVE named is the one attackers use most (CISA KEV, then EPSS); the scanner's order otherwise
+			marks := make([]exploited.Mark, len(bad))
+			inWild := 0
+			for i, v := range bad {
+				marks[i], _ = exploited.Lookup(v.ID) // ok=false leaves the zero mark
+				if marks[i].KEV {
+					inWild++
+				}
 			}
-			hits = append(hits, fmt.Sprintf("image '%s' has %d critical/high CVEs (e.g. %s in %s%s)", img, len(bad),
-				bad[0].ID, bad[0].Pkg, fixed))
+			first := 0
+			for i := range bad {
+				if marks[i].Above(marks[first]) {
+					first = i
+				}
+			}
+			fixed, wild := "", ""
+			if bad[first].Fixed != "" {
+				fixed = ", fixed in " + bad[first].Fixed
+			}
+			if inWild > 0 && len(bad) > 1 { // which one is named on the finding itself; here, how many of them
+				wild = fmt.Sprintf(", %d exploited in the wild (CISA KEV)", inWild)
+			}
+			hits = append(hits, fmt.Sprintf("image '%s' has %d critical/high CVEs%s (e.g. %s in %s%s)", img, len(bad), wild,
+				bad[first].ID, bad[first].Pkg, fixed))
 		}
 	}
 	return hits

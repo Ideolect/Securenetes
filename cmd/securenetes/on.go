@@ -139,6 +139,9 @@ func cmdMode(c *ctx, mode string, args []string, lockGiven bool) (int, error) {
 func onLoop(c *ctx, o opts, lockGiven bool) onResult {
 	roots, out := o.pos, o.str("out")
 	po := pack.Opts{Online: o.b["online"], Warn: c.stderr}
+	if po.Online {
+		freshKEV(c) // dependency CVEs are looked up online: so is which of them attackers use
+	}
 	r := onResult{Plan: c.ent.Plan, Packs: map[string]map[string]any{}}
 
 	// 1 ANALYZE + 2 SELECT: every pack says from the files whether it fits

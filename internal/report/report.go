@@ -10,6 +10,7 @@ import (
 	"github.com/mzpworkspace/securenetes/internal/aws"
 	"github.com/mzpworkspace/securenetes/internal/cicd"
 	"github.com/mzpworkspace/securenetes/internal/deps"
+	"github.com/mzpworkspace/securenetes/internal/exploited"
 	"github.com/mzpworkspace/securenetes/internal/graph"
 	"github.com/mzpworkspace/securenetes/internal/host"
 	"github.com/mzpworkspace/securenetes/internal/k8s"
@@ -27,8 +28,15 @@ func rows(fs []rules.Finding, limit int) []string {
 		if i == limit {
 			break
 		}
+		problem := f.Detail
+		if w := f.InTheWild(); w != "" {
+			if f.Exploited {
+				w = "**" + w + "**"
+			}
+			problem = w + ". " + problem
+		}
 		out = append(out, fmt.Sprintf("| %s | %s | `%s` | %s | %s |", icon[f.Severity], f.RuleID,
-			strings.ReplaceAll(f.Resource, "|", "/"), f.Solution, f.Detail))
+			strings.ReplaceAll(f.Resource, "|", "/"), f.Solution, problem))
 	}
 	if len(fs) > limit {
 		out = append(out, fmt.Sprintf("\n_…and %d more (see the job log / artifact)._", len(fs)-limit))
@@ -90,12 +98,16 @@ func Build(o Options) (string, []rules.Finding, error) {
 			return "", nil, err
 		}
 	}
+	for _, fs := range [][]rules.Finding{k8sF, ciF, depF, hostF, awsF} { // each section, as it is shown
+		rules.MarkExploited(fs)
+		rules.ExploitedFirst(fs)
+	}
 	all := append(append(append([]rules.Finding{}, k8sF...), ciF...), depF...)
 	all = append(append(all, hostF...), awsF...)
 	sort.SliceStable(all, func(i, j int) bool {
 		a, b := all[i], all[j]
-		if rules.SeverityOrder[a.Severity] != rules.SeverityOrder[b.Severity] {
-			return rules.SeverityOrder[a.Severity] > rules.SeverityOrder[b.Severity]
+		if rules.Before(a, b) || rules.Before(b, a) {
+			return rules.Before(a, b)
 		}
 		return a.RuleID < b.RuleID
 	})
@@ -107,7 +119,7 @@ func Build(o Options) (string, []rules.Finding, error) {
 		lines = append(lines, "✅ No holes found in the scanned "+what+".")
 		return strings.Join(lines, "\n") + "\n", all, nil
 	}
-	fixable, severe := 0, 0
+	fixable, severe, wild, cves := 0, 0, 0, false
 	for _, f := range all {
 		if f.Fixable {
 			fixable++
@@ -115,9 +127,20 @@ func Build(o Options) (string, []rules.Finding, error) {
 		if f.Severity == "critical" || f.Severity == "high" {
 			severe++
 		}
+		if f.Exploited {
+			wild++
+		}
+		cves = cves || len(exploited.IDs(f.Title+" "+f.Resource+" "+f.Detail)) > 0
 	}
 	lines = append(lines, fmt.Sprintf("**%d holes** (%d critical/high). **%d can be fixed automatically** with "+
 		"`securenetes fix` / `securenetes cicd --fix`.", len(all), severe, fixable))
+	if wild > 0 {
+		verb := "are"
+		if wild == 1 {
+			verb = "is"
+		}
+		lines = append(lines, fmt.Sprintf("**%d %s exploited in the wild** (CISA KEV): fix first, at the top.", wild, verb))
+	}
 	if choke != nil && o.WithPaths {
 		lines = append(lines, "", fmt.Sprintf("### Solution first: %d fix(es) close all %d attack paths", len(choke.Actions), choke.Paths))
 		for i, a := range choke.Actions {
@@ -146,6 +169,9 @@ func Build(o Options) (string, []rules.Finding, error) {
 	}
 	if len(awsF) > 0 {
 		lines = append(append(lines, "", fmt.Sprintf("### AWS (%d)", len(awsF))), rows(awsF, o.Limit)...)
+	}
+	if st := exploited.Status(); cves && st != "" {
+		lines = append(lines, "", "<sub>"+st+".</sub>")
 	}
 	lines = append(lines, "", "<sub>Holes that a fix closed are locked: if they come back, this check fails.</sub>")
 	return strings.Join(lines, "\n") + "\n", all, nil
