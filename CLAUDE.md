@@ -78,7 +78,9 @@ Do not ask him to repeat these points.
   email; checkout and UPI answer 410), the team and the certificate need no payment. Securenetes AI stays at
   Free's budget (0): the AI hunters run on the AI the user connects. MCP stays Free **and limited**
   (`license.Limited`). The plans below stay in the code, unsold; switching `OpenAccess` off brings them back.
-- Licence: **GNU AGPL-3.0-only** (LICENSE); contributors sign the CLA.
+- **Non-profit, fully public, Apache-2.0** (LICENSE, NOTICE; the founder's decision, Dec 2026): Securenetes is the
+  software every company should use, so anyone may use, change and ship it. Contributions come in under Apache-2.0
+  (CLA.md). No new code may add a paid-only path while this holds.
 
 - Free = the whole loop once on the company's machine (holes in detail, heal, mirror proof, apply, report); never metered.
 - Starter ₹4,999 / Pro ₹10,999 / Enterprise ₹29,999 per month; yearly is always 20% off 12 months. A plan keeps
@@ -94,8 +96,8 @@ Do not ask him to repeat these points.
   `/app` (`billing/team.go`, `internal/dash`) fed by `report --push` (findings + graph only); seats/history by plan. Launch
   (`SN_LAUNCH_UNTIL`): every sign-up in the window gets Pro free for 30 days, no card, $5 AI, no grace, then Free.
 - Sharing (`billing referral`): when a shared company joins the sharer gets +50% capacity for its period, when it buys
-  any plan +15 days (once each); a self sign-up joins at its first payment; the shared gets nothing. 80% of yearly net
-  profit goes to public benefit.
+  any plan +15 days (once each); a self sign-up joins at its first payment; the shared gets nothing. (Non-profit now: nothing
+  is sold, so there is no profit to share.)
 
 ## Working rules
 
