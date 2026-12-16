@@ -131,11 +131,15 @@ func TestOpenReleasePagesShowNoPlansOrPrices(t *testing.T) {
 	open(t)
 	home, pay := get("/"), get("/pay")
 	for name, page := range map[string]string{"home": home, "pay": pay} {
-		for _, bad := range []string{"Choose a plan", "₹", "Starter", "Enterprise", "Yearly billing", "Every paid plan", "subscribed"} {
+		for _, bad := range []string{"Choose a plan", "₹", "Starter", "Enterprise", "Yearly billing", "Every paid plan", "subscribed",
+			"net profit"} {
 			if strings.Contains(page, bad) {
 				t.Errorf("%s page in the free release still says %q", name, bad)
 			}
 		}
+	}
+	if !strings.Contains(home, "Apache License 2.0") || !strings.Contains(pay, "Apache License 2.0") {
+		t.Fatal("the free pages must say it is non-profit, under Apache 2.0")
 	}
 	if !strings.Contains(home, "Free for everyone") || !strings.Contains(pay, "Sign in with email") ||
 		!strings.Contains(pay, "/app/login/email") {

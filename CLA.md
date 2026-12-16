@@ -8,13 +8,12 @@ form the owner sends you).
 owner of Securenetes. "Contribution" means any code, rule, documentation or
 other material you submit to the Securenetes repository.
 
-1. **Rights you give.** You grant the Owner a perpetual, worldwide,
-   non-exclusive, royalty-free, irrevocable licence to use, copy, modify,
-   sublicense, distribute, sell and relicense your Contribution, under any
-   licence, including proprietary and commercial licences.
-2. **Patents.** You grant the Owner and every user of Securenetes a perpetual,
-   worldwide, royalty-free, irrevocable patent licence for any patent claims
-   you own that your Contribution would infringe.
+1. **Same licence in as out.** Your Contribution is licensed to everyone under
+   the Apache License, Version 2.0 (LICENSE), the same licence as Securenetes,
+   as Section 5 of that licence says. Securenetes is non-profit and free for
+   everyone; nobody gets your Contribution under a closed licence.
+2. **Patents.** You give every user of Securenetes the patent licence in
+   Section 3 of the Apache License 2.0 for your Contribution.
 3. **Your right to give it.** You confirm the Contribution is your own work,
    or you have the right to submit it, and that it does not include anyone
    else's code or secrets without permission. If your employer has rights in

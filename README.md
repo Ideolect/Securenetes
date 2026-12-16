@@ -2,13 +2,13 @@
 
 ![build](https://github.com/mzpworkspace/securenetes/actions/workflows/securenetes.yml/badge.svg)
 ![go](https://img.shields.io/badge/go-1.24-00ADD8)
-![licence](https://img.shields.io/badge/licence-AGPL--3.0-blue)
+![licence](https://img.shields.io/badge/licence-Apache--2.0-blue)
 
 **One plugin that finds every hole in your infra, proves the fix on a duplicate, heals it and locks it.**
 Every finding leads with its **solution**.
 
-> **Free for everyone right now:** every feature, no limits, nothing to pay (`plans.OpenAccess` in
-> `internal/plans`). The plan, payment and invoice parts below are kept in the code, unsold, for later. The AI
+> **Non-profit and free for everyone, under Apache 2.0:** every feature, no limits, nothing to pay
+> (`plans.OpenAccess` in `internal/plans`). The plan, payment and invoice parts below are kept in the code, unsold, for later. The AI
 > hunters run on the AI you connect with `securenetes ai connect`.
 
 Attack → defence → heal: map the infra as a graph, find the attack paths, pick the fewest fixes that cut them
@@ -287,9 +287,9 @@ cd web && npm run build
 
 ## Licence
 
-Securenetes is free software under the **GNU Affero General Public License v3.0** (`AGPL-3.0-only`). See
-[LICENSE](LICENSE). If you run a changed Securenetes as a network service, the AGPL asks you to offer your users
-its source. Contributors agree to the [CLA](CLA.md).
+Securenetes is **non-profit and free for everyone**, under the **Apache License 2.0** (`Apache-2.0`). See
+[LICENSE](LICENSE) and [NOTICE](NOTICE). Any company may use, change and ship it, including commercially; keep the
+licence and notice. Contributions come in under the same licence ([CLA](CLA.md)).
 
 Use Securenetes only on systems you own or are allowed to test.
 
