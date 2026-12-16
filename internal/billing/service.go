@@ -113,6 +113,7 @@ type Options struct {
 	AI        *AI        // Securenetes AI gateway; nil = off
 	Launch    int64      // launch offer runs until this time (unix); 0 = off
 	Seller    *Seller    // issues a GST tax invoice for every payment; nil = no invoices
+	Mail      Mailer     // sends sign-in codes; nil = sign-in by email is off
 }
 
 // Service is the billing logic.
@@ -126,6 +127,7 @@ type Service struct {
 	testPlan  bool
 	launch    int64
 	seller    *Seller
+	mail      Mailer
 	Now       func() int64
 }
 
@@ -149,7 +151,7 @@ func Open(path string, signer *license.Signer, o Options) (*Service, error) {
 	if err != nil {
 		return nil, err
 	}
-	if _, err := db.Exec(schema + ";" + certSchema + ";" + aiSchema + ";" + teamSchema + ";" + invoiceSchema); err != nil {
+	if _, err := db.Exec(schema + ";" + certSchema + ";" + aiSchema + ";" + teamSchema + ";" + invoiceSchema + ";" + loginSchema); err != nil {
 		db.Close()
 		return nil, err
 	}
@@ -160,7 +162,7 @@ func Open(path string, signer *license.Signer, o Options) (*Service, error) {
 		}
 	}
 	s := &Service{db: db, signer: signer, providers: map[string]Provider{}, upi: o.UPI,
-		publicURL: strings.TrimRight(o.PublicURL, "/"), testPlan: o.TestPlan, launch: o.Launch, ai: o.AI, seller: o.Seller, Now: func() int64 { return time.Now().Unix() }}
+		publicURL: strings.TrimRight(o.PublicURL, "/"), testPlan: o.TestPlan, launch: o.Launch, ai: o.AI, seller: o.Seller, mail: o.Mail, Now: func() int64 { return time.Now().Unix() }}
 	for _, p := range o.Providers {
 		if p.Name() == "upi" || p.Name() == "manual" {
 			return nil, errors.New("provider name is reserved")
@@ -333,10 +335,16 @@ func (s *Service) Methods() []map[string]any {
 }
 
 // Sold reports whether a plan is on sale on this server.
-func (s *Service) Sold(p plans.Plan) bool { return len(p.Prices) > 0 && (!p.Hidden || s.testPlan) }
+func (s *Service) Sold(p plans.Plan) bool {
+	return !plans.OpenAccess && len(p.Prices) > 0 && (!p.Hidden || s.testPlan)
+}
 
 // PublicPlans is the plan list for /v1/plans.
 func (s *Service) PublicPlans() []plans.Plan {
+	if plans.OpenAccess { // nothing is sold: the one plan is Free, with everything in it
+		p, _ := plans.Effective("free")
+		return []plans.Plan{p}
+	}
 	var out []plans.Plan
 	for _, id := range plans.Order {
 		if p := plans.Plans[id]; !p.Hidden || s.testPlan {
@@ -390,6 +398,9 @@ func (u *UPI) URI(amount int64, note string) string {
 
 // StartCheckout creates an order with a provider; the amount comes from plans, never from the client.
 func (s *Service) StartCheckout(tenantID, planID, cycle, method string) (Checkout, error) {
+	if plans.OpenAccess {
+		return Checkout{}, errFreeForAll
+	}
 	if method == "" {
 		method = "razorpay"
 	}
@@ -576,6 +587,9 @@ var utrRe = regexp.MustCompile(`^[0-9]{12}$`)
 
 // ClaimUPI: the customer says they paid an order by UPI and gives the 12-digit UTR. Nothing unlocks yet.
 func (s *Service) ClaimUPI(tenantID, orderID, utr string) error {
+	if plans.OpenAccess {
+		return errFreeForAll
+	}
 	utr = strings.TrimSpace(utr)
 	if !utrRe.MatchString(utr) {
 		return bad(400, "UTR / UPI reference is the 12-digit number in your UPI app's payment details")

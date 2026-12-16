@@ -62,7 +62,7 @@ func seatJSON(svc *Service, s Seat) map[string]any {
 	return map[string]any{"company": t.Name, "who": s.Name, "role": s.Role, "status": svc.Status(t),
 		"limits": map[string]int{"members": lim("max_members"), "history_days": lim("history_days"),
 			"repos": lim("max_repos"), "clusters": lim("max_clusters")},
-		"pay": "/pay", "plans": plans.Order}
+		"pay": "/pay", "plans": plans.Order, "open": plans.OpenAccess}
 }
 
 // dashRoute serves /app: the pages, sign-in, and the dashboard API (/app/api/...).
@@ -87,6 +87,31 @@ func dashRoute(svc *Service, logins *limiter, w http.ResponseWriter, r *http.Req
 			return nil, 0, err
 		}
 		sid, seat, err := svc.SignIn(str(b, "secret", ""))
+		if err != nil {
+			return nil, 0, err
+		}
+		http.SetCookie(w, &http.Cookie{Name: cookieName, Value: sid, Path: "/", MaxAge: SessionTTL, Secure: true,
+			HttpOnly: true, SameSite: http.SameSiteStrictMode})
+		return seatJSON(svc, seat), 200, nil
+	case (path == "/app/login/email" || path == "/app/login/code") && r.Method == http.MethodPost:
+		if err := sameOrigin(r); err != nil {
+			return nil, 0, err
+		}
+		if !logins.allow(clientIP(r)) {
+			return nil, 0, bad(429, "too many sign-in tries from here; wait a few minutes")
+		}
+		b, err := object(r)
+		if err != nil {
+			return nil, 0, err
+		}
+		if path == "/app/login/email" {
+			if err := svc.LoginStart(str(b, "email", "")); err != nil {
+				return nil, 0, err
+			}
+			return map[string]string{"note": "if a company key was made with this email, a 6-digit code is on its " +
+				"way; it works for 10 minutes"}, 200, nil
+		}
+		sid, seat, err := svc.LoginVerify(str(b, "email", ""), str(b, "code", ""))
 		if err != nil {
 			return nil, 0, err
 		}
@@ -128,6 +153,13 @@ func dashRoute(svc *Service, logins *limiter, w http.ResponseWriter, r *http.Req
 			m, tok, err := svc.Invite(seat, str(b, "name", ""), str(b, "email", ""), str(b, "role", RoleViewer))
 			return map[string]any{"member": m, "token": tok,
 				"note": "give this token to " + m.Name + " privately; it is shown once"}, 201, err
+		case "/app/api/key/rotate":
+			if seat.Role != RoleOwner {
+				return nil, 0, bad(403, "only the owner can make a new company key")
+			}
+			k, err := svc.RotateKey(tid)
+			return map[string]string{"key": k, "note": "the old key stopped now; put this one in `securenetes " +
+				"license login` and in CI (SECURENETES_API_KEY). It is shown once"}, 201, err
 		case "/app/api/team/remove":
 			return map[string]bool{"ok": true}, 200, svc.RemoveMember(seat, str(b, "id", ""))
 		case "/app/api/billing":

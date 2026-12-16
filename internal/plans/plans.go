@@ -24,6 +24,28 @@ var Features = []string{"scan", "viz", "json", "intel", "switch", "fix", "lock",
 // FreeFeatures are Free's share of Features (the licence package grants the same without a licence).
 var FreeFeatures = []string{"scan", "viz", "json", "intel", "switch", "chokepoints", "fix", "mirror"}
 
+// OpenAccess is the founder's decision (Dec 2026): until Securenetes is well known, everyone gets every feature
+// with no limits, and no plan is sold. The plans stay in this file, unsold, so switching this off brings them back
+// unchanged. Securenetes AI (paid from Securenetes' own model budget) stays at Free's budget; anyone can connect
+// their own AI with `securenetes ai connect`. Tests switch it off to check plan behaviour.
+var OpenAccess = true
+
+// Effective is the plan a tenant on id really gets now: under OpenAccess, Free has every feature and every limit
+// is 0 (unlimited). Paid plans are returned as they are.
+func Effective(id string) (Plan, error) {
+	p, err := Get(id)
+	if err != nil || id != "free" || !OpenAccess {
+		return p, err
+	}
+	p.Features = append([]string(nil), Features...)
+	open := map[string]int{}
+	for k := range p.Limits {
+		open[k] = 0
+	}
+	p.Limits = open
+	return p, nil
+}
+
 // Cycles: days of access one payment buys. "day" is used only by the test plan.
 var Cycles = map[string]int{"monthly": 30, "yearly": 365, "day": 1}
 

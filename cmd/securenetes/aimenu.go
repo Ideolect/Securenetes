@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/mzpworkspace/securenetes/internal/aikey"
+	"github.com/mzpworkspace/securenetes/internal/plans"
 )
 
 // A chat subscription (Claude Pro/Max/Team/Enterprise, a ChatGPT plan) is signed in only inside its maker's own
@@ -147,7 +148,7 @@ func aiConnect(c *ctx, name, with string) (int, error) {
 		names := []string{"claude", "chatgpt", "gemini", "deepseek", "securenetes"}
 		i, err := choose(c, in, "Which AI should Securenetes think with?", []string{
 			"Claude (Opus 5.5)  recommended", "ChatGPT (GPT-5.5)", "Gemini", "DeepSeek",
-			"Securenetes AI (part of every paid plan)"})
+			aiMenuSecurenetes()})
 		if err != nil {
 			return 0, err
 		}
@@ -168,7 +169,7 @@ func aiConnect(c *ctx, name, with string) (int, error) {
 			i, err := choose(c, in, "How do you want to connect "+s.Label+"?", []string{
 				app.Plan + ": sign in inside " + app.Label + "; Securenetes joins it as tools",
 				s.Label + " API key (" + s.Get + "): the AI hunters in deep and ultra use it directly",
-				"Securenetes AI: part of every paid plan, nothing else to connect"})
+				"Securenetes AI: " + aiPlanNote()})
 			if err != nil {
 				return 0, err
 			}
@@ -284,4 +285,15 @@ func aiDisconnectApp(c *ctx, n string) (int, error) {
 	}
 	fmt.Fprintf(c.stdout, "Securenetes taken out of %s (your sign-in there is untouched)\n", app.Label)
 	return exitOK, nil
+}
+
+// aiMenuSecurenetes is the menu line for Securenetes' own AI.
+func aiMenuSecurenetes() string { return "Securenetes AI (" + aiPlanNote() + ")" }
+
+// aiPlanNote: Securenetes' own AI is part of every paid plan, and not part of the free release.
+func aiPlanNote() string {
+	if plans.OpenAccess {
+		return securenetesAI
+	}
+	return "part of every paid plan, nothing else to connect"
 }

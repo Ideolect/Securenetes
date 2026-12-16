@@ -59,8 +59,33 @@ type Entitlement struct {
 // Allows reports whether a feature is in the plan.
 func (e Entitlement) Allows(f string) bool { return e.Features[f] }
 
-// Free is the Free plan.
+// Free is the Free plan. Under plans.OpenAccess it has every feature and no limits (the founder's decision while
+// Securenetes becomes known); otherwise it is Limited.
 func Free(problem string) Entitlement {
+	if !plans.OpenAccess {
+		return Limited(problem)
+	}
+	p, err := plans.Effective("free")
+	if err != nil { // the free plan is defined in code: this cannot fail unless the code is broken
+		return Limited(problem)
+	}
+	f := map[string]bool{}
+	for _, x := range p.Features {
+		f[x] = true
+	}
+	l := map[string]int{}
+	for k := range FreeLimits {
+		l[k] = 0
+	}
+	for k, v := range p.Limits {
+		l[k] = v
+	}
+	return Entitlement{Plan: "free", Features: f, Limits: l, Problem: problem}
+}
+
+// Limited is the limited Free share: FreeFeatures and FreeLimits. The MCP group always runs on it, whatever the
+// machine holds and whether or not everything is open: MCP stays the open door, Free and limited.
+func Limited(problem string) Entitlement {
 	f := map[string]bool{}
 	for _, x := range FreeFeatures {
 		f[x] = true

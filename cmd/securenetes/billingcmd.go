@@ -70,6 +70,14 @@ func billingService() (*billing.Service, error) {
 		}
 		opts.Launch = until
 	}
+	if addr := os.Getenv("SN_SMTP_ADDR"); addr != "" {
+		m, err := billing.NewSMTP(addr, os.Getenv("SN_SMTP_USER"), os.Getenv("SN_SMTP_PASS"), os.Getenv("SN_SMTP_FROM"))
+		if err != nil {
+			return nil, refuse("set SN_SMTP_ADDR (host:587), SN_SMTP_FROM, and SN_SMTP_USER with SN_SMTP_PASS, for sign-in "+
+				"codes by email (Amazon SES SMTP works).", err.Error())
+		}
+		opts.Mail = m
+	}
 	if id := os.Getenv("RAZORPAY_KEY_ID"); id != "" {
 		rp, err := billing.NewRazorpay(id, os.Getenv("RAZORPAY_KEY_SECRET"), os.Getenv("RAZORPAY_WEBHOOK_SECRET"))
 		if err != nil {

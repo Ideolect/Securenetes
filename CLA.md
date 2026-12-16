@@ -21,11 +21,9 @@ other material you submit to the Securenetes repository.
    your work, you confirm they have allowed this Contribution.
 4. **No payment, no obligation.** You receive no payment for a Contribution
    unless agreed in writing. The Owner does not have to use or merge it.
-5. **Confidentiality.** The repository is private. You will not share its code
-   outside the people the Owner has invited.
-6. **Credit.** The Owner may credit you by name or handle in release notes,
+5. **Credit.** The Owner may credit you by name or handle in release notes,
    unless you ask not to be named.
-7. **No warranty.** Contributions are given "as is", without warranty.
+6. **No warranty.** Contributions are given "as is", without warranty.
 
 ---
 

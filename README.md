@@ -2,10 +2,14 @@
 
 ![build](https://github.com/mzpworkspace/securenetes/actions/workflows/securenetes.yml/badge.svg)
 ![go](https://img.shields.io/badge/go-1.24-00ADD8)
-![licence](https://img.shields.io/badge/licence-proprietary-lightgrey)
+![licence](https://img.shields.io/badge/licence-AGPL--3.0-blue)
 
 **One plugin that finds every hole in your infra, proves the fix on a duplicate, heals it and locks it.**
 Every finding leads with its **solution**.
+
+> **Free for everyone right now:** every feature, no limits, nothing to pay (`plans.OpenAccess` in
+> `internal/plans`). The plan, payment and invoice parts below are kept in the code, unsold, for later. The AI
+> hunters run on the AI you connect with `securenetes ai connect`.
 
 Attack → defence → heal: map the infra as a graph, find the attack paths, pick the fewest fixes that cut them
 all (choke points), heal a copy, test attack and heal on a mirror (a real Kubernetes API server and real
@@ -141,6 +145,11 @@ securenetes license status    # plan, days left, and a reminder from 3 days befo
 
 In CI, set the secret `SECURENETES_API_KEY` (the guard's `.securenetes/guard.sh` pulls a fresh licence with it).
 
+**Already have a key, lost it, or on a new machine?** On the pay page choose **Sign in with email**: a 6-digit
+code goes to the email the key was made with (works once, for 10 minutes, 5 tries; at most 5 codes an hour). It
+opens the dashboard, where the owner can **make a new company key** (the old one stops at once). The page answers
+the same whether or not an email has a key. The billing server needs `SN_SMTP_*` for this (Amazon SES SMTP works).
+
 ### Team dashboard
 
 `https://securenetes.storive.in/app`: sign in with the company key (owner) or a team token (`snm_…`) the owner or an
@@ -178,6 +187,7 @@ page runs only its own scripts.
 | `SECURENETES_API_KEY` + `SECURENETES_BILLING_URL` | `hunt`, `on` | Securenetes AI: the hunters reach the model through the Securenetes gateway, inside the plan's monthly AI budget (Starter $10, Pro $22, Enterprise $60 of model cost); when it is used up they stop with an upgrade message, never a weaker model |
 | `SN_AI_USD_PER_MTOK_IN`, `SN_AI_USD_PER_MTOK_OUT` | `billing serve` | the gateway's model prices (default Claude Opus 5.5: $4 / $20); the gateway is on when the billing server has an Anthropic or Bedrock key |
 | `SN_SIGNING_KEY`, `SN_SIGNING_KID`, `SN_ADMIN_TOKEN`, `SN_DB` | `billing` | licence signing key (from `billing keygen`), admin token (32+), database |
+| `SN_SMTP_ADDR` (host:587), `SN_SMTP_FROM`, `SN_SMTP_USER` + `SN_SMTP_PASS` | `billing` | sends sign-in codes by email (STARTTLS required, never plain); without it sign-in by email says it is off |
 | `SN_PUBLIC_URL`, `SN_UPI_VPA`, `SN_UPI_NAME`, `SN_ENABLE_TEST_PLAN` | `billing` | return URL for Stripe/PayPal; direct UPI to your UPI ID; hidden ₹1/$1 test plan |
 | `RAZORPAY_*`, `STRIPE_SECRET_KEY` + `STRIPE_WEBHOOK_SECRET`, `PAYPAL_CLIENT_ID` + `PAYPAL_CLIENT_SECRET` + `PAYPAL_WEBHOOK_ID` (+ `PAYPAL_LIVE=1`) | `billing` | each payment provider is on only when its keys are set; see [deploy/billing](deploy/billing/README.md) |
 | `SN_GST_GSTIN`, `SN_GST_NAME`, `SN_GST_ADDRESS` (+ `SN_GST_LEGAL`, `SN_GST_PHONE`, `SN_GST_EMAIL`, `SN_GST_PREFIX` default `SN`, `SN_GST_LUT`) | `billing` | the seller on every GST invoice; with no GSTIN no invoice is issued; a bad GSTIN stops the server |
@@ -277,6 +287,11 @@ cd web && npm run build
 
 ## Licence
 
-Proprietary, all rights reserved. See [LICENSE](LICENSE). Contributors sign the [CLA](CLA.md).
+Securenetes is free software under the **GNU Affero General Public License v3.0** (`AGPL-3.0-only`). See
+[LICENSE](LICENSE). If you run a changed Securenetes as a network service, the AGPL asks you to offer your users
+its source. Contributors agree to the [CLA](CLA.md).
+
+Use Securenetes only on systems you own or are allowed to test.
+
 "Kubernetes" is a registered trademark of The Linux Foundation. Securenetes is not affiliated with or endorsed by
 The Linux Foundation or the CNCF.

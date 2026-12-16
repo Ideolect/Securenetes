@@ -1,7 +1,6 @@
 # Contributing to Securenetes
 
-Securenetes is a private, proprietary project. Only invited people can see
-this repository and send changes.
+Securenetes is free software under the GNU AGPL v3.0 (see [LICENSE](LICENSE)).
 
 ## Before your first pull request
 

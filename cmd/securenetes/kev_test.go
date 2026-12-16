@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/mzpworkspace/securenetes/internal/exploited/exploitedtest"
+	"github.com/mzpworkspace/securenetes/internal/plans"
 	"github.com/mzpworkspace/securenetes/internal/rules"
 	"github.com/mzpworkspace/securenetes/internal/scanners"
 )
@@ -24,6 +25,7 @@ func TestMain(m *testing.M) {
 	}
 	os.Setenv("SN_KEV_DIR", d)
 	os.Setenv("SN_KEV_UPDATE", "off")
+	plans.OpenAccess = false // these tests check plan behaviour; open_test.go checks the open release
 	code := m.Run()
 	if err := os.RemoveAll(d); err != nil {
 		panic(err)

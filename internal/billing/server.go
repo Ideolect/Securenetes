@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/mzpworkspace/securenetes/internal/dash"
+	"github.com/mzpworkspace/securenetes/internal/plans"
 )
 
 // MaxBody of a request.
@@ -194,9 +195,14 @@ func route(svc *Service, admin string, lim *limits, w http.ResponseWriter, r *ht
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.Header().Set("Content-Security-Policy", payCSP)
 			w.WriteHeader(200)
-			if path == "/" {
+			switch {
+			case path == "/" && plans.OpenAccess:
+				_, _ = w.Write(openHome(homePage))
+			case path == "/":
 				_, _ = w.Write(homePage)
-			} else {
+			case plans.OpenAccess:
+				_, _ = w.Write(freePage)
+			default:
 				_, _ = w.Write(payPage)
 			}
 			return nil, 200, nil

@@ -511,7 +511,12 @@ func proveHosts(learnedRoots, roots []string, docker, outDir string, guard bool)
 		hunters = false
 		detail = append(detail, "AI hunters: off (they keep watch every day for as long as you are subscribed: "+planAndUp("gate")+")")
 	} else if !hunters {
-		detail = append(detail, "AI hunters: off (run `securenetes license login` for Securenetes AI, part of every paid plan, or connect your own model once with `securenetes ai connect claude` (or chatgpt, gemini, deepseek), and they hunt the mirror on their own every run)")
+		how := "run `securenetes license login` for Securenetes AI, part of every paid plan, or connect your own model once"
+		if plans.OpenAccess {
+			how = "connect your own model once"
+		}
+		detail = append(detail, "AI hunters: off ("+how+" with `securenetes ai connect claude` (or chatgpt, gemini, deepseek), "+
+			"and they hunt the mirror on their own every run)")
 	}
 	if err := m.Open(); err != nil {
 		f := false

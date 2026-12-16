@@ -852,6 +852,10 @@ func licensePull(c *ctx, o opts) (int, error) {
 	case resp.StatusCode == http.StatusUnauthorized:
 		return fail("check the key (copy it again) or run `securenetes license login`; a rotated key stops at once.",
 			"the billing server does not know this key.")
+	case resp.StatusCode == http.StatusPaymentRequired && plans.OpenAccess:
+		fmt.Fprintln(c.stdout, "SOLUTION: nothing to pull: Securenetes is free for everyone right now, and every feature "+
+			"already works on this machine without a licence.")
+		return exitOK, nil
 	case resp.StatusCode == http.StatusPaymentRequired:
 		return fail("this key works on Free; buy or renew at "+plans.PayURL()+" and the same key gets the days.",
 			body.Error)

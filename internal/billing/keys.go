@@ -37,6 +37,9 @@ func (s *Service) Status(t Tenant) KeyStatus {
 	case t.Status != "active":
 		st.Plan, st.State, st.Message = "free", "revoked", "this plan was revoked; the key works on Free. Pay at /pay to unlock again."
 		return st
+	case t.Plan == "free" && plans.OpenAccess:
+		st.State, st.Message = "free", "Free for everyone right now: every feature, no limits, nothing to pay."
+		return st
 	case t.Plan == "free":
 		st.State, st.Message = "free", "Free: the whole loop once on your machine. A plan keeps the guard on: pay at /pay."
 		return st
@@ -76,6 +79,15 @@ func (s *Service) paid(t Tenant) bool {
 	return st.State == "active" || st.State == "grace"
 }
 
+// entitled reports whether a tenant may use what a plan unlocks (team, certificate): a paid plan, or any active
+// tenant while plans.OpenAccess makes everything free. A revoked key never is.
+func (s *Service) entitled(t Tenant) bool {
+	return s.paid(t) || (plans.OpenAccess && t.Status == "active")
+}
+
+// errFreeForAll refuses anything that would take money while everything is free.
+var errFreeForAll = bad(410, "SOLUTION: nothing to buy: Securenetes is free for everyone right now, with every feature")
+
 var ist = time.FixedZone("IST", 5*3600+1800)
 
 func istDate(unix int64) string { return time.Unix(unix, 0).In(ist).Format("2 Jan 2006 15:04 IST") }
@@ -92,10 +104,10 @@ func (s *Service) Signup(name, email, ref string) (Tenant, string, error) {
 	}
 	var x int
 	if s.db.QueryRow("SELECT 1 FROM tenants WHERE email=? LIMIT 1", email).Scan(&x) == nil {
-		return Tenant{}, "", bad(409, "this email already has a company key: use it (\"I have a key\"); lost it? "+
-			"write to support from this email to get a new one")
+		return Tenant{}, "", bad(409, "this email already has a company key: use it (\"I have a key\"), or sign in "+
+			"with this email (\"Sign in with email\") to open your dashboard and make a new key")
 	}
-	return s.createTenant(name, email, "", ref, true, s.Launching())
+	return s.createTenant(name, email, "", ref, true, s.Launching() && !plans.OpenAccess)
 }
 
 // RotateKey replaces a company's key (the old one stops at once) and returns the new one, shown once.

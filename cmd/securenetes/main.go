@@ -31,7 +31,7 @@ usage: securenetes [--license TOKEN|FILE] [--lock FILE] COMMAND ...
   normal   PATH... [--parallel auto|N]  the whole loop (on) with the 15-minute check: holes, proof on the mirror, heal, lock
   deep     PATH... [--parallel auto|N]  the same with the 1-hour check: crawl each app, fuzz every request, round after round
   ultra    PATH... [--parallel auto|N]  the same with the 6-hour check: every tool, the deepest crawl, until nothing new
-  guard    on PATH... [--apply --context C --image I]   with a plan: lock, the check on every change, live
+  guard    on PATH... [--apply --context C --image I]   on guard: lock, the check on every change, live
            defence and the admission gate, switched on to fit this infra (guard status PATH: what is on)
   auto     PATH...                      which packs fit this infra, and what each finds
   scan     PATH... [--json --fail-on L --cve]   Kubernetes holes + attack paths (solution first)
@@ -109,7 +109,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 // runFree runs a command on the Free plan whatever licence this machine holds: the MCP group's runner. A plan's
 // guard lives inside the company's infrastructure, never behind MCP.
 func runFree(args []string, stdout, stderr io.Writer) int {
-	return runWith(args, stdout, stderr, func(string) license.Entitlement { return license.Free("") })
+	return runWith(args, stdout, stderr, func(string) license.Entitlement { return license.Limited("") })
 }
 
 func runWith(args []string, stdout, stderr io.Writer, entitle func(lic string) license.Entitlement) int {
