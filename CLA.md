@@ -9,11 +9,11 @@ owner of Securenetes. "Contribution" means any code, rule, documentation or
 other material you submit to the Securenetes repository.
 
 1. **Same licence in as out.** Your Contribution is licensed to everyone under
-   the Apache License, Version 2.0 (LICENSE), the same licence as Securenetes,
-   as Section 5 of that licence says. Securenetes is non-profit and free for
-   everyone; nobody gets your Contribution under a closed licence.
+   the GNU Affero General Public License v3.0 (LICENSE), the same licence as
+   Securenetes. Securenetes is non-profit and free for everyone; nobody gets
+   your Contribution under a closed licence.
 2. **Patents.** You give every user of Securenetes the patent licence in
-   Section 3 of the Apache License 2.0 for your Contribution.
+   Section 11 of the GNU AGPL v3.0 for your Contribution.
 3. **Your right to give it.** You confirm the Contribution is your own work,
    or you have the right to submit it, and that it does not include anyone
    else's code or secrets without permission. If your employer has rights in

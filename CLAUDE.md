@@ -78,8 +78,9 @@ Do not ask him to repeat these points.
   email; checkout and UPI answer 410), the team and the certificate need no payment. Securenetes AI stays at
   Free's budget (0): the AI hunters run on the AI the user connects. MCP stays Free **and limited**
   (`license.Limited`). The plans below stay in the code, unsold; switching `OpenAccess` off brings them back.
-- **Non-profit, fully public, Apache-2.0** (LICENSE, NOTICE; the founder's decision, Dec 2026): Securenetes is the
-  software every company should use, so anyone may use, change and ship it. Contributions come in under Apache-2.0
+- **Non-profit, fully public, GNU AGPL-3.0-only** (LICENSE, NOTICE; the founder's decision, Dec 2026): Securenetes is
+  the software every company should use, so anyone may use, change and share it, and changes run as a service stay
+  open. Contributions come in under AGPL-3.0-only
   (CLA.md). No new code may add a paid-only path while this holds.
 
 - Free = the whole loop once on the company's machine (holes in detail, heal, mirror proof, apply, report); never metered.
