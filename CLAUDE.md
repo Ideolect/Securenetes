@@ -73,6 +73,13 @@ Do not ask him to repeat these points.
 
 ## Plans
 
+- **Right now Securenetes is free for everyone** (`plans.OpenAccess = true`, the founder's decision, Dec 2026, until
+  it is well known): Free has every feature and no limits, nothing is sold (/pay gives a free key or sign-in by
+  email; checkout and UPI answer 410), the team and the certificate need no payment. Securenetes AI stays at
+  Free's budget (0): the AI hunters run on the AI the user connects. MCP stays Free **and limited**
+  (`license.Limited`). The plans below stay in the code, unsold; switching `OpenAccess` off brings them back.
+- Licence: **GNU AGPL-3.0-only** (LICENSE); contributors sign the CLA.
+
 - Free = the whole loop once on the company's machine (holes in detail, heal, mirror proof, apply, report); never metered.
 - Starter ₹4,999 / Pro ₹10,999 / Enterprise ₹29,999 per month; yearly is always 20% off 12 months. A plan keeps
   Securenetes on guard inside the company while it pays: lock, gate (pehra), live defence and fight-back for

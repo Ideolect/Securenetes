@@ -70,6 +70,9 @@ func (s *Service) CurrentOffer(tenantID string) (Offer, error) {
 	if _, err := s.Tenant(tenantID); err != nil {
 		return Offer{}, err
 	}
+	if plans.OpenAccess { // nothing is sold, so there is nothing to offer
+		return Offer{Prices: map[string]map[string]int64{}}, nil
+	}
 	active, until, err := s.offer(tenantID)
 	o := Offer{Active: active, Percent: OfferPercent, Until: until, Prices: map[string]map[string]int64{}}
 	if !active || err != nil {

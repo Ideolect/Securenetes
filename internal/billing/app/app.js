@@ -48,6 +48,26 @@
   });
   $("signout").addEventListener("click", async () => { try { await call("/app/logout", {}); } catch (e) {} showSignIn(); });
 
+  // ---------- a new company key (owner) ----------
+  // Two steps, so one stray click never stops a key that CI and machines are using.
+  function newKey(box, btn) {
+    if (btn.dataset.armed !== "1") {
+      btn.dataset.armed = "1";
+      btn.textContent = "Yes, stop the old key and make a new one";
+      box.append(el("span", "sub", " The old key stops at once on every machine and in CI."));
+      return;
+    }
+    btn.disabled = true;
+    call("/app/api/key/rotate", {}).then(j => {
+      const out = el("div", "newkey");
+      out.append(el("b", "", "Your new company key (shown once):"));
+      out.append(el("code", "cmd", j.key));
+      out.append(el("span", "sub", "Put it in `securenetes license login` on each machine and in CI as SECURENETES_API_KEY."));
+      box.append(out);
+      btn.remove();
+    }).catch(e => { btn.disabled = false; box.append(el("span", "sub", e.message)); });
+  }
+
   // ---------- frame ----------
   function setView(v) {
     S.view = v;
@@ -81,6 +101,16 @@
       const box = el("div", "notice warn");
       box.append(el("span", "", st.message));
       if (S.me.role === "owner") { const a = el("a", "", "Buy now"); a.href = "/pay"; box.append(a); }
+      n.append(box);
+    } else if (st.state === "free" && S.me.open) {
+      const box = el("div", "notice");
+      box.append(el("span", "", "Securenetes is free for everyone right now: every feature, no limits."));
+      if (S.me.role === "owner") {
+        const b = el("button", "plain", "Make a new company key"); b.type = "button";
+        b.addEventListener("click", () => newKey(box, b));
+        box.append(b);
+        if (location.hash === "#key") setTimeout(() => b.focus(), 0);
+      }
       n.append(box);
     } else if (st.state === "free" && S.me.role === "owner") {
       const box = el("div", "notice warn");

@@ -71,7 +71,7 @@ func token(prefix string) string {
 
 // limit is a plan limit for a tenant on its plan now (expired or revoked = Free's).
 func (s *Service) limit(t Tenant, name string) int {
-	p := plans.Plans["free"]
+	p, _ := plans.Effective("free") // a plan defined in code: it always exists
 	if s.paid(t) {
 		p = plans.Plans[t.Plan]
 	}
@@ -144,7 +144,7 @@ func (s *Service) Invite(by Seat, name, email, role string) (Member, string, err
 	if err != nil {
 		return Member{}, "", err
 	}
-	if !s.paid(t) {
+	if !s.entitled(t) {
 		return Member{}, "", bad(402, "a team comes with a paid plan: buy one at /pay and invite your people")
 	}
 	tok := token("snm_")
@@ -235,13 +235,18 @@ func (s *Service) SignIn(secret string) (string, Seat, error) {
 		if err != nil {
 			return "", seat, err
 		}
-		if !s.paid(t) {
+		if !s.entitled(t) {
 			return "", seat, bad(402, "your company's plan has ended; ask the owner to renew")
 		}
 		seat.Tenant = t
 	default:
 		return "", seat, bad(401, "that key or token does not open a dashboard")
 	}
+	return s.startSession(seat)
+}
+
+// startSession opens a dashboard session for a seat; the session id is shown once.
+func (s *Service) startSession(seat Seat) (string, Seat, error) {
 	sid := token("sns_")
 	now := s.Now()
 	var member any
@@ -289,7 +294,7 @@ func (s *Service) SeatOf(sid string) (Seat, error) {
 	if err := s.db.QueryRow("SELECT name, role FROM members WHERE id=?", member.String).Scan(&seat.Name, &seat.Role); err != nil {
 		return seat, bad(401, "sign in again")
 	}
-	if !s.paid(t) {
+	if !s.entitled(t) {
 		return seat, bad(402, "your company's plan has ended; ask the owner to renew")
 	}
 	return seat, nil

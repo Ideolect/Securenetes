@@ -67,6 +67,10 @@ func (s *Service) aiPlan(t Tenant) (plans.Plan, error) {
 	if err != nil {
 		return plans.Plan{}, err
 	}
+	if plans.OpenAccess && (!s.paid(t) || s.aiBudgetCents(t, p) <= 0) {
+		return plans.Plan{}, bad(402, "SOLUTION: connect your own AI with `securenetes ai connect` (Claude, ChatGPT, "+
+			"Gemini or DeepSeek); the AI hunters then run on it. Securenetes AI is not part of the free release.")
+	}
 	if !s.paid(t) || s.aiBudgetCents(t, p) <= 0 {
 		return plans.Plan{}, bad(402, "SOLUTION: Securenetes AI comes with the Starter plan and up: %s",
 			s.publicURL+"/pay")

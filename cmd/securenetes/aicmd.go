@@ -9,6 +9,7 @@ import (
 	"github.com/mzpworkspace/securenetes/internal/agent"
 	"github.com/mzpworkspace/securenetes/internal/aikey"
 	"github.com/mzpworkspace/securenetes/internal/license"
+	"github.com/mzpworkspace/securenetes/internal/plans"
 )
 
 const aiUsage = "securenetes ai status | connect [claude|chatgpt|gemini|deepseek] [--with subscription|key|plan] " +
@@ -85,7 +86,10 @@ func aiStatus(c *ctx) (int, error) {
 		fmt.Fprintf(c.stdout, "  %-20s %s\n", s.Label, how)
 	}
 	plan := "not on this machine (`securenetes license login`)"
-	if license.Key() != "" {
+	switch {
+	case plans.OpenAccess:
+		plan = securenetesAI
+	case license.Key() != "":
 		plan = "company key saved: part of every paid plan, nothing else to connect"
 	}
 	fmt.Fprintf(c.stdout, "  %-20s %s\n", "Securenetes AI", plan)
@@ -99,3 +103,7 @@ func aiStatus(c *ctx) (int, error) {
 	}
 	return exitOK, nil
 }
+
+// securenetesAI says where Securenetes' own AI stands. In the free release it is not given away (it is paid from
+// Securenetes' own model budget), so the AI hunters run on the AI the user connects.
+var securenetesAI = "not part of the free release: connect your own AI (claude, chatgpt, gemini or deepseek)"
