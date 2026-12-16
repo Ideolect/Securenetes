@@ -37,7 +37,7 @@ func openHome(home []byte) []byte {
 		{"Pick a plan, pay, and switch Securenetes on", "Get a free key and switch Securenetes on"},
 		{`<a href="/pay">Plans and payment</a>`, `<a href="/pay">Get your free key</a>`},
 		{"Every paid plan comes with the Mirror Proof Certificate.", "Every company gets the Mirror Proof Certificate."},
-		{"80% of yearly net profit goes to public benefit.", "Non-profit and free for everyone, under the Apache License 2.0."},
+		{"80% of yearly net profit goes to public benefit.", "Non-profit and free for everyone, under the GNU AGPL v3.0."},
 	} {
 		h = bytes.ReplaceAll(h, []byte(r[0]), []byte(r[1]))
 	}

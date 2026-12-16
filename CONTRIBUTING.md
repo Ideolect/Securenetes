@@ -1,6 +1,6 @@
 # Contributing to Securenetes
 
-Securenetes is non-profit, free for everyone, under the Apache License 2.0 (see [LICENSE](LICENSE)).
+Securenetes is non-profit, free for everyone, under the GNU AGPL v3.0 (see [LICENSE](LICENSE)).
 
 ## Before your first pull request
 
