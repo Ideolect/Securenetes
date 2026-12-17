@@ -5,7 +5,7 @@
 (() => {
   const $ = id => document.getElementById(id);
   const SEV = ["critical", "high", "medium", "low", "info"];
-  const SEVCOL = { critical: "#7f1d16", high: "#b3261e", medium: "#a15c07", low: "#566372", info: "#8a97a3" };
+  const SEVCOL = { critical: "#ff5a5f", high: "#ff8a4c", medium: "#f2b84b", low: "#7f8c87", info: "#56616b" };
   const S = { me: null, sources: [], source: null, report: null, view: "overview", node: null };
   const SVGNS = "http://www.w3.org/2000/svg";
 
@@ -78,6 +78,7 @@
     if (v === "team") loadTeam();
     if (v === "activity") loadActivity();
     if (v === "billing") loadBilling();
+    if (v === "setup") drawSetup();
   }
   document.querySelectorAll("nav.rail button").forEach(b => b.addEventListener("click", () => setView(b.dataset.view)));
 
@@ -138,7 +139,8 @@
       const c1 = el("code", "cmd", "securenetes guard on .\n# in CI: set the secret SECURENETES_API_KEY to your company key");
       const p2 = el("p", "", "Or send one check from your machine:");
       const c2 = el("code", "cmd", "securenetes license login\nsecurenetes report --k8s . --cicd . --deps . --push");
-      td.append(p, c1, p2, c2); tr.append(td); tb.append(tr);
+      const g = el("button", "go", "Open the setup guide"); g.type = "button"; g.addEventListener("click", () => setView("setup"));
+      td.append(p, c1, p2, c2, g); tr.append(td); tb.append(tr);
       clear($("trend")); return;
     }
     S.sources.forEach(s => {
@@ -170,8 +172,8 @@
     const x = i => pts.length === 1 ? (L + W - R) / 2 : L + i * (W - L - R) / (pts.length - 1);
     const y = v => T + (H - T - B) * (1 - v / max);
     [0, Math.ceil(max / 2), max].forEach(v => {
-      svg.append(sv("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: "#e6ebe9" }));
-      svg.append(sv("text", { x: L - 6, y: y(v) + 4, "text-anchor": "end", "font-size": 11, fill: "#566372" }, String(v)));
+      svg.append(sv("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: "rgba(238,242,240,.08)" }));
+      svg.append(sv("text", { x: L - 6, y: y(v) + 4, "text-anchor": "end", "font-size": 11, fill: "#8a9691" }, String(v)));
     });
     // stacked areas, worst on top
     const layers = ["low", "medium", "high", "critical"];
@@ -185,10 +187,10 @@
       }
       base = top;
     });
-    if (pts.length === 1) svg.append(sv("text", { x: W / 2, y: H - 6, "text-anchor": "middle", "font-size": 11, fill: "#566372" }, "one check so far: the trend grows with every check"));
+    if (pts.length === 1) svg.append(sv("text", { x: W / 2, y: H - 6, "text-anchor": "middle", "font-size": 11, fill: "#8a9691" }, "one check so far: the trend grows with every check"));
     else {
-      svg.append(sv("text", { x: L, y: H - 6, "font-size": 11, fill: "#566372" }, when(pts[0].at)));
-      svg.append(sv("text", { x: W - R, y: H - 6, "text-anchor": "end", "font-size": 11, fill: "#566372" }, when(pts[pts.length - 1].at)));
+      svg.append(sv("text", { x: L, y: H - 6, "font-size": 11, fill: "#8a9691" }, when(pts[0].at)));
+      svg.append(sv("text", { x: W - R, y: H - 6, "text-anchor": "end", "font-size": 11, fill: "#8a9691" }, when(pts[pts.length - 1].at)));
     }
     box.append(svg);
   }
@@ -263,7 +265,7 @@
     const svg = sv("svg", { viewBox: `0 0 ${W} ${Math.max(H, 160)}`, role: "img",
       "aria-label": "Attack graph: " + g.paths.length + " attack paths, " + g.choke.length + " cut points" });
     const defs = sv("defs");
-    [["a", "#b6c0c4"], ["ap", "#b3261e"], ["ac", "#8a5207"]].forEach(([id, c]) => {
+    [["a", "#4a5552"], ["ap", "#ff8a4c"], ["ac", "#f2b84b"]].forEach(([id, c]) => {
       const m = sv("marker", { id, viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 9, markerHeight: 9, markerUnits: "userSpaceOnUse", orient: "auto-start-reverse" });
       m.append(sv("path", { d: "M0,0 L10,5 L0,10 z", fill: c })); defs.append(m);
     });
@@ -379,6 +381,7 @@
       : "Seats on your plan: " + (lim.members ? lim.members + " (the owner is one)" : "unlimited") + ". Viewers look; admins also manage the team.";
     try {
       const t = await call("/app/api/team");
+      S.members = t.members.length; setupCount();
       $("invitecard").hidden = !t.can_manage;
       const tb = clear($("members"));
       const ownerRow = el("tr");
@@ -474,6 +477,74 @@
     } catch (e) { box.append(el("p", "sub", e.message)); }
   }
 
+
+  // ---------- setup guide ----------
+  // Steps the dashboard can see are ticked by it; the rest the customer ticks (kept in this browser only).
+  const ACTION_YAML = "# .github/workflows/securenetes.yml\nname: securenetes\non: [pull_request]\npermissions:\n  contents: read\n  pull-requests: write\njobs:\n  scan:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4\n      - uses: mzpworkspace/securenetes/action@main\n        with:\n          k8s-path: k8s\n          cicd-path: .github\n          deps-path: .\n# repository secret: SECURENETES_API_KEY = your company key";
+  const STEPS = [
+    { id: "key", title: "Your company key", why: "The key ties every machine and every check to your company.", auto: () => true,
+      cmds: [], note: "Done: you are signed in with it. Keep the snk_ key in a password manager; the owner can make a new one on Overview." },
+    { id: "install", title: "Install Securenetes on a machine", why: "One binary, no setup. Use the machine where your infrastructure files are, or a CI runner.",
+      cmds: ["CGO_ENABLED=0 go build -trimpath -ldflags \"-s -w\" -o securenetes ./cmd/securenetes\nsudo install securenetes /usr/local/bin/", "# or the container (24 MB, non-root)\ndocker build -t securenetes ."], ask: "How do I install Securenetes?" },
+    { id: "login", title: "Log the machine in", why: "Paste the company key once; it is kept only for this user (0600).",
+      cmds: ["securenetes license login\nsecurenetes license status"], ask: "How do I log in on a machine with license login?" },
+    { id: "first", title: "Run the whole loop once", why: "Finds every hole, heals a copy, proves the heal on the mirror and locks it. Nothing real changes yet.",
+      cmds: ["securenetes on .", "# only after the mirror passed\nsecurenetes on . --apply"], ask: "How do I run Securenetes the first time?" },
+    { id: "report", title: "Send the first report here", why: "Only findings, the attack graph and locks travel, never a file.", auto: () => S.sources.length > 0,
+      cmds: ["securenetes report --k8s . --cicd . --deps . --push", "# Linux hosts and AWS, from `securenetes collect`\nsecurenetes report --hosts collected/ --aws collected/ --push"], ask: "My dashboard is empty, how do I send the first report?" },
+    { id: "ci", title: "Check every pull request", why: "Every change gets one comment, solution first, and a change that brings back a closed hole fails.",
+      cmds: [ACTION_YAML, "# or let Securenetes write it\nsecurenetes guard on ."], ask: "How do I add Securenetes to GitHub Actions?" },
+    { id: "team", title: "Invite your team", why: "Everyone sees the same bugs, graph and locks.", auto: () => S.members > 0,
+      cmds: [], note: "Open Team, enter a name and work email, pick Viewer or Admin. Give the snm_ token privately.", go: "team", ask: "How do I invite my team?" },
+    { id: "guard", title: "Keep it on guard", why: "The lock, the gate on every change and the live defence stay on.",
+      cmds: ["securenetes guard on .\nsecurenetes guard status .", "# under attack right now\nsecurenetes respond . --compromised <workload>"], ask: "How does live defence and fight back work?" },
+  ];
+  const doneKey = () => "sn-setup-" + (S.me ? S.me.company : "");
+  function manualDone() { try { return JSON.parse(localStorage.getItem(doneKey()) || "{}"); } catch (e) { return {}; } }
+  function setManual(id, on) { const m = manualDone(); if (on) m[id] = 1; else delete m[id]; try { localStorage.setItem(doneKey(), JSON.stringify(m)); } catch (e) { /* private mode */ } }
+  function isDone(st) { return st.auto ? st.auto() || !!manualDone()[st.id] : !!manualDone()[st.id]; }
+  function setupCount() {
+    const n = STEPS.filter(isDone).length;
+    $("setupcount").textContent = n === STEPS.length ? "" : n + "/" + STEPS.length;
+    return n;
+  }
+  async function drawSetup() {
+    if (S.members === undefined) {
+      try { const t = await call("/app/api/team"); S.members = t.members.length; } catch (e) { S.members = 0; }
+    }
+    const n = setupCount(), list = clear($("steps")), prog = clear($("setupprogress"));
+    const bar = el("div", "pbar"), fill = el("i"); fill.style.width = (100 * n / STEPS.length) + "%"; bar.append(fill);
+    prog.append(el("b", "num", n + " of " + STEPS.length + " done"), bar);
+    let current = STEPS.findIndex(st => !isDone(st));
+    STEPS.forEach((st, i) => {
+      const done = isDone(st), li = el("li", "step" + (done ? " done" : "") + (i === current ? " now" : ""));
+      const top = el("div", "stephead");
+      top.append(el("span", "stepn num", done ? "\u2713" : String(i + 1).padStart(2, "0")));
+      const h = el("div", "steptitle"); h.append(el("b", "", st.title), el("span", "sub", st.why)); top.append(h);
+      if (i === current) top.append(el("span", "tag", "Next"));
+      li.append(top);
+      const body = el("div", "stepbody");
+      if (st.note) body.append(el("p", "", st.note));
+      st.cmds.forEach(c => {
+        const wrap = el("div", "codewrap"), code = el("code", "cmd", c), cp = el("button", "ghost copy", "Copy"); cp.type = "button";
+        cp.addEventListener("click", () => {
+          const text = c.split("\n").filter(l => !l.startsWith("#")).join("\n");
+          (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(() => { cp.textContent = "Copied"; setTimeout(() => { cp.textContent = "Copy"; }, 1500); }, () => { cp.textContent = "Select and copy"; });
+        });
+        wrap.append(code, cp); body.append(wrap);
+      });
+      const acts = el("div", "stepacts");
+      if (st.go) { const g = el("button", "go", "Open " + st.go[0].toUpperCase() + st.go.slice(1)); g.type = "button"; g.addEventListener("click", () => setView(st.go)); acts.append(g); }
+      if (!st.auto || !st.auto()) {
+        const t = el("button", "ghost", done ? "Mark as not done" : "Mark as done"); t.type = "button";
+        t.addEventListener("click", () => { setManual(st.id, !done); drawSetup(); });
+        acts.append(t);
+      }
+      if (st.ask && window.SNAssist) { const a = el("button", "ghost ask", "Ask about this step"); a.type = "button"; a.addEventListener("click", () => window.SNAssist.open(st.ask)); acts.append(a); }
+      body.append(acts); li.append(body); list.append(li);
+    });
+  }
+
   // ---------- start ----------
   async function start() {
     try { S.me = await call("/app/api/me"); }
@@ -484,7 +555,8 @@
     const o = await call("/app/api/overview");
     S.sources = o.sources;
     if (S.sources.length) await choose(S.sources.some(s => s.source === S.source) ? S.source : S.sources[0].source);
-    else drawOverview();
+    else { drawOverview(); if (S.view === "overview") S.view = "setup"; } // a new company starts on the setup guide
+    setupCount();
     setView(S.view);
   }
   fetch("/app/api/me", { credentials: "same-origin" }).then(r => r.ok ? start() : showSignIn()).catch(() => showSignIn());

@@ -7,6 +7,8 @@
 <link rel="preload" href="/pay/font.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/app/app.css">
 <script src="/app/app.js" defer></script>
+<link rel="stylesheet" href="/app/assist.css">
+<script src="/app/assist.js" defer></script>
 </head>
 <body>
 <header class="top">
@@ -40,6 +42,7 @@
 <div class="frame" id="app" hidden>
   <nav class="rail" aria-label="Dashboard">
     <button type="button" data-view="overview" aria-current="page">Overview</button>
+    <button type="button" data-view="setup">Setup guide <span class="count num" id="setupcount"></span></button>
     <button type="button" data-view="graph">Attack graph</button>
     <button type="button" data-view="holes">Bugs <span class="count num" id="holecount"></span></button>
     <button type="button" data-view="team">Team</button>
@@ -67,6 +70,14 @@
           <div class="legend"><span><i class="c-critical"></i>Critical</span><span><i class="c-high"></i>High</span><span><i class="c-medium"></i>Medium</span><span><i class="c-low"></i>Low</span></div>
         </div>
       </div>
+    </section>
+
+    <section data-panel="setup" hidden>
+      <p class="kicker">[ Setup guide ]</p>
+      <h1>Get Securenetes running in your company</h1>
+      <p class="lede">Eight steps, in order. Each one says what to run and where; the dashboard ticks a step by itself when it sees it done, and you can tick the rest. Stuck on a step? Press <b>Ask about this step</b>.</p>
+      <div class="progress" id="setupprogress"></div>
+      <ol class="steps" id="steps"></ol>
     </section>
 
     <section data-panel="graph" hidden>
