@@ -1,25 +1,159 @@
-# Securenetes
+<div align="center">
 
-![build](https://github.com/mzpworkspace/securenetes/actions/workflows/securenetes.yml/badge.svg)
-![go](https://img.shields.io/badge/go-1.24-00ADD8)
-![licence](https://img.shields.io/badge/licence-AGPL--3.0-blue)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/banner-dark.svg">
+  <img alt="Securenetes — Every hole found. Every fix proven. Then locked." src="docs/assets/banner-light.svg" width="100%">
+</picture>
+
+<br>
+
+[![Licence: AGPL-3.0](https://img.shields.io/badge/licence-AGPL--3.0--only-5fd0b4?style=for-the-badge&labelColor=07090a)](LICENSE)
+[![Non-profit · free for everyone](https://img.shields.io/badge/non--profit-free_for_everyone-5fd0b4?style=for-the-badge&labelColor=07090a)](#-free-for-everyone)
+[![Go 1.24](https://img.shields.io/badge/go-1.24-00ADD8?style=for-the-badge&logo=go&logoColor=white&labelColor=07090a)](go.mod)
+[![One binary](https://img.shields.io/badge/one_static_binary-24_MB_image-eef2f0?style=for-the-badge&labelColor=07090a)](#-install-and-run)
+
+[![OWASP K8s Top 10](https://img.shields.io/badge/OWASP_K8s_Top_10-10%2F10-0b7a65?style=flat-square)](#-every-command)
+[![ATT&CK](https://img.shields.io/badge/ATT%26CK-133_red--team_tools_mapped-0b7a65?style=flat-square)](#-every-command)
+[![CISA KEV + EPSS](https://img.shields.io/badge/CISA_KEV_%2B_EPSS-exploited_first-ff7a45?style=flat-square)](#-every-command)
+[![MCP](https://img.shields.io/badge/MCP-Claude_·_Cursor_·_Gemini-8a9691?style=flat-square)](#-use-it-from-an-ai-agent-mcp)
+[![PRs welcome](https://img.shields.io/badge/PRs-welcome-5fd0b4?style=flat-square)](CONTRIBUTING.md)
+
+**[Install and run](#-install-and-run)** &nbsp;·&nbsp; **[See it run](#-see-it-run)** &nbsp;·&nbsp; **[Every command](#-every-command)** &nbsp;·&nbsp; **[Architecture](#-architecture)** &nbsp;·&nbsp; **[MCP](#-use-it-from-an-ai-agent-mcp)** &nbsp;·&nbsp; **[Website](https://securenetes.storive.in)**
+
+</div>
+
+---
+
+> [!TIP]
+> **SOLUTION:** run `securenetes on <folder>`. It works out what you run, switches on the packs that fit, finds every
+> hole, heals a copy, proves the heal on a mirror, locks it, and tells you the one command to apply it for real.
 
 **One plugin that finds every hole in your infra, proves the fix on a duplicate, heals it and locks it.**
 Every finding leads with its **solution**.
-
-> **Non-profit and free for everyone, under the GNU AGPL-3.0:** every feature, no limits, nothing to pay
-> (`plans.OpenAccess` in `internal/plans`). The plan, payment and invoice parts below are kept in the code, unsold, for later. The AI
-> hunters run on the AI you connect with `securenetes ai connect`.
 
 Attack → defence → heal: map the infra as a graph, find the attack paths, pick the fewest fixes that cut them
 all (choke points), heal a copy, test attack and heal on a mirror (a real Kubernetes API server and real
 Docker containers), apply only what passed, lock it so the hole never comes back, and fight live attacks with
 runtime defences.
 
-## See it run
+<table>
+<tr>
+<td width="25%" valign="top">
+
+### 🔍 Find
+Kubernetes, CI/CD, dependencies, databases, Linux hosts, the network between them, AWS and web apps. Every hole
+with its fix first.
+
+</td>
+<td width="25%" valign="top">
+
+### 🪞 Prove
+Attacks only ever hit a **mirror**: a duplicate of your systems. A fix ships only when the attack worked, the
+re-attack failed and the service stayed healthy.
+
+</td>
+<td width="25%" valign="top">
+
+### 🔒 Lock
+The same fix reaches your real systems with `--apply`, and every later change is checked against it, so a fixed
+hole cannot come back.
+
+</td>
+<td width="25%" valign="top">
+
+### ⚔️ Fight back
+While an attack is happening: edge WAF, kernel enforcement, quarantine, clean respawn. Anything that could cut
+traffic asks first.
+
+</td>
+</tr>
+</table>
+
+## 💚 Free for everyone
+
+> [!NOTE]
+> **Non-profit and free for everyone, under the GNU AGPL-3.0:** every feature, no limits, nothing to pay
+> (`plans.OpenAccess` in `internal/plans`). The plan, payment and invoice parts below are kept in the code, unsold, for later. The AI
+> hunters run on the AI you connect with `securenetes ai connect`.
+
+## 🚀 Install and run
+
+```bash
+# 1. build the one binary (Go 1.24+)
+git clone https://github.com/Ideolect/Securenetes && cd Securenetes
+CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o securenetes ./cmd/securenetes
+sudo install securenetes /usr/local/bin/
+
+# 2. get a free company key at https://securenetes.storive.in/pay, then once per machine
+securenetes license login
+
+# 3. the whole loop on your infra folder (heal goes to a copy, nothing real changes)
+securenetes on ./infra
+
+# 4. optional: start the mirror (a real Kubernetes API server + Docker), run again, then apply
+tools/mirror-plane.sh start
+securenetes on ./infra --apply
+```
+
+Or in Docker: `docker build -t securenetes .` (24 MB distroless image, non-root).
+
+| Step | What you see |
+|---|---|
+| `securenetes on .` | `OK` for each stage; `--` for a stage that cannot run here, with the reason and the fix |
+| exit `0` | ok |
+| exit `1` | a heal or the mirror failed |
+| exit `2` | `--fail-on` hit (or `kev`: a CVE is exploited in the wild) |
+| exit `3` | a locked hole came back |
+| exit `4` | your plan does not include that |
+
+<p align="center"><img src="docs/screenshots/terminal-on.png" alt="securenetes on . — analyze, select, scan, heal, defend, mirror, lock, apply" width="92%"></p>
+
+<sub>A real run of the binary on <code>examples/vulnerable</code>, on a machine with no Docker: the mirror stage says so
+instead of pretending, and <code>apply</code> waits for it.</sub>
+
+## 📸 See it run
 
 Every picture below is a real run on this repo's own test infrastructure (a demo company, demo keys, the test app
 `testdata/sweep/vuln-app` with nine planted holes); nothing is mocked. Remake them with the same commands.
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+**What fits, and the fewest fixes that cut every path**<br>
+`securenetes auto .` · `securenetes chokepoints .`
+
+<img src="docs/screenshots/terminal-auto.png" alt="auto and chokepoints">
+
+</td>
+<td width="50%" valign="top">
+
+**One heal plan against several attack tools**<br>
+`securenetes intel --tool mimikatz bloodhound`
+
+<img src="docs/screenshots/terminal-intel.png" alt="intel heal plan">
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+**Holes, solution first**<br>
+`securenetes scan .` · `securenetes cicd ./examples/cicd`
+
+<img src="docs/screenshots/terminal-scan.png" alt="scan and cicd">
+
+</td>
+<td width="50%" valign="top">
+
+**OWASP Kubernetes Top 10: 10/10**<br>
+`securenetes coverage`
+
+<img src="docs/screenshots/terminal-coverage.png" alt="coverage scoreboard">
+
+</td>
+</tr>
+</table>
 
 **Three checks, one switch each**: the whole loop with a 15-minute, 1-hour or 6-hour check.
 
@@ -47,15 +181,118 @@ every bug with its solution and whether the mirror proved it.
 |---|---|
 | ![overview](docs/screenshots/app-overview.png) | ![attack graph](docs/screenshots/app-graph.png) |
 | ![bugs](docs/screenshots/app-bugs.png) | ![team](docs/screenshots/app-team.png) |
-| ![activity](docs/screenshots/app-activity.png) | |
+| ![activity](docs/screenshots/app-activity.png) | ![sign in](docs/screenshots/app-signin.png) |
 
 **The Mirror Proof Certificate** (public, signed, checkable offline):
 
 ![certificate](docs/screenshots/certificate.png)
 
-Sign-in: ![sign in](docs/screenshots/app-signin.png)
+**The website** ([securenetes.storive.in](https://securenetes.storive.in)) and the free key page:
 
-## Architecture
+| | |
+|---|---|
+| ![website](docs/screenshots/website-home.png) | ![free key](docs/screenshots/website-key.png) |
+
+## 🧭 Every command
+
+`securenetes help` prints them all; every command answers with **SOLUTION:** first.
+
+<details>
+<summary><b>Show <code>securenetes help</code></b></summary>
+<br>
+<img src="docs/screenshots/terminal-help.png" alt="securenetes help">
+</details>
+
+### The loop
+
+| Command | What it does |
+|---|---|
+| `securenetes on PATH... [--apply]` | analyze, select packs, scan, heal, defend, mirror, lock, apply |
+| `securenetes normal PATH... [--parallel auto\|N]` | the whole loop with the 15-minute check: holes, proof on the mirror, heal, lock |
+| `securenetes deep PATH... [--parallel auto\|N]` | the same with the 1-hour check: crawl each app, fuzz every request, round after round |
+| `securenetes ultra PATH... [--parallel auto\|N]` | the same with the 6-hour check: every tool, the deepest crawl, until nothing new |
+| `securenetes guard on PATH... [--apply --context C --image I]` | on guard: lock, the check on every change, live defence and the admission gate |
+| `securenetes guard status PATH` | what is switched on |
+| `securenetes auto PATH...` | which packs fit this infra, and what each finds |
+
+### Find
+
+| Command | What it does |
+|---|---|
+| `securenetes scan PATH... [--json --fail-on L --cve]` | Kubernetes holes + attack paths, solution first |
+| `securenetes cicd PATH... [--fix]` | CI/CD holes: GitHub Actions, GitLab CI, Jenkins, Azure, Bitbucket, Drone |
+| `securenetes deps PATH... [--fix --offline]` | vulnerable npm / composer / pip packages (OSV) |
+| `securenetes kev update\|status\|CVE...` | which CVEs attackers use: CISA KEV + FIRST EPSS (exit 2: one is exploited) |
+| `securenetes sweep PATH... [--mode M] [--app IMAGE=PORT] [--plan]` | open-source scanners in turn; web apps rebuilt in the mirror and attacked only there |
+| `securenetes collect host [--out DIR] [--role R]` | read this Linux host (and its network) into a snapshot, read-only |
+| `securenetes collect aws [--region R\|all] [--profile P] [--out DIR]` | read one AWS account into a snapshot, read-only |
+
+### Understand
+
+| Command | What it does |
+|---|---|
+| `securenetes graph PATH...` | infra graph + attack paths (JSON) |
+| `securenetes chokepoints PATH...` | fewest fixes that cut every attack path |
+| `securenetes viz PATH... [-o FILE]` | HTML attack graph |
+| `securenetes intel PATH... [--tool A B C \| --tools \| --heal]` | ATT&CK view and the heal plan |
+| `securenetes coverage [--cicd]` | OWASP Kubernetes / CI/CD Top 10 scoreboard |
+| `securenetes knowledge build [--scan P --import F]` | build the knowledge index |
+| `securenetes ask "QUESTION"` | answer from the index, fixes first |
+
+### Heal, prove, lock
+
+| Command | What it does |
+|---|---|
+| `securenetes fix PATH... [-o OUT --in-place]` | healed manifests + regression lock |
+| `securenetes mirror PATH... [-o OUT]` | canaried copy of the manifests for the twin |
+| `securenetes verify PATH... [--twin-context C]` | dual-gate check of the heal before it ships |
+| `securenetes prove PATH...` | attack, heal and re-attack real duplicates in Docker (apps, databases, hosts, AWS) |
+| `securenetes hunt HOST.snhost.json...` | parallel AI hunters attack the mirror on their own |
+| `securenetes switch OLD NEW` | what a change added, removed or brought back |
+| `securenetes lock BEFORE AFTER` | lock rules that a fix removed completely |
+| `securenetes certify PATH...` | Mirror Proof Certificate: proven heals, signed, public link |
+| `securenetes certificate verify FILE` | check a certificate offline |
+
+### Fight back live
+
+| Command | What it does |
+|---|---|
+| `securenetes respond PATH... [--compromised W]` | runtime defences, quarantine, respawn |
+| `securenetes gate [--port --cert --key]` | admission webhook server |
+
+### Report, CI and AI
+
+| Command | What it does |
+|---|---|
+| `securenetes report --k8s P --cicd P --deps P [--hosts P --aws P] [--push]` | Markdown PR report, solution first; `--push` fills the team dashboard |
+| `securenetes comment REPORT.md` | create / update the one Securenetes PR comment (GitHub Action) |
+| `securenetes ai status\|connect\|disconnect` | pick the AI for the hunters: Claude, ChatGPT, Gemini, DeepSeek, Securenetes AI |
+| `securenetes mcp [--http 127.0.0.1:PORT]` | serve the tools to AI agents (Model Context Protocol) |
+| `securenetes license status\|activate\|pull` / `license login` | the key and plan this machine is on |
+| `securenetes version` | version |
+
+### Your own server
+
+| Command | What it does |
+|---|---|
+| `securenetes api serve` | control plane: GitHub App webhooks, install binding, reports |
+| `securenetes billing keygen\|serve\|tenant-create\|record-payment\|revoke\|license` | the key server and website ([deploy](deploy/billing/README.md)) |
+
+Global flags: `--license TOKEN|FILE`, `--lock FILE`.
+
+## 🏗️ Architecture
+
+```mermaid
+flowchart LR
+  A["🗺️ Map"] --> M["🪞 Mirror"]
+  M --> X["⚔️ Attack the mirror"]
+  X --> H["🩹 Heal, proven"]
+  H --> AP["✅ Apply to the real systems"]
+  AP --> L["🔒 Lock"]
+  L --> F["🛡️ Fight back live"]
+  F -. every new change .-> A
+```
+
 
 ```mermaid
 flowchart LR
@@ -79,7 +316,10 @@ flowchart LR
   B[billing: UPI, Razorpay, Stripe, PayPal -> signed licence] --> plugin
 ```
 
-## What it does (all in Go, tested on real systems)
+## 🧩 What it does (all in Go, tested on real systems)
+
+<details>
+<summary><b>Every capability in detail</b></summary>
 
 | Capability | Command |
 |---|---|
@@ -106,9 +346,11 @@ flowchart LR
 | Billing: UPI direct, Razorpay, Stripe, PayPal (USD); signed Ed25519 licences; [VPS deploy](deploy/billing/README.md) | `billing ...` |
 | GST tax invoice for every payment (SAC 997331, 18% included in the price; CGST+SGST in the seller's state, IGST across states, export zero-rated under LUT), gapless numbers per financial year, credit note on refund; the buyer adds GSTIN/state on `/app` → Invoices and opens each invoice there (print to PDF); monthly CSV for GSTR-1 | `billing invoices --month YYYY-MM` |
 
+</details>
+
 A domain Securenetes cannot read yet is shown as **collector needed** with its heal plan, never as covered.
 
-## Quick start
+## ⚡ Quick start
 
 ```bash
 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o securenetes ./cmd/securenetes
@@ -172,6 +414,9 @@ page runs only its own scripts.
 
 ### Environment
 
+<details>
+<summary><b>Every environment variable</b></summary>
+
 | Variable | Used by | What |
 |---|---|---|
 | `SECURENETES_LICENSE` / `SECURENETES_LICENSE_FILE` | CLI, gate | licence token / file (default `~/.config/securenetes/license`) |
@@ -192,7 +437,9 @@ page runs only its own scripts.
 | `GITHUB_WEBHOOK_SECRET`, `SN_STATE_SECRET`, `SN_ADMIN_TOKEN`, `GITHUB_APP_SLUG`, `SN_API_DB` | `api serve` | GitHub App control plane (secrets 32+ chars) |
 | `SECURENETES_CATALOG` | `intel` | extra catalog folders (new tools/techniques with no code change) |
 
-## Use it in a repo
+</details>
+
+## 🔁 Use it in a repo
 
 ```yaml
 # .github/workflows/securenetes.yml in the customer's repo
@@ -216,7 +463,7 @@ jobs:
 
 The code never leaves the customer's CI: the runner sends only findings to the API.
 
-## Use it from an AI agent (MCP)
+## 🤖 Use it from an AI agent (MCP)
 
 The MCP group sits beside the core: `securenetes mcp` serves every core command as tools over the Model Context
 Protocol (stdio), so any MCP agent runs Securenetes. Install the `securenetes` binary on PATH first. MCP is the open door:
@@ -253,7 +500,7 @@ company's own holes are found on its own machine, so its code never leaves it.
 No tool applies anything to real files or live systems, and arguments outside a tool's schema are refused: the
 agent gives the person the `--apply` command. Plans and limits are the same as on the CLI.
 
-## Project structure
+## 📁 Project structure
 
 ```
 cmd/securenetes/     the one binary: every command (on, scan, ..., gate, api, billing)
@@ -273,7 +520,7 @@ action/  GitHub Action    deploy/  admission gate    examples/  test companies  
 schemas/ contracts        tools/mirror-plane.sh      internal/billing/app/  team dashboard (/app)
 ```
 
-## Tests
+## 🧪 Tests
 
 ```bash
 go test ./...                                                      # everything
@@ -283,7 +530,7 @@ SN_DOCKER_MIRROR=1 SN_SCANNER_E2E=1 go test ./cmd/securenetes -run 'TestSweep.*R
 cd web && npm run build
 ```
 
-## Licence
+## 📜 Licence
 
 Securenetes is **non-profit and free for everyone**, under the **GNU Affero General Public License v3.0**
 (`AGPL-3.0-only`). See [LICENSE](LICENSE) and [NOTICE](NOTICE). Anyone may use, study, change and share it. If you
@@ -294,3 +541,14 @@ Use Securenetes only on systems you own or are allowed to test.
 
 "Kubernetes" is a registered trademark of The Linux Foundation. Securenetes is not affiliated with or endorsed by
 The Linux Foundation or the CNCF.
+
+## ✉️ Contact
+
+Built by **Mhdali Palsaniya** at [Ideolect](https://www.storive.in).
+
+[![Email](https://img.shields.io/badge/mhdali@storive.in-07090a?style=for-the-badge&logo=gmail&logoColor=5fd0b4)](mailto:mhdali@storive.in)
+[![Email](https://img.shields.io/badge/ruwadenterprisess@gmail.com-07090a?style=for-the-badge&logo=gmail&logoColor=5fd0b4)](mailto:ruwadenterprisess@gmail.com)
+[![X](https://img.shields.io/badge/@mhdali__140-07090a?style=for-the-badge&logo=x&logoColor=white)](https://x.com/mhdali_140)
+[![LinkedIn](https://img.shields.io/badge/LinkedIn-07090a?style=for-the-badge&logo=linkedin&logoColor=white)](https://www.linkedin.com/in/mhdali-palsaniya-68233923b)
+
+<div align="center"><br><img src="docs/assets/logo.svg" width="72" alt="Securenetes logo"><br><sub>Every hole found. Every fix proven. Then locked.</sub></div>
