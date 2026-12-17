@@ -124,12 +124,26 @@ func TestOpenReleasePagesShowNoPlansOrPrices(t *testing.T) {
 		}
 		return string(b)
 	}
+	noPlans := func(name, page string) {
+		t.Helper()
+		for _, bad := range []string{"Choose a plan", "₹", "$59", "Starter", "Enterprise", "Yearly billing", "Every paid plan",
+			"subscribed", "net profit", "/v1/plans", "<!--open-->", "<!--closed-->"} {
+			if strings.Contains(page, bad) {
+				t.Errorf("%s page says %q: the product page never shows a plan or a price", name, bad)
+			}
+		}
+	}
 	closedHome, closedPay := get("/"), get("/pay")
-	if !strings.Contains(closedHome, "Choose a plan") || !strings.Contains(closedPay, "Choose a plan") {
-		t.Fatal("with plans on sale the pages sell them")
+	if !strings.Contains(closedPay, "Choose a plan") {
+		t.Fatal("with plans on sale /pay sells them")
+	}
+	noPlans("closed home", closedHome)
+	if !strings.Contains(closedHome, `href="/pay"`) || strings.Contains(closedHome, "Free for everyone") {
+		t.Fatal("with plans on sale the home page leads to /pay and does not call it free")
 	}
 	open(t)
 	home, pay := get("/"), get("/pay")
+	noPlans("open home", home)
 	for name, page := range map[string]string{"home": home, "pay": pay} {
 		for _, bad := range []string{"Choose a plan", "₹", "Starter", "Enterprise", "Yearly billing", "Every paid plan", "subscribed",
 			"net profit"} {
