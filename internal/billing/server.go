@@ -47,7 +47,8 @@ var adminPath = regexp.MustCompile(`^/v1/admin/tenants/(tn_[0-9a-f]{16})/(revoke
 
 // Handler is the billing HTTP API:
 //
-//	public:  GET /healthz, GET /v1/plans, GET /pay, POST /v1/signup (Free key, rate limited), POST /v1/webhooks/...
+//	public:  GET /healthz, GET /v1/plans, GET /pay, POST /v1/signup (Free key, rate limited), POST /v1/webhooks/...,
+//	         POST /v1/assist (the assistant: this site only, rate limited)
 //	tenant:  GET /v1/me, POST /v1/checkout, POST /v1/checkout/confirm, GET /v1/license, POST /v1/key/rotate,
 //	         POST /v1/reports  (Bearer snk_...)
 //	team:    /app (dashboard), POST /app/login, /app/api/...  (session cookie)
@@ -59,7 +60,8 @@ func Handler(svc *Service, adminToken string) (http.Handler, error) {
 		return nil, errors.New("SN_ADMIN_TOKEN must be at least 32 characters")
 	}
 	lim := &limits{signups: newLimiter(SignupsPerClient, SignupsPerHour, time.Hour),
-		logins: newLimiter(LoginsPerClient, LoginsPerWindow, 10*time.Minute)}
+		logins: newLimiter(LoginsPerClient, LoginsPerWindow, 10*time.Minute),
+		asks:   newLimiter(AsksPerClient, AsksPerWindow, 10*time.Minute), helper: newAssistant()}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		status := serve(svc, adminToken, lim, w, r)
@@ -168,6 +170,9 @@ func route(svc *Service, admin string, lim *limits, w http.ResponseWriter, r *ht
 			return nil, 0, err
 		}
 		return aiRoute(svc, w, r, t)
+	}
+	if path == "/v1/assist" && method == http.MethodPost {
+		return askRoute(lim, r)
 	}
 	if m := certRe.FindStringSubmatch(path); m != nil && method == http.MethodGet {
 		certificatePage(svc, w, m[1])

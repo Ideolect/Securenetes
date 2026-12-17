@@ -181,7 +181,18 @@ every bug with its solution and whether the mirror proved it.
 |---|---|
 | ![overview](docs/screenshots/app-overview.png) | ![attack graph](docs/screenshots/app-graph.png) |
 | ![bugs](docs/screenshots/app-bugs.png) | ![team](docs/screenshots/app-team.png) |
+| ![setup guide](docs/screenshots/app-setup.png) | ![ask Securenetes](docs/screenshots/app-assist.png) |
 | ![activity](docs/screenshots/app-activity.png) | ![sign in](docs/screenshots/app-signin.png) |
+
+**Ask Securenetes**: a corner assistant on the website and the dashboard. Ask anything (English or Hinglish);
+it answers solution first from the Securenetes guide, every rule and every ATT&CK technique (`internal/assist`). With an
+Anthropic or Bedrock key on the billing server the model writes the answer from those passages only; without one the
+best guide passage is the answer; when nothing matches it names a person to write to, so a customer is never stuck.
+`SN_ASSIST_MODEL=off` keeps the model out. Its eval (`go test ./internal/assist -run TestEval -v`): 31 real customer
+questions, 29 answered first, all 31 in the top three. The dashboard's **Setup guide** walks a company through eight
+steps and ticks the ones it can see done.
+
+![ask Securenetes on the website](docs/screenshots/website-assist.png)
 
 **The Mirror Proof Certificate** (public, signed, checkable offline):
 

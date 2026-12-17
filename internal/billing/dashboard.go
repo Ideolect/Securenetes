@@ -13,7 +13,7 @@ import (
 // The team dashboard's pages are files in this binary; the browser runs only scripts from this origin (no inline
 // script, no third-party code), and the session lives in a cookie no script can read.
 
-//go:embed app/index.html app/app.js app/app.css
+//go:embed app/index.html app/app.js app/app.css app/assist.js app/assist.css
 var appFiles embed.FS
 
 const appCSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; " +
@@ -23,7 +23,8 @@ const appCSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src
 const cookieName = "__Host-sn_session"
 
 var appTypes = map[string]string{"/app": "text/html; charset=utf-8", "/app/app.js": "text/javascript; charset=utf-8",
-	"/app/app.css": "text/css; charset=utf-8"}
+	"/app/app.css": "text/css; charset=utf-8", "/app/assist.js": "text/javascript; charset=utf-8",
+	"/app/assist.css": "text/css; charset=utf-8"}
 
 func appFile(w http.ResponseWriter, path string) {
 	name := "app/index.html"

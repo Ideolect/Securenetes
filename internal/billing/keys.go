@@ -2,6 +2,7 @@ package billing
 
 import (
 	"database/sql"
+	"github.com/mzpworkspace/securenetes/internal/assist"
 	"net"
 	"net/http"
 	"regexp"
@@ -196,7 +197,10 @@ const (
 )
 
 // limits are the per-address limits of one server.
-type limits struct{ signups, logins *limiter }
+type limits struct {
+	signups, logins, asks *limiter
+	helper                *assist.Assistant
+}
 
 // Dashboard sign-in tries per client address, and for the whole server, per 10 minutes.
 const (
