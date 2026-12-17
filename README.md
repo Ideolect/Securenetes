@@ -8,7 +8,6 @@
 <br>
 
 [![Licence: AGPL-3.0](https://img.shields.io/badge/licence-AGPL--3.0--only-5fd0b4?style=for-the-badge&labelColor=07090a)](LICENSE)
-[![Non-profit · free for everyone](https://img.shields.io/badge/non--profit-free_for_everyone-5fd0b4?style=for-the-badge&labelColor=07090a)](#-free-for-everyone)
 [![Go 1.24](https://img.shields.io/badge/go-1.24-00ADD8?style=for-the-badge&logo=go&logoColor=white&labelColor=07090a)](go.mod)
 [![One binary](https://img.shields.io/badge/one_static_binary-24_MB_image-eef2f0?style=for-the-badge&labelColor=07090a)](#-install-and-run)
 
@@ -69,13 +68,6 @@ traffic asks first.
 </tr>
 </table>
 
-## 💚 Free for everyone
-
-> [!NOTE]
-> **Non-profit and free for everyone, under the GNU AGPL-3.0:** every feature, no limits, nothing to pay
-> (`plans.OpenAccess` in `internal/plans`). The plan, payment and invoice parts below are kept in the code, unsold, for later. The AI
-> hunters run on the AI you connect with `securenetes ai connect`.
-
 ## 🚀 Install and run
 
 ```bash
@@ -84,7 +76,7 @@ git clone https://github.com/Ideolect/Securenetes && cd Securenetes
 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o securenetes ./cmd/securenetes
 sudo install securenetes /usr/local/bin/
 
-# 2. get a free company key at https://securenetes.storive.in/pay, then once per machine
+# 2. get a company key at https://securenetes.storive.in/pay, then once per machine
 securenetes license login
 
 # 3. the whole loop on your infra folder (heal goes to a copy, nothing real changes)
@@ -187,11 +179,11 @@ every bug with its solution and whether the mirror proved it.
 
 ![certificate](docs/screenshots/certificate.png)
 
-**The website** ([securenetes.storive.in](https://securenetes.storive.in)) and the free key page:
+**The website** ([securenetes.storive.in](https://securenetes.storive.in)) and the key page:
 
 | | |
 |---|---|
-| ![website](docs/screenshots/website-home.png) | ![free key](docs/screenshots/website-key.png) |
+| ![website](docs/screenshots/website-home.png) | ![company key](docs/screenshots/website-key.png) |
 
 ## 🧭 Every command
 
@@ -532,10 +524,10 @@ cd web && npm run build
 
 ## 📜 Licence
 
-Securenetes is **non-profit and free for everyone**, under the **GNU Affero General Public License v3.0**
+Securenetes is licensed under the **GNU Affero General Public License v3.0**
 (`AGPL-3.0-only`). See [LICENSE](LICENSE) and [NOTICE](NOTICE). Anyone may use, study, change and share it. If you
 run a changed Securenetes as a network service, the AGPL asks you to offer its users the source of your changes,
-so every improvement stays free for everyone. Contributions come in under the same licence ([CLA](CLA.md)).
+so every improvement stays open. Contributions come in under the same licence ([CLA](CLA.md)).
 
 Use Securenetes only on systems you own or are allowed to test.
 
