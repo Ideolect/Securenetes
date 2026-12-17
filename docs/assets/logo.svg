@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120" role="img" aria-labelledby="t">
+  <title id="t">Securenetes</title>
+  <defs>
+    <radialGradient id="glow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#5fd0b4" stop-opacity=".35"/><stop offset="1" stop-color="#5fd0b4" stop-opacity="0"/></radialGradient>
+    <linearGradient id="hz" x1="0" x2="1"><stop offset="0" stop-color="#5fd0b4" stop-opacity="0"/><stop offset=".5" stop-color="#eafff8"/><stop offset="1" stop-color="#5fd0b4" stop-opacity="0"/></linearGradient>
+    <linearGradient id="fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5fd0b4" stop-opacity=".55"/><stop offset="1" stop-color="#5fd0b4" stop-opacity="0"/></linearGradient>
+  </defs>
+  <rect width="120" height="120" rx="28" fill="#07090a"/>
+  <rect x=".75" y=".75" width="118.5" height="118.5" rx="27.25" fill="none" stroke="#5fd0b4" stroke-opacity=".35" stroke-width="1.5"/>
+  <ellipse cx="60" cy="60" rx="52" ry="26" fill="url(#glow)"/>
+  <path d="M28 60V32L60 18l32 14v28" fill="none" stroke="#eef2f0" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M43 45.5l11.5 10.5 22.5-23" fill="none" stroke="#5fd0b4" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <g opacity=".9">
+    <path d="M28 60v28l32 14 32-14V60" fill="none" stroke="url(#fade)" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M43 74.5l11.5-10.5 22.5 23" fill="none" stroke="url(#fade)" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <rect x="10" y="59" width="100" height="2" rx="1" fill="url(#hz)"/>
+</svg>
