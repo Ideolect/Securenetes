@@ -47,13 +47,11 @@ every bug with its solution and whether the mirror proved it.
 |---|---|
 | ![overview](docs/screenshots/app-overview.png) | ![attack graph](docs/screenshots/app-graph.png) |
 | ![bugs](docs/screenshots/app-bugs.png) | ![team](docs/screenshots/app-team.png) |
-| ![activity](docs/screenshots/app-activity.png) | ![invoices](docs/screenshots/app-invoices.png) |
+| ![activity](docs/screenshots/app-activity.png) | |
 
-**Buying a plan, the GST invoice, the Mirror Proof Certificate** (public, signed, checkable offline):
+**The Mirror Proof Certificate** (public, signed, checkable offline):
 
-| | | |
-|---|---|---|
-| ![pay](docs/screenshots/pay.png) | ![GST invoice](docs/screenshots/invoice.png) | ![certificate](docs/screenshots/certificate.png) |
+![certificate](docs/screenshots/certificate.png)
 
 Sign-in: ![sign in](docs/screenshots/app-signin.png)
 

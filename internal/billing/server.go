@@ -24,6 +24,7 @@ const MaxBody = 64 * 1024
 var payPage []byte
 
 // homePage is the product page at "/": what Securenetes does, where each part stands today, and the way to /pay.
+// It shows no plan or price; homeFor picks its free or selling wording.
 //
 //go:embed home.html
 var homePage []byte
@@ -196,10 +197,8 @@ func route(svc *Service, admin string, lim *limits, w http.ResponseWriter, r *ht
 			w.Header().Set("Content-Security-Policy", payCSP)
 			w.WriteHeader(200)
 			switch {
-			case path == "/" && plans.OpenAccess:
-				_, _ = w.Write(openHome(homePage))
 			case path == "/":
-				_, _ = w.Write(homePage)
+				_, _ = w.Write(homeFor(homePage, plans.OpenAccess))
 			case plans.OpenAccess:
 				_, _ = w.Write(freePage)
 			default:
