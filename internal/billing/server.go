@@ -48,6 +48,7 @@ var adminPath = regexp.MustCompile(`^/v1/admin/tenants/(tn_[0-9a-f]{16})/(revoke
 // Handler is the billing HTTP API:
 //
 //	public:  GET /healthz, GET /v1/plans, GET /pay, POST /v1/signup (Free key, rate limited), POST /v1/webhooks/...,
+//	         GET /funding.json, GET /.well-known/funding-manifest-urls (funding.json manifest),
 //	         POST /v1/assist (the assistant: this site only, rate limited)
 //	tenant:  GET /v1/me, POST /v1/checkout, POST /v1/checkout/confirm, GET /v1/license, POST /v1/key/rotate,
 //	         POST /v1/reports  (Bearer snk_...)
@@ -210,6 +211,10 @@ func route(svc *Service, admin string, lim *limits, w http.ResponseWriter, r *ht
 				_, _ = w.Write(payPage)
 			}
 			return nil, 200, nil
+		case "/funding.json":
+			return servePlain(w, "application/json", fundingManifest)
+		case "/.well-known/funding-manifest-urls":
+			return servePlain(w, "text/plain; charset=utf-8", []byte(fundingURLs))
 		case "/pay/font.woff2":
 			w.Header().Set("X-Content-Type-Options", "nosniff")
 			w.Header().Set("Content-Type", "font/woff2")
