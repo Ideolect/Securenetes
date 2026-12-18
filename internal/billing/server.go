@@ -211,6 +211,12 @@ func route(svc *Service, admin string, lim *limits, w http.ResponseWriter, r *ht
 				_, _ = w.Write(versioned(payPage))
 			}
 			return nil, 200, nil
+		case "/favicon.svg":
+			return serveIcon(w, "image/svg+xml", faviconSVG)
+		case "/favicon.ico": // browsers ask for this name; a PNG inside is understood by all of them
+			return serveIcon(w, "image/png", faviconPNG)
+		case "/apple-touch-icon.png":
+			return serveIcon(w, "image/png", touchIcon)
 		case "/install.sh":
 			return servePlain(w, "text/plain; charset=utf-8", installScript)
 		case "/funding.json":

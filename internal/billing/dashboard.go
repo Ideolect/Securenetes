@@ -220,6 +220,8 @@ func dashRoute(svc *Service, logins *limiter, w http.ResponseWriter, r *http.Req
 	switch path {
 	case "/app/api/me":
 		return seatJSON(svc, seat), 200, nil
+	case "/app/api/live":
+		return liveStream(svc, w, r, tid, HashKey(c.Value))
 	case "/app/api/overview":
 		o, err := svc.Overview(tid)
 		return map[string]any{"sources": o, "now": time.Unix(svc.Now(), 0).Unix()}, 200, err

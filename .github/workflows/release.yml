@@ -1,9 +1,16 @@
 # On a version tag (v1.2.3): one Securenetes binary per platform, the one-click MCP bundle (.mcpb) for each,
 # and SHA-256 sums, published as a GitHub release. Agents install from here (see mcp/README.md).
 name: release
+# It runs on a pushed tag, or when a release is published on GitHub (Releases > Draft a new release > new tag v1.2.3);
+# either way the binaries land on that release, and a second run only replaces them.
 on:
   push:
     tags: ["v*"]
+  release:
+    types: [published]
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
 permissions:
   contents: read
 jobs:
@@ -42,4 +49,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
-        run: gh release create "$TAG" dist/* --title "Securenetes $TAG" --generate-notes --verify-tag
+        run: |
+          set -eu
+          case "$TAG" in v[0-9]*) ;; *) echo "::error::not a version tag: $TAG"; exit 1 ;; esac
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" dist/* --title "Securenetes $TAG" --generate-notes --verify-tag
+          fi
