@@ -50,6 +50,7 @@
   <nav class="rail" aria-label="Dashboard">
     <button type="button" data-view="overview" aria-current="page">Overview</button>
     <button type="button" data-view="setup">Setup guide <span class="count num" id="setupcount"></span></button>
+    <button type="button" data-view="connect">Connect</button>
     <button type="button" data-view="graph">Attack graph</button>
     <button type="button" data-view="holes">Bugs <span class="count num" id="holecount"></span></button>
     <button type="button" data-view="team">Team</button>
@@ -85,6 +86,25 @@
       <p class="lede">Eight steps, in order. Each one says what to run and where; the dashboard ticks a step by itself when it sees it done, and you can tick the rest. Stuck on a step? Press <b>Ask about this step</b>.</p>
       <div class="progress" id="setupprogress"></div>
       <ol class="steps" id="steps"></ol>
+    </section>
+
+    <section data-panel="connect" hidden>
+      <p class="kicker">[ Connect ]</p>
+      <h1>Connect your infrastructure</h1>
+      <p class="lede">Pick what you run. Each card says what to run, what Securenetes reads and what access it needs. Everything runs on your side and only reads: no password, key or data leaves your network, and attacks only ever hit the mirror.</p>
+      <div class="personas" id="personas" role="group" aria-label="Show what fits your company"></div>
+      <p class="personanote" id="personanote"></p>
+      <div class="card installcard">
+        <h2>1. Install once, on any machine</h2>
+        <p class="sub">Linux or macOS: the installer checks the download's SHA-256 before it installs anything. Windows: download <a href="https://github.com/Ideolect/Securenetes/releases/latest" rel="noopener">securenetes-windows-amd64.exe</a>.</p>
+        <div id="installcmd"></div>
+      </div>
+      <h2 class="connh">2. Connect what you run</h2>
+      <div class="connectors" id="connectors"></div>
+      <div id="connectdetail"></div>
+      <h2 class="connh">Coming next</h2>
+      <p class="sub soonlede">Securenetes cannot read these yet, and it never marks them as covered. Each one already has its heal plan; the reader is being built.</p>
+      <div class="connectors" id="soonconnectors"></div>
     </section>
 
     <section data-panel="graph" hidden>

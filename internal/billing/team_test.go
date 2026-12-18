@@ -60,6 +60,9 @@ func TestReportsKeepThePlansHistory(t *testing.T) {
 	if len(o) != 2 || o[0].Source != "acme/shop" || o[0].Counts["high"] != 1 || len(o[0].Trend) != 1 || len(o[1].Trend) != 1 {
 		t.Fatalf("free history: %+v", o)
 	}
+	if len(o[0].Domains) != 1 || o[0].Domains[0] != "kubernetes" { // the Connect view reads which areas report in
+		t.Fatalf("areas of the newest report: %+v", o[0].Domains)
+	}
 	// paid (Starter, 30 days): the trend grows
 	e.buy(t, tn.ID, "starter", "monthly")
 	tn, _ = e.svc.Tenant(tn.ID)
@@ -287,5 +290,19 @@ func TestDashboardHTTP(t *testing.T) {
 	if r, _ := do("POST", "/v1/reports", string(big), map[string]string{"Authorization": "Bearer " + key,
 		"Content-Type": "application/json"}); r.StatusCode != 413 && r.StatusCode != 422 {
 		t.Fatalf("big report: %d", r.StatusCode)
+	}
+}
+
+// A database made before reports kept their areas still opens: the column is added and old rows read as none.
+func TestReportsDomainsMigration(t *testing.T) {
+	e := setup(t)
+	tn, _ := e.svc.Tenant(e.t.ID)
+	if _, err := e.svc.db.Exec(`INSERT INTO reports (id, tenant_id, source, commit_id, received_at, critical, high, medium,
+		low, info, locked, body) VALUES ('rep_old', ?, 'old/repo', 'abc1234', 1, 0, 0, 0, 0, 0, 0, '{}')`, tn.ID); err != nil {
+		t.Fatal(err)
+	}
+	o, err := e.svc.Overview(tn.ID)
+	if err != nil || len(o) != 1 || o[0].Domains == nil || len(o[0].Domains) != 0 {
+		t.Fatalf("old row: %v %+v", err, o)
 	}
 }
