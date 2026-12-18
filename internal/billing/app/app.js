@@ -5,7 +5,7 @@
 (() => {
   const $ = id => document.getElementById(id);
   const SEV = ["critical", "high", "medium", "low", "info"];
-  const SEVCOL = { critical: "#ff5a5f", high: "#ff8a4c", medium: "#f2b84b", low: "#7f8c87", info: "#56616b" };
+  const SEVCOL = { critical: "#e11d48", high: "#f97316", medium: "#f59e0b", low: "#3b82f6", info: "#94a3b8" };
   const S = { me: null, sources: [], source: null, report: null, view: "overview", node: null };
   const SVGNS = "http://www.w3.org/2000/svg";
 
@@ -24,11 +24,32 @@
     return Math.round(s / 86400) + " days ago";
   }
 
+  // Loading is always visible: the thin bar at the top runs while any request is open, and a button that started
+  // a request shows a spinner and its own "…ing" text until the answer comes back.
+  let inflight = 0;
+  function track(d) { inflight = Math.max(0, inflight + d); $("busybar").hidden = inflight === 0; }
+  function busy(btn, text) {
+    const label = btn.textContent;
+    btn.disabled = true; btn.classList.add("busy"); btn.setAttribute("aria-busy", "true");
+    clear(btn).append(el("span", "spin", ""), document.createTextNode(text));
+    return () => { btn.disabled = false; btn.classList.remove("busy"); btn.removeAttribute("aria-busy"); btn.textContent = label; };
+  }
+  function boot(title, sub) {
+    $("boot").hidden = false; $("boottitle").textContent = title; $("bootsub").textContent = sub;
+    clearTimeout(boot.slow);
+    boot.slow = setTimeout(() => { $("bootsub").textContent = "Taking longer than usual: a slow network. This page keeps going on its own."; }, 8000);
+  }
+  function unboot() { clearTimeout(boot.slow); $("boot").hidden = true; }
+
   async function call(path, body) {
     const opt = body === undefined ? { credentials: "same-origin" } :
       { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
-    const r = await fetch(path, opt);
+    track(1);
+    let r;
+    try { r = await fetch(path, opt); }
+    catch (e) { track(-1); throw new Error("No connection to the server. Check your internet and try again."); }
     const j = await r.json().catch(() => ({}));
+    track(-1);
     if (r.status === 401 && path !== "/app/login") { showSignIn(); throw new Error("Sign in again."); }
     if (!r.ok) throw new Error(j.error || ("The server answered " + r.status + "."));
     return j;
@@ -36,6 +57,7 @@
 
   // ---------- sign in ----------
   function showSignIn(msg) {
+    unboot();
     $("app").hidden = true; $("plan").hidden = true; $("signout").hidden = true; $("company").textContent = "";
     $("signin").hidden = false; say("signinmsg", msg || "", msg ? "err" : ""); $("secret").focus();
   }
@@ -43,8 +65,14 @@
     ev.preventDefault();
     const secret = $("secret").value.trim();
     if (!/^sn[km]_/.test(secret)) return say("signinmsg", "A company key starts with snk_, a team token with snm_.", "err");
-    try { await call("/app/login", { secret }); $("secret").value = ""; start(); }
-    catch (e) { say("signinmsg", e.message, "err"); }
+    say("signinmsg", "");
+    const done = busy($("signinbtn"), "Signing in…");
+    try {
+      await call("/app/login", { secret });
+      $("secret").value = ""; done();
+      $("signin").hidden = true; boot("Opening your dashboard", "Signed in. Loading your company's checks…");
+      start();
+    } catch (e) { done(); say("signinmsg", e.message, "err"); }
   });
   $("signout").addEventListener("click", async () => { try { await call("/app/logout", {}); } catch (e) {} showSignIn(); });
 
@@ -172,8 +200,8 @@
     const x = i => pts.length === 1 ? (L + W - R) / 2 : L + i * (W - L - R) / (pts.length - 1);
     const y = v => T + (H - T - B) * (1 - v / max);
     [0, Math.ceil(max / 2), max].forEach(v => {
-      svg.append(sv("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: "rgba(238,242,240,.08)" }));
-      svg.append(sv("text", { x: L - 6, y: y(v) + 4, "text-anchor": "end", "font-size": 11, fill: "#8a9691" }, String(v)));
+      svg.append(sv("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: "#e7eaf3" }));
+      svg.append(sv("text", { x: L - 6, y: y(v) + 4, "text-anchor": "end", "font-size": 11, fill: "#64748b" }, String(v)));
     });
     // stacked areas, worst on top
     const layers = ["low", "medium", "high", "critical"];
@@ -187,10 +215,10 @@
       }
       base = top;
     });
-    if (pts.length === 1) svg.append(sv("text", { x: W / 2, y: H - 6, "text-anchor": "middle", "font-size": 11, fill: "#8a9691" }, "one check so far: the trend grows with every check"));
+    if (pts.length === 1) svg.append(sv("text", { x: W / 2, y: H - 6, "text-anchor": "middle", "font-size": 11, fill: "#64748b" }, "one check so far: the trend grows with every check"));
     else {
-      svg.append(sv("text", { x: L, y: H - 6, "font-size": 11, fill: "#8a9691" }, when(pts[0].at)));
-      svg.append(sv("text", { x: W - R, y: H - 6, "text-anchor": "end", "font-size": 11, fill: "#8a9691" }, when(pts[pts.length - 1].at)));
+      svg.append(sv("text", { x: L, y: H - 6, "font-size": 11, fill: "#64748b" }, when(pts[0].at)));
+      svg.append(sv("text", { x: W - R, y: H - 6, "text-anchor": "end", "font-size": 11, fill: "#64748b" }, when(pts[pts.length - 1].at)));
     }
     box.append(svg);
   }
@@ -265,7 +293,7 @@
     const svg = sv("svg", { viewBox: `0 0 ${W} ${Math.max(H, 160)}`, role: "img",
       "aria-label": "Attack graph: " + g.paths.length + " attack paths, " + g.choke.length + " cut points" });
     const defs = sv("defs");
-    [["a", "#4a5552"], ["ap", "#ff8a4c"], ["ac", "#f2b84b"]].forEach(([id, c]) => {
+    [["a", "#a3acc2"], ["ap", "#f97316"], ["ac", "#7c3aed"]].forEach(([id, c]) => {
       const m = sv("marker", { id, viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 9, markerHeight: 9, markerUnits: "userSpaceOnUse", orient: "auto-start-reverse" });
       m.append(sv("path", { d: "M0,0 L10,5 L0,10 z", fill: c })); defs.append(m);
     });
@@ -547,17 +575,25 @@
 
   // ---------- start ----------
   async function start() {
-    try { S.me = await call("/app/api/me"); }
-    catch (e) { return; }
+    let o;
+    try { [S.me, o] = await Promise.all([call("/app/api/me"), call("/app/api/overview")]); } // one round trip, not two
+    catch (e) { if ($("signin").hidden) showSignIn(e.message === "Sign in again." ? "" : e.message); return; }
+    S.sources = o.sources;
+    if (S.sources.length) {
+      $("bootsub").textContent = "Loading your latest report…";
+      try { await choose(S.sources.some(s => s.source === S.source) ? S.source : S.sources[0].source); }
+      catch (e) { S.report = null; drawOverview(); }
+    } else { drawOverview(); if (S.view === "overview") S.view = "setup"; } // a new company starts on the setup guide
+    unboot();
     $("signin").hidden = true; $("app").hidden = false;
     $("billingnav").hidden = S.me.role === "viewer";
     drawPlan();
-    const o = await call("/app/api/overview");
-    S.sources = o.sources;
-    if (S.sources.length) await choose(S.sources.some(s => s.source === S.source) ? S.source : S.sources[0].source);
-    else { drawOverview(); if (S.view === "overview") S.view = "setup"; } // a new company starts on the setup guide
     setupCount();
     setView(S.view);
   }
-  fetch("/app/api/me", { credentials: "same-origin" }).then(r => r.ok ? start() : showSignIn()).catch(() => showSignIn());
+  boot("Loading your dashboard", "Checking your session…");
+  track(1);
+  fetch("/app/api/me", { credentials: "same-origin" })
+    .then(r => { track(-1); if (r.ok) { $("bootsub").textContent = "Loading your company's checks…"; start(); } else showSignIn(); })
+    .catch(() => { track(-1); showSignIn("No connection to the server. Check your internet and reload."); });
 })();

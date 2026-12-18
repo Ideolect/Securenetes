@@ -204,11 +204,11 @@ func route(svc *Service, admin string, lim *limits, w http.ResponseWriter, r *ht
 			w.WriteHeader(200)
 			switch {
 			case path == "/":
-				_, _ = w.Write(homeFor(homePage, plans.OpenAccess))
+				_, _ = w.Write(versioned(homeFor(homePage, plans.OpenAccess)))
 			case plans.OpenAccess:
-				_, _ = w.Write(freePage)
+				_, _ = w.Write(freeIndex)
 			default:
-				_, _ = w.Write(payPage)
+				_, _ = w.Write(versioned(payPage))
 			}
 			return nil, 200, nil
 		case "/funding.json":

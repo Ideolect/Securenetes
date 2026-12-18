@@ -1,7 +1,10 @@
 package billing
 
 import (
+	"bytes"
+	"crypto/sha256"
 	"embed"
+	"encoding/hex"
 	"net/http"
 	"net/url"
 	"strings"
@@ -26,18 +29,59 @@ var appTypes = map[string]string{"/app": "text/html; charset=utf-8", "/app/app.j
 	"/app/app.css": "text/css; charset=utf-8", "/app/assist.js": "text/javascript; charset=utf-8",
 	"/app/assist.css": "text/css; charset=utf-8"}
 
-func appFile(w http.ResponseWriter, path string) {
-	name := "app/index.html"
-	if path != "/app" {
-		name = "app/" + strings.TrimPrefix(path, "/app/")
+// assetVersion is a hash of the dashboard's scripts and styles. Pages link them as /app/app.js?v=<assetVersion>, so a
+// browser keeps them for a year and loads only the small page itself on the next visit; a new binary changes the
+// hash, so nobody ever runs an old script after a deploy.
+var assetVersion = func() string {
+	h := sha256.New()
+	for _, p := range []string{"/app/app.js", "/app/app.css", "/app/assist.js", "/app/assist.css"} {
+		b, err := appFiles.ReadFile("app/" + strings.TrimPrefix(p, "/app/"))
+		if err != nil {
+			panic("billing: embedded dashboard file missing: " + p) // a build error, caught by every test
+		}
+		h.Write([]byte(p))
+		h.Write(b)
 	}
-	b, err := appFiles.ReadFile(name)
+	return hex.EncodeToString(h.Sum(nil))[:12]
+}()
+
+// versioned points a page's links to the dashboard scripts and styles at this build's assetVersion.
+func versioned(page []byte) []byte {
+	for _, p := range []string{"/app/app.js", "/app/app.css", "/app/assist.js", "/app/assist.css"} {
+		page = bytes.ReplaceAll(page, []byte(`"`+p+`"`), []byte(`"`+p+"?v="+assetVersion+`"`))
+	}
+	return page
+}
+
+// The pages with versioned links, made once.
+var appIndex, freeIndex = func() ([]byte, []byte) {
+	b, err := appFiles.ReadFile("app/index.html")
 	if err != nil {
-		http.NotFound(w, nil)
-		return
+		panic("billing: embedded dashboard page missing")
+	}
+	return versioned(b), versioned(freePage)
+}()
+
+func appFile(w http.ResponseWriter, r *http.Request, path string) {
+	var b []byte
+	if path == "/app" {
+		b = appIndex
+	} else {
+		var err error
+		if b, err = appFiles.ReadFile("app/" + strings.TrimPrefix(path, "/app/")); err != nil {
+			http.NotFound(w, nil)
+			return
+		}
 	}
 	for k, v := range securityHeaders {
 		w.Header().Set(k, v)
+	}
+	if path != "/app" { // the page itself stays no-store; its scripts and styles are cached by version
+		if r.URL.Query().Get("v") == assetVersion {
+			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		} else {
+			w.Header().Set("Cache-Control", "no-cache")
+		}
 	}
 	w.Header().Set("Content-Type", appTypes[path])
 	w.Header().Set("Content-Security-Policy", appCSP)
@@ -71,7 +115,7 @@ func dashRoute(svc *Service, logins *limiter, w http.ResponseWriter, r *http.Req
 	path := r.URL.Path
 	if r.Method == http.MethodGet || r.Method == http.MethodHead {
 		if _, ok := appTypes[path]; ok {
-			appFile(w, path)
+			appFile(w, r, path)
 			return nil, 200, nil
 		}
 	}
