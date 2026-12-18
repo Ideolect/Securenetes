@@ -48,7 +48,7 @@ var adminPath = regexp.MustCompile(`^/v1/admin/tenants/(tn_[0-9a-f]{16})/(revoke
 // Handler is the billing HTTP API:
 //
 //	public:  GET /healthz, GET /v1/plans, GET /pay, POST /v1/signup (Free key, rate limited), POST /v1/webhooks/...,
-//	         GET /funding.json, GET /.well-known/funding-manifest-urls (funding.json manifest),
+//	         GET /funding.json, GET /.well-known/funding-manifest-urls (funding.json manifest), GET /install.sh,
 //	         POST /v1/assist (the assistant: this site only, rate limited)
 //	tenant:  GET /v1/me, POST /v1/checkout, POST /v1/checkout/confirm, GET /v1/license, POST /v1/key/rotate,
 //	         POST /v1/reports  (Bearer snk_...)
@@ -211,6 +211,8 @@ func route(svc *Service, admin string, lim *limits, w http.ResponseWriter, r *ht
 				_, _ = w.Write(versioned(payPage))
 			}
 			return nil, 200, nil
+		case "/install.sh":
+			return servePlain(w, "text/plain; charset=utf-8", installScript)
 		case "/funding.json":
 			return servePlain(w, "application/json", fundingManifest)
 		case "/.well-known/funding-manifest-urls":

@@ -29,6 +29,9 @@ inputs:
   license:
     description: Securenetes licence token (store it as a repository secret). Without it the Free plan runs.
     default: ""
+  api-key:
+    description: Company key (snk_..., store it as the repository secret SECURENETES_API_KEY). When set, every check also updates the team dashboard (findings and graph only, never files).
+    default: ""
   github-token:
     description: Token used to comment and open the fix PR.
     default: ${{ github.token }}
@@ -64,6 +67,7 @@ runs:
       shell: bash
       env:
         SECURENETES_LICENSE: ${{ inputs.license }}
+        SECURENETES_API_KEY: ${{ inputs.api-key }}
         K8S_PATH: ${{ inputs.k8s-path }}
         CICD_PATH: ${{ inputs.cicd-path }}
         DEPS_PATH: ${{ inputs.deps-path }}
@@ -77,6 +81,8 @@ runs:
         fi
         if [ -n "$CICD_PATH" ]; then read -r -a ci <<< "$CICD_PATH"; args+=(--cicd "${ci[@]}"); fi
         if [ -n "$DEPS_PATH" ]; then read -r -a dp <<< "$DEPS_PATH"; args+=(--deps "${dp[@]}"); fi
+        # with the company key the same check also updates the dashboard; a failed upload never changes the result
+        [ -n "$SECURENETES_API_KEY" ] && args+=(--push)
         set +e
         securenetes report "${args[@]}" --fail-on "$FAIL_ON" -o securenetes-report.md
         code=$?

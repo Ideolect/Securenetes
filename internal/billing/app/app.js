@@ -107,6 +107,7 @@
     if (v === "activity") loadActivity();
     if (v === "billing") loadBilling();
     if (v === "setup") drawSetup();
+    if (v === "connect") drawConnect();
   }
   document.querySelectorAll("nav.rail button").forEach(b => b.addEventListener("click", () => setView(b.dataset.view)));
 
@@ -167,8 +168,10 @@
       const c1 = el("code", "cmd", "securenetes guard on .\n# in CI: set the secret SECURENETES_API_KEY to your company key");
       const p2 = el("p", "", "Or send one check from your machine:");
       const c2 = el("code", "cmd", "securenetes license login\nsecurenetes report --k8s . --cicd . --deps . --push");
-      const g = el("button", "go", "Open the setup guide"); g.type = "button"; g.addEventListener("click", () => setView("setup"));
-      td.append(p, c1, p2, c2, g); tr.append(td); tb.append(tr);
+      const g = el("button", "go", "Connect your infrastructure"); g.type = "button"; g.addEventListener("click", () => setView("connect"));
+      const g2 = el("button", "ghost", "Open the setup guide"); g2.type = "button"; g2.addEventListener("click", () => setView("setup"));
+      const row = el("div", "stepacts"); row.append(g, g2);
+      td.append(p, c1, p2, c2, row); tr.append(td); tb.append(tr);
       clear($("trend")); return;
     }
     S.sources.forEach(s => {
@@ -508,12 +511,13 @@
 
   // ---------- setup guide ----------
   // Steps the dashboard can see are ticked by it; the rest the customer ticks (kept in this browser only).
-  const ACTION_YAML = "# .github/workflows/securenetes.yml\nname: securenetes\non: [pull_request]\npermissions:\n  contents: read\n  pull-requests: write\njobs:\n  scan:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4\n      - uses: mzpworkspace/securenetes/action@main\n        with:\n          k8s-path: k8s\n          cicd-path: .github\n          deps-path: .\n# repository secret: SECURENETES_API_KEY = your company key";
+  const INSTALL = "curl -fsSL https://securenetes.storive.in/install.sh | sh";
+  const ACTION_YAML = "# .github/workflows/securenetes.yml\nname: securenetes\non: [pull_request]\npermissions:\n  contents: read\n  pull-requests: write\njobs:\n  scan:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4\n      - uses: Ideolect/Securenetes/action@main\n        with:\n          k8s-path: k8s\n          cicd-path: .github\n          deps-path: .\n          api-key: ${{ secrets.SECURENETES_API_KEY }}   # updates this dashboard\n# repository secret: SECURENETES_API_KEY = your company key";
   const STEPS = [
     { id: "key", title: "Your company key", why: "The key ties every machine and every check to your company.", auto: () => true,
       cmds: [], note: "Done: you are signed in with it. Keep the snk_ key in a password manager; the owner can make a new one on Overview." },
     { id: "install", title: "Install Securenetes on a machine", why: "One binary, no setup. Use the machine where your infrastructure files are, or a CI runner.",
-      cmds: ["CGO_ENABLED=0 go build -trimpath -ldflags \"-s -w\" -o securenetes ./cmd/securenetes\nsudo install securenetes /usr/local/bin/", "# or the container (24 MB, non-root)\ndocker build -t securenetes ."], ask: "How do I install Securenetes?" },
+      cmds: [INSTALL, "# or build it from source (Go 1.24+)\nCGO_ENABLED=0 go build -trimpath -ldflags \"-s -w\" -o securenetes ./cmd/securenetes\nsudo install securenetes /usr/local/bin/"], ask: "How do I install Securenetes?" },
     { id: "login", title: "Log the machine in", why: "Paste the company key once; it is kept only for this user (0600).",
       cmds: ["securenetes license login\nsecurenetes license status"], ask: "How do I log in on a machine with license login?" },
     { id: "first", title: "Run the whole loop once", why: "Finds every hole, heals a copy, proves the heal on the mirror and locks it. Nothing real changes yet.",
@@ -558,14 +562,7 @@
       li.append(top);
       const body = el("div", "stepbody");
       if (st.note) body.append(el("p", "", st.note));
-      st.cmds.forEach(c => {
-        const wrap = el("div", "codewrap"), code = el("code", "cmd", c), cp = el("button", "ghost copy", "Copy"); cp.type = "button";
-        cp.addEventListener("click", () => {
-          const text = c.split("\n").filter(l => !l.startsWith("#")).join("\n");
-          (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(() => { cp.textContent = "Copied"; setTimeout(() => { cp.textContent = "Copy"; }, 1500); }, () => { cp.textContent = "Select and copy"; });
-        });
-        wrap.append(code, cp); body.append(wrap);
-      });
+      st.cmds.forEach(c => body.append(codeBlock(c)));
       const acts = el("div", "stepacts");
       if (st.go) { const g = el("button", "go", "Open " + st.go[0].toUpperCase() + st.go.slice(1)); g.type = "button"; g.addEventListener("click", () => setView(st.go)); acts.append(g); }
       if (!st.auto || !st.auto()) {
@@ -576,6 +573,180 @@
       if (st.ask && window.SNAssist) { const a = el("button", "ghost ask", "Ask about this step"); a.type = "button"; a.addEventListener("click", () => window.SNAssist.open(st.ask)); acts.append(a); }
       body.append(acts); li.append(body); list.append(li);
     });
+  }
+
+  // ---------- copyable command ----------
+  // Comment lines (# ...) explain; Copy takes only the commands.
+  function codeBlock(c) {
+    const wrap = el("div", "codewrap"), code = el("code", "cmd", c), cp = el("button", "ghost copy", "Copy"); cp.type = "button";
+    cp.setAttribute("aria-label", "Copy the commands");
+    cp.addEventListener("click", () => {
+      const text = c.split("\n").filter(l => !l.trim().startsWith("#")).map(l => l.replace(/\s+#\s.*$/, "")).join("\n").trim();
+      (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(() => { cp.textContent = "Copied"; setTimeout(() => { cp.textContent = "Copy"; }, 1500); }, () => { cp.textContent = "Select and copy"; });
+    });
+    wrap.append(code, cp);
+    return wrap;
+  }
+  function download(name, text) {
+    const a = el("a"); a.href = URL.createObjectURL(new Blob([text + "\n"], { type: "text/yaml" })); a.download = name;
+    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+
+  // ---------- connect ----------
+  // What a company connects, what each reads and needs, and exactly what to run. Every reader runs on the company's
+  // side and only reads; the ones not built yet say so instead of looking covered (the honesty rule).
+  const PERSONAS = [
+    { id: "all", name: "Everything" },
+    { id: "startup", name: "Startup", note: "Start with your code and CI, then Kubernetes and the live guard: most startup breaches begin in a pipeline or a public service." },
+    { id: "saas", name: "SaaS and mid-size", note: "Code and CI, your cluster, AWS and the databases behind your apps: the paths from the internet to your data." },
+    { id: "infra", name: "Infra and cloud", note: "Every server and the network between them, your clusters and cloud accounts: the mirror rebuilds them, attacks only the copy and heals the real ones." },
+    { id: "bank", name: "Bank and fintech", note: "Servers, network segments, databases and AWS first, with the live guard. Findings map to MITRE ATT&CK today; RBI, CERT-In, PCI DSS and DPDP control mapping is planned, not built yet. Identity (Active Directory, Okta) is under Coming next." },
+  ];
+  const CONNECTORS = [
+    { id: "code", name: "Code and CI/CD", mark: "CI", domains: ["cicd", "code"], personas: ["startup", "saas", "infra", "bank"],
+      what: "GitHub Actions, GitLab CI, Bitbucket, Azure Pipelines and Drone: poisoned pipelines, secrets in files, risky permissions.",
+      reads: ["Pipeline files (.github/workflows, .gitlab-ci.yml and the others) in the repository", "Nothing from the CI provider's API: only the files"],
+      needs: ["The repository checked out", "For pull request checks: the repository secret SECURENETES_API_KEY set to your company key"],
+      steps: [{ t: "Check this repository now and send the result here", c: "cd your-repo\nsecurenetes report --cicd . --deps . --push" },
+        { t: "Check every pull request from now on (Securenetes writes the workflow)", c: "securenetes guard on ." },
+        { t: "Or add the workflow by hand: download it, put it in .github/workflows/, then add the repository secret", c: ACTION_YAML }],
+      file: { name: "securenetes.yml", label: "Download securenetes.yml", text: ACTION_YAML }, ask: "How do I add Securenetes to GitHub Actions?" },
+    { id: "deps", name: "Dependencies", mark: "DEP", domains: ["deps"], personas: ["startup", "saas"],
+      what: "npm, Composer and pip packages with known vulnerabilities, the ones attackers exploit first (CISA KEV and FIRST EPSS).",
+      reads: ["Lock and manifest files (package-lock.json, composer.lock, requirements.txt and others)", "Only package names and versions go to OSV to look them up; no code leaves"],
+      needs: ["The repository checked out", "Internet access to osv.dev (or --offline)"],
+      steps: [{ t: "Check and send", c: "securenetes report --deps . --push" }, { t: "Write the safe upgrades for you (same major version only)", c: "securenetes deps . --fix" }],
+      ask: "How do I check my dependencies?" },
+    { id: "k8s", name: "Kubernetes", mark: "K8S", domains: ["kubernetes"], personas: ["startup", "saas", "infra", "bank"],
+      what: "Workloads, services, RBAC and network policies, with the attack graph from the internet to your data and the fewest cuts.",
+      reads: ["Your manifests (Helm output or YAML), or a read-only export of the live cluster", "Secrets are never exported or read"],
+      needs: ["Manifest files, or a kubeconfig with read access (the built-in view role is enough)"],
+      steps: [{ t: "From your manifests", c: "securenetes report --k8s k8s/ --push" },
+        { t: "From a live cluster: export read-only (no Secrets), then send", c: "kubectl get deploy,sts,ds,job,cronjob,pod,svc,ing,sa,role,rolebinding,clusterrole,clusterrolebinding,netpol -A -o yaml > cluster.yaml\nsecurenetes report --k8s cluster.yaml --push" },
+        { t: "Prove each fix on the mirror, then keep it locked", c: "securenetes on k8s/\nsecurenetes guard on k8s/" }],
+      ask: "How do I connect my Kubernetes cluster?" },
+    { id: "hosts", name: "Linux servers and network", mark: "OS", domains: ["host", "network"], personas: ["infra", "bank"],
+      what: "Each server and the network between them: services, logins, firewall, live connections and the paths across segments.",
+      reads: ["OS release, packages, services, users and groups (no password hashes, no keys)", "Addresses, listening sockets, live connections and the host firewall"],
+      needs: ["sudo on each server, for reading only: nothing is changed", "Docker on one machine, to rebuild the servers in the mirror"],
+      steps: [{ t: "On each server (add --role foothold on internet-facing ones)", c: "sudo securenetes collect host --out collected/" },
+        { t: "Copy every collected/ snapshot to one machine, then send", c: "securenetes report --hosts collected/ --push" },
+        { t: "Rebuild them in the mirror, attack the copy, heal, attack again", c: "securenetes prove collected/" }],
+      ask: "How do I add my Linux servers?" },
+    { id: "aws", name: "AWS", mark: "AWS", domains: ["aws"], personas: ["saas", "infra", "bank"],
+      what: "IAM, S3, security groups, instances, EBS and CloudTrail: 17 checks; 7 heal by script after a dry run on an AWS twin.",
+      reads: ["Account configuration only, through read-only API calls", "No secret, password, access key value or object content"],
+      needs: ["An AWS profile with the SecurityAudit managed policy (read-only)"],
+      steps: [{ t: "Read the account, every region", c: "securenetes collect aws --region all --profile audit --out collected/" },
+        { t: "Send", c: "securenetes report --aws collected/ --push" },
+        { t: "Prove the heals on the AWS twin (LocalStack in Docker, no network)", c: "securenetes prove collected/" }],
+      ask: "How do I connect my AWS account?" },
+    { id: "db", name: "Databases", mark: "DB", domains: [], personas: ["saas", "infra", "bank"],
+      what: "PostgreSQL and Redis run as real copies in the mirror: attacked, healed and attacked again. Exposed database ports are found in Kubernetes, on servers and in AWS.",
+      reads: ["How each database is deployed (manifests, server snapshots, AWS security groups)", "Never your data: the mirror copy holds canary data only"],
+      needs: ["The manifests or snapshots from the cards above", "Docker for the mirror"],
+      steps: [{ t: "Databases in Kubernetes: check and send", c: "securenetes report --k8s k8s/ --push" },
+        { t: "Prove them on the mirror", c: "securenetes prove k8s/" },
+        { t: "Databases on servers or in AWS: their open ports are checked with those cards", c: "securenetes report --hosts collected/ --aws collected/ --push" }],
+      note: "Not built yet: reading a database by its address (users, grants, which tables hold personal data). It is under Coming next.",
+      ask: "How do I connect a database?" },
+    { id: "web", name: "Web apps and APIs", mark: "WEB", domains: ["web"], personas: ["startup", "saas"],
+      what: "Your app rebuilt in the mirror and attacked there by open-source scanners; a bug counts only when Securenetes proves it.",
+      reads: ["Your app's container image, run only inside the mirror's private network"],
+      needs: ["The app's image and port", "Docker"],
+      steps: [{ t: "15-minute check (deep: 1 hour, ultra: 6 hours)", c: "securenetes normal . --app your-app:latest=8080" }],
+      ask: "How do I check my web app?" },
+    { id: "guard", name: "Live guard", mark: "ON", domains: [], personas: ["startup", "saas", "infra", "bank"],
+      what: "The lock, the check on every change, live defence and the admission gate, switched on to fit what it finds.",
+      reads: ["The same files as the cards above, on every change"],
+      needs: ["At least one card above connected first"],
+      steps: [{ t: "Turn the guard on, then see what is on", c: "securenetes guard on .\nsecurenetes guard status ." },
+        { t: "Under attack right now", c: "securenetes respond . --compromised <workload>" }],
+      note: "On a live cluster the gate needs --apply --context; that path has not been run on a real cluster yet.",
+      ask: "How does live defence and fight back work?" },
+  ];
+  const SOON = [
+    { name: "Active Directory and Entra ID", mark: "ID", what: "Users, groups, admin roles, stale and over-privileged accounts, MFA gaps." },
+    { name: "Okta and other identity providers", mark: "SSO", what: "Admins, MFA, risky sign-in policies, apps anyone can reach." },
+    { name: "Databases by address", mark: "SQL", what: "Users, grants and which tables hold personal or card data, read with a read-only login." },
+    { name: "Google Cloud", mark: "GCP", what: "IAM, buckets, firewall rules and instances." },
+    { name: "Microsoft Azure", mark: "AZ", what: "Entra roles, storage, network security groups and VMs." },
+    { name: "Windows servers", mark: "WIN", what: "Services, local admins, patches and the firewall." },
+    { name: "IoT and OT", mark: "IOT", what: "Devices, firmware and their network." },
+  ];
+  S.persona = "all";
+  try { S.persona = localStorage.getItem("sn-persona") || "all"; } catch (e) { /* private mode */ }
+  function seenDomains() { const d = new Set(); S.sources.forEach(s => (s.domains || []).forEach(x => d.add(x))); return d; }
+  function connState(c, seen) {
+    if (!c.domains.length) return { cls: "", label: "Ready" };
+    return c.domains.some(d => seen.has(d)) ? { cls: "on", label: "Reporting" } : { cls: "", label: "Not seen yet" };
+  }
+  function drawConnect() {
+    if (!PERSONAS.some(p => p.id === S.persona)) S.persona = "all";
+    const pb = clear($("personas"));
+    PERSONAS.forEach(p => {
+      const b = el("button", "persona", p.name); b.type = "button"; b.setAttribute("aria-pressed", String(p.id === S.persona));
+      b.addEventListener("click", () => { S.persona = p.id; try { localStorage.setItem("sn-persona", p.id); } catch (e) { /* private mode */ } drawConnect(); });
+      pb.append(b);
+    });
+    const pn = PERSONAS.find(p => p.id === S.persona);
+    $("personanote").textContent = pn.note || "";
+    $("personanote").hidden = !pn.note;
+    clear($("installcmd")).append(codeBlock(INSTALL + "\nsecurenetes license login   # paste your company key (snk_...) once"));
+    const seen = seenDomains(), grid = clear($("connectors"));
+    const fits = c => S.persona === "all" || c.personas.includes(S.persona);
+    [...CONNECTORS].sort((a, b) => Number(fits(b)) - Number(fits(a))).forEach(c => {
+      const st = connState(c, seen);
+      const t = el("button", "conn" + (fits(c) ? "" : " dim") + (S.conn === c.id ? " sel" : "")); t.type = "button";
+      t.setAttribute("aria-expanded", String(S.conn === c.id)); t.setAttribute("aria-controls", "connectdetail");
+      const head = el("span", "connhead");
+      head.append(el("span", "connmark mono", c.mark), el("b", "", c.name), el("span", "connstate " + st.cls, st.label));
+      t.append(head, el("span", "sub", c.what));
+      if (S.persona !== "all" && fits(c)) t.append(el("span", "fit", "Fits you"));
+      t.addEventListener("click", () => {
+        S.conn = S.conn === c.id ? null : c.id; drawConnect();
+        if (S.conn) $("connectdetail").scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+      grid.append(t);
+    });
+    drawConnectDetail(seen);
+    const soon = clear($("soonconnectors"));
+    SOON.forEach(c => {
+      const t = el("div", "conn soon");
+      const head = el("span", "connhead");
+      head.append(el("span", "connmark mono", c.mark), el("b", "", c.name), el("span", "connstate soon", "Collector needed"));
+      const need = el("a", "need", "Need it first? Tell us"); need.href = "/#contact";
+      t.append(head, el("span", "sub", c.what), need);
+      soon.append(t);
+    });
+  }
+  function drawConnectDetail(seen) {
+    const box = clear($("connectdetail"));
+    const c = CONNECTORS.find(x => x.id === S.conn);
+    if (!c) return;
+    const st = connState(c, seen);
+    const card = el("section", "card conndetail"); card.setAttribute("aria-label", c.name);
+    const top = el("div", "conntop");
+    const h = el("div", "conntitle"); h.append(el("h3", "", c.name), el("p", "sub", c.what));
+    const close = el("button", "ghost", "Close"); close.type = "button"; close.addEventListener("click", () => { S.conn = null; drawConnect(); });
+    top.append(h, el("span", "connstate " + st.cls, st.label), close);
+    card.append(top);
+    const cols = el("div", "conncols");
+    [["What it reads", c.reads], ["What it needs", c.needs]].forEach(([title, items]) => {
+      const d = el("div", "connfacts"); d.append(el("h4", "", title));
+      const ul = el("ul", "plainlist"); items.forEach(i => ul.append(el("li", "", i))); d.append(ul); cols.append(d);
+    });
+    card.append(cols);
+    const ol = el("ol", "connsteps");
+    c.steps.forEach(s => { const li = el("li"); li.append(el("b", "", s.t), codeBlock(s.c)); ol.append(li); });
+    card.append(ol);
+    if (c.note) card.append(el("p", "connnote", c.note));
+    const acts = el("div", "stepacts");
+    if (c.file) { const f = el("button", "go", c.file.label); f.type = "button"; f.addEventListener("click", () => download(c.file.name, c.file.text)); acts.append(f); }
+    if (c.ask && window.SNAssist) { const a = el("button", "ghost ask", "Ask about this"); a.type = "button"; a.addEventListener("click", () => window.SNAssist.open(c.ask)); acts.append(a); }
+    card.append(acts);
+    if (c.domains.length) card.append(el("p", "sub", "Sent a report? This card shows Reporting once the dashboard sees findings from it."));
+    box.append(card);
   }
 
   // ---------- start ----------

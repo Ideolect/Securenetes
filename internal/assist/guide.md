@@ -18,8 +18,8 @@ At most 5 codes an hour. If no code arrives, check spam, then write to mhdali@st
 
 # Install Securenetes
 keywords: install, download, setup, build, binary, docker image, kaise install, linux, mac, windows
-SOLUTION: Securenetes is one binary. Build it with Go 1.24+: `CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o securenetes ./cmd/securenetes` and put it on your PATH (`sudo install securenetes /usr/local/bin/`).
-Or use the container: `docker build -t securenetes .` (24 MB, non-root). Release binaries for Linux, macOS and Windows come from the releases page when a version is tagged.
+SOLUTION: on Linux or macOS run `curl -fsSL https://securenetes.storive.in/install.sh | sh`. It downloads the release binary for your machine, checks its SHA-256 against the release's SHA256SUMS and installs it. On Windows download securenetes-windows-amd64.exe from the latest release on GitHub (Ideolect/Securenetes).
+Or build it with Go 1.24+: `CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o securenetes ./cmd/securenetes` and `sudo install securenetes /usr/local/bin/`. The container: `docker build -t securenetes .` (24 MB, non-root).
 Then: `securenetes license login` (paste your snk_ key) and `securenetes on .` in the folder with your infrastructure files.
 
 # Log in on a machine
@@ -84,6 +84,31 @@ Then `securenetes prove <hostname>.snhost.json` rebuilds the host on the same OS
 keywords: aws, cloud, s3, iam, ec2 security group, collect aws, amazon
 SOLUTION: run `securenetes collect aws --region ap-south-1` (or `--region all`) with any read-only AWS credentials. It reads the account into aws-<account>.snaws.json without secrets.
 `securenetes prove aws-<account>.snaws.json` rebuilds it in an AWS API twin, runs the heal script and reads it back. The proof is at configuration level; Securenetes says so.
+
+# Connect your infrastructure
+keywords: connect, add, integrate, integration, onboard, onboarding, what can i connect, kaise jodu, connect kaise kare, sources
+SOLUTION: open Connect in the dashboard. Pick what fits your company (Startup, SaaS, Infra, Bank) and open a card: each one shows what to run, what Securenetes reads and what access it needs.
+Ready today: Code and CI/CD, Dependencies, Kubernetes, Linux servers and network, AWS, Databases (in Kubernetes, on servers, in AWS), Web apps and APIs, and the live guard. Everything runs on your side and only reads; no password, key or data leaves your network.
+
+# Connect a database
+keywords: database, db, postgres, postgresql, mysql, redis, mongodb, sql, database connect, database kaise add, data
+SOLUTION: Securenetes checks a database where it is deployed. For databases in Kubernetes run `securenetes report --k8s k8s/ --push`, then `securenetes prove k8s/`: PostgreSQL and Redis run as real copies in the mirror with canary data, get attacked, healed and attacked again.
+Databases on servers or in AWS: their open ports and paths are checked with `collect host` and `collect aws`. Your data is never read. Reading a database by its address (users, grants, which tables hold personal data) is not built yet.
+
+# Connect a live Kubernetes cluster
+keywords: live cluster, kubectl, kubeconfig, eks, gke, aks, cluster connect, running cluster, production cluster
+SOLUTION: export the cluster read-only without Secrets, then send it: `kubectl get deploy,sts,ds,job,cronjob,pod,svc,ing,sa,role,rolebinding,clusterrole,clusterrolebinding,netpol -A -o yaml > cluster.yaml` and `securenetes report --k8s cluster.yaml --push`.
+The built-in view role is enough. Fixes are proven on the mirror first; the cluster changes only with `guard on --apply --context NAME`, which has not been run on a real cluster yet.
+
+# Identity: Active Directory, Entra ID and Okta
+keywords: identity, active directory, entra, azure ad, okta, sso, iam users, users and groups, ldap, persona, identity provider
+SOLUTION: Securenetes does not read identity providers yet. Active Directory, Entra ID and Okta show as "Collector needed" under Connect, Coming next, with their heal plan; they are never marked as covered.
+AWS IAM users, roles, MFA and keys are read today with `securenetes collect aws`. Tell us which identity provider you need first through Contact on the website.
+
+# Banks and fintech
+keywords: bank, banking, fintech, rbi, cert-in, pci, pci dss, dpdp, compliance, nbfc, payments company, regulated
+SOLUTION: start with Linux servers and network, databases, AWS and the live guard (Connect, Bank and fintech). Every finding maps to MITRE ATT&CK with its heal.
+RBI, CERT-In, PCI DSS and DPDP control mapping is planned, not built yet, so Securenetes does not claim compliance. Data never leaves your network: every reader runs on your side and only reads.
 
 # Google Cloud, Azure, Windows and Active Directory
 keywords: gcp, google cloud, azure, windows, active directory, ad, iot, ot, containers, not supported, collector needed
