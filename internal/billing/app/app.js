@@ -293,7 +293,7 @@
     const svg = sv("svg", { viewBox: `0 0 ${W} ${Math.max(H, 160)}`, role: "img",
       "aria-label": "Attack graph: " + g.paths.length + " attack paths, " + g.choke.length + " cut points" });
     const defs = sv("defs");
-    [["a", "#a3acc2"], ["ap", "#f97316"], ["ac", "#7c3aed"]].forEach(([id, c]) => {
+    [["a", "#a3acc2"], ["ap", "#f97316"], ["ac", "#0a0a0a"]].forEach(([id, c]) => {
       const m = sv("marker", { id, viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 9, markerHeight: 9, markerUnits: "userSpaceOnUse", orient: "auto-start-reverse" });
       m.append(sv("path", { d: "M0,0 L10,5 L0,10 z", fill: c })); defs.append(m);
     });
@@ -533,7 +533,12 @@
   function isDone(st) { return st.auto ? st.auto() || !!manualDone()[st.id] : !!manualDone()[st.id]; }
   function setupCount() {
     const n = STEPS.filter(isDone).length;
-    $("setupcount").textContent = n === STEPS.length ? "" : n + "/" + STEPS.length;
+    // Red while nothing past the key is done (the key step is done the moment a company exists, so a new company
+    // reads 1/8), yellow on the way, and gone once every step is done.
+    const c = $("setupcount"), all = n === STEPS.length;
+    c.textContent = all ? "" : n + "/" + STEPS.length;
+    c.hidden = all;
+    c.className = "count num " + (n <= 1 ? "zero" : "part");
     return n;
   }
   async function drawSetup() {
@@ -541,7 +546,7 @@
       try { const t = await call("/app/api/team"); S.members = t.members.length; } catch (e) { S.members = 0; }
     }
     const n = setupCount(), list = clear($("steps")), prog = clear($("setupprogress"));
-    const bar = el("div", "pbar"), fill = el("i"); fill.style.width = (100 * n / STEPS.length) + "%"; bar.append(fill);
+    const bar = el("div", "pbar " + (n <= 1 ? "zero" : n === STEPS.length ? "full" : "part")), fill = el("i"); fill.style.width = (100 * n / STEPS.length) + "%"; bar.append(fill);
     prog.append(el("b", "num", n + " of " + STEPS.length + " done"), bar);
     let current = STEPS.findIndex(st => !isDone(st));
     STEPS.forEach((st, i) => {
