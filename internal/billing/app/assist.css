@@ -57,6 +57,10 @@
   font: 600 .78rem/1 ui-monospace, Menlo, Consolas, monospace; letter-spacing: .1em; text-transform: uppercase; }
 .sna-send:disabled { opacity: .5; cursor: wait; }
 .sna-foot { margin: 0; padding: 0 .9rem .7rem; color: var(--sna-muted); font-size: .72rem; background: var(--sna-bg); }
+/* the light dashboard: the button takes the brand colours */
+.light .sna-fab { background: linear-gradient(135deg, #4f46e5, #7c3aed); border-color: transparent; color: #fff; box-shadow: 0 14px 34px -12px rgba(79,70,229,.75); }
+.light .sna-fab svg { color: #fff; }
+.light .sna-fab.on { background: #0f172a; color: #fff; }
 @media (max-width: 520px) {
   .sna-fab { padding: .7rem .95rem; right: 14px; bottom: 14px; font-size: .74rem; } /* the label stays: people must see help is here */
   .sna-panel { right: 0; bottom: 0; width: 100vw; height: 100dvh; border-radius: 0; border: 0; }

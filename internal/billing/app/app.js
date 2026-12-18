@@ -5,7 +5,7 @@
 (() => {
   const $ = id => document.getElementById(id);
   const SEV = ["critical", "high", "medium", "low", "info"];
-  const SEVCOL = { critical: "#ff5a5f", high: "#ff8a4c", medium: "#f2b84b", low: "#7f8c87", info: "#56616b" };
+  const SEVCOL = { critical: "#e11d48", high: "#f97316", medium: "#f59e0b", low: "#3b82f6", info: "#94a3b8" };
   const S = { me: null, sources: [], source: null, report: null, view: "overview", node: null };
   const SVGNS = "http://www.w3.org/2000/svg";
 
@@ -200,8 +200,8 @@
     const x = i => pts.length === 1 ? (L + W - R) / 2 : L + i * (W - L - R) / (pts.length - 1);
     const y = v => T + (H - T - B) * (1 - v / max);
     [0, Math.ceil(max / 2), max].forEach(v => {
-      svg.append(sv("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: "rgba(238,242,240,.08)" }));
-      svg.append(sv("text", { x: L - 6, y: y(v) + 4, "text-anchor": "end", "font-size": 11, fill: "#8a9691" }, String(v)));
+      svg.append(sv("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: "#e7eaf3" }));
+      svg.append(sv("text", { x: L - 6, y: y(v) + 4, "text-anchor": "end", "font-size": 11, fill: "#64748b" }, String(v)));
     });
     // stacked areas, worst on top
     const layers = ["low", "medium", "high", "critical"];
@@ -215,10 +215,10 @@
       }
       base = top;
     });
-    if (pts.length === 1) svg.append(sv("text", { x: W / 2, y: H - 6, "text-anchor": "middle", "font-size": 11, fill: "#8a9691" }, "one check so far: the trend grows with every check"));
+    if (pts.length === 1) svg.append(sv("text", { x: W / 2, y: H - 6, "text-anchor": "middle", "font-size": 11, fill: "#64748b" }, "one check so far: the trend grows with every check"));
     else {
-      svg.append(sv("text", { x: L, y: H - 6, "font-size": 11, fill: "#8a9691" }, when(pts[0].at)));
-      svg.append(sv("text", { x: W - R, y: H - 6, "text-anchor": "end", "font-size": 11, fill: "#8a9691" }, when(pts[pts.length - 1].at)));
+      svg.append(sv("text", { x: L, y: H - 6, "font-size": 11, fill: "#64748b" }, when(pts[0].at)));
+      svg.append(sv("text", { x: W - R, y: H - 6, "text-anchor": "end", "font-size": 11, fill: "#64748b" }, when(pts[pts.length - 1].at)));
     }
     box.append(svg);
   }
@@ -293,7 +293,7 @@
     const svg = sv("svg", { viewBox: `0 0 ${W} ${Math.max(H, 160)}`, role: "img",
       "aria-label": "Attack graph: " + g.paths.length + " attack paths, " + g.choke.length + " cut points" });
     const defs = sv("defs");
-    [["a", "#4a5552"], ["ap", "#ff8a4c"], ["ac", "#f2b84b"]].forEach(([id, c]) => {
+    [["a", "#a3acc2"], ["ap", "#f97316"], ["ac", "#7c3aed"]].forEach(([id, c]) => {
       const m = sv("marker", { id, viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 9, markerHeight: 9, markerUnits: "userSpaceOnUse", orient: "auto-start-reverse" });
       m.append(sv("path", { d: "M0,0 L10,5 L0,10 z", fill: c })); defs.append(m);
     });
