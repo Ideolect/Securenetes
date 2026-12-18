@@ -43,6 +43,13 @@ var evalSet = []struct{ q, want string }{
 	{"does my code leave my machine", "Is it safe to run"},
 	{"I am stuck, how do I contact support", "Talk to a person"},
 	{"what is securenetes", "What Securenetes is"},
+	{"how do I connect my postgres database", "Connect a database"},
+	{"database kaise add kare", "Connect a database"},
+	{"connect my live eks cluster with kubectl", "Connect a live Kubernetes cluster"},
+	{"do you support okta or active directory", "Identity: Active Directory, Entra ID and Okta"},
+	{"we are a bank, rbi compliance", "Banks and fintech"},
+	{"what can I connect", "Connect your infrastructure"},
+	{"curl install script", "Install Securenetes"},
 }
 
 func TestEval(t *testing.T) {

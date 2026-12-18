@@ -64,6 +64,7 @@ var migrations = []string{
 	"CREATE UNIQUE INDEX IF NOT EXISTS tenants_referral_code ON tenants(referral_code)",
 	"ALTER TABLE tenants ADD COLUMN join_pending INTEGER NOT NULL DEFAULT 0", // shared, signed up alone: rewarded on first payment
 	"ALTER TABLE tenants ADD COLUMN trial_until INTEGER NOT NULL DEFAULT 0",  // launch offer: free days end here
+	"ALTER TABLE reports ADD COLUMN domains TEXT NOT NULL DEFAULT ''",        // areas the report covers (kubernetes,aws,...): the Connect view
 }
 
 // Error carries an HTTP status.

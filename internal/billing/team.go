@@ -111,8 +111,10 @@ func (s *Service) StoreReport(t Tenant, raw []byte) (string, error) {
 				return bad(402, "your plan shows %d repos and clusters on the dashboard; a bigger plan shows more (/pay)", max)
 			}
 		}
-		if _, err := tx.Exec("INSERT INTO reports VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", id, t.ID, r.Source, r.Commit, now,
-			c["critical"], c["high"], c["medium"], c["low"], c["info"], len(r.Locked), string(body)); err != nil {
+		if _, err := tx.Exec(`INSERT INTO reports (id, tenant_id, source, commit_id, received_at, critical, high, medium, low,
+			info, locked, body, domains) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`, id, t.ID, r.Source, r.Commit, now,
+			c["critical"], c["high"], c["medium"], c["low"], c["info"], len(r.Locked), string(body),
+			strings.Join(r.Domains(), ",")); err != nil {
 			return err
 		}
 		if keep := int64(s.limit(t, "history_days")) * 86400; keep > 0 { // 0 = keep everything
@@ -314,6 +316,7 @@ type SourceSummary struct {
 	ReportID string         `json:"report_id"`
 	Counts   map[string]int `json:"counts"`
 	Locked   int            `json:"locked"`
+	Domains  []string       `json:"domains"` // areas the newest report covers (kubernetes, cicd, deps, host, network, aws, code, web)
 	Trend    []TrendPoint   `json:"trend"`
 }
 
@@ -328,7 +331,7 @@ type TrendPoint struct {
 
 // Overview of every source, newest first, each with its trend.
 func (s *Service) Overview(tenantID string) ([]SourceSummary, error) {
-	rows, err := s.db.Query(`SELECT id, source, commit_id, received_at, critical, high, medium, low, info, locked
+	rows, err := s.db.Query(`SELECT id, source, commit_id, received_at, critical, high, medium, low, info, locked, domains
 		FROM reports WHERE tenant_id=? ORDER BY source, received_at`, tenantID)
 	if err != nil {
 		return nil, err
@@ -341,7 +344,8 @@ func (s *Service) Overview(tenantID string) ([]SourceSummary, error) {
 		var at int64
 		var c [5]int
 		var locked int
-		if err := rows.Scan(&id, &src, &commit, &at, &c[0], &c[1], &c[2], &c[3], &c[4], &locked); err != nil {
+		var domains string
+		if err := rows.Scan(&id, &src, &commit, &at, &c[0], &c[1], &c[2], &c[3], &c[4], &locked, &domains); err != nil {
 			return nil, err
 		}
 		x := by[src]
@@ -351,6 +355,10 @@ func (s *Service) Overview(tenantID string) ([]SourceSummary, error) {
 			order = append(order, src)
 		}
 		x.Commit, x.LastAt, x.ReportID, x.Locked = commit, at, id, locked
+		x.Domains = []string{}
+		if domains != "" {
+			x.Domains = strings.Split(domains, ",")
+		}
 		x.Counts = map[string]int{"critical": c[0], "high": c[1], "medium": c[2], "low": c[3], "info": c[4]}
 		x.Trend = append(x.Trend, TrendPoint{at, c[0], c[1], c[2], c[3]})
 	}
