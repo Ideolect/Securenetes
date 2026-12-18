@@ -157,7 +157,7 @@
     const post = clear($("posture"));
     [["crit", all.critical, "critical bugs open"], ["hi", all.high, "high bugs open"], ["ok", all.locked, "bugs locked shut"],
      ["", all.sources, all.sources === 1 ? "repo or cluster watched" : "repos and clusters watched"]].forEach(([c, v, l]) => {
-      const d = el("div", c); d.append(el("b", "num", String(v)), el("span", "", l)); post.append(d);
+      const d = el("div", c + (v === 0 && c !== "ok" ? " none" : "")); d.append(el("b", "num", String(v)), el("span", "", l)); post.append(d); // zero bugs is good news, not red
     });
     const tb = clear($("sources"));
     if (!S.sources.length) {

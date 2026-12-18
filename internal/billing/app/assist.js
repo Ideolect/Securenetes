@@ -34,7 +34,7 @@
   fab.setAttribute("aria-haspopup", "dialog");
   fab.setAttribute("aria-expanded", "false");
   fab.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4V5Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M8.5 10.5h7M8.5 13h4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
-  fab.append(el("span", "", "Ask Securenetes"));
+  fab.append(el("span", "sna-long", "Ask Securenetes"), el("span", "sna-short", "Ask"));
 
   const panel = el("section", "sna-panel");
   panel.setAttribute("role", "dialog");
