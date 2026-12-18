@@ -74,7 +74,7 @@
       start();
     } catch (e) { done(); say("signinmsg", e.message, "err"); }
   });
-  $("signout").addEventListener("click", async () => { try { await call("/app/logout", {}); } catch (e) {} showSignIn(); });
+  $("signout").addEventListener("click", async () => { if (es) { es.close(); es = null; } $("live").hidden = true; try { await call("/app/logout", {}); } catch (e) {} showSignIn(); });
 
   // ---------- a new company key (owner) ----------
   // Two steps, so one stray click never stops a key that CI and machines are using.
@@ -749,6 +749,43 @@
     box.append(card);
   }
 
+  // ---------- live ----------
+  // One stream per tab (/app/api/live). Each event refreshes only what it changes; a gap (missed events) reloads the
+  // overview. The browser reconnects by itself and resumes after the last event it saw.
+  let es = null, refreshTimer = 0;
+  function liveState(state) {
+    const d = $("live"); d.hidden = false; d.className = "livedot " + state;
+    $("livetext").textContent = state === "on" ? "Live" : state === "wait" ? "Reconnecting…" : "Paused";
+    d.title = state === "on" ? "Updates arrive as they happen" : state === "wait" ? "The connection dropped; reconnecting on its own" : "Live updates are paused while this tab is hidden";
+  }
+  async function refreshSources(changed) {
+    try {
+      const o = await call("/app/api/overview");
+      S.sources = o.sources;
+      if (changed && changed === S.source) await choose(S.source);
+      else if (!S.source && S.sources.length) await choose(S.sources[0].source);
+      else drawOverview();
+      setupCount();
+      if (S.view === "connect") drawConnect();
+      if (S.view === "setup") drawSetup();
+    } catch (e) { /* the next event or reconnect tries again */ }
+  }
+  function soon(fn) { clearTimeout(refreshTimer); refreshTimer = setTimeout(fn, 400); } // a burst of events, one reload
+  function liveOn() {
+    if (es || !window.EventSource) return;
+    es = new EventSource("/app/api/live");
+    es.addEventListener("open", () => liveState("on"));
+    es.addEventListener("error", () => { if (es && es.readyState === EventSource.CLOSED) { es = null; setTimeout(liveOn, 5000); } liveState("wait"); });
+    es.addEventListener("report.received", ev => {
+      let d = {}; try { d = JSON.parse(ev.data).data || {}; } catch (e) { /* ignore a bad line */ }
+      soon(() => refreshSources(d.source));
+    });
+    es.addEventListener("member.changed", () => { S.members = undefined; if (S.view === "team") loadTeam(); else soon(() => setupCount()); });
+    es.addEventListener("gap", () => soon(() => refreshSources(S.source)));
+  }
+  function liveOff() { if (es) { es.close(); es = null; } liveState("off"); }
+  document.addEventListener("visibilitychange", () => { if ($("app").hidden) return; if (document.hidden) liveOff(); else { liveOn(); soon(() => refreshSources()); } });
+
   // ---------- start ----------
   async function start() {
     let o;
@@ -766,6 +803,7 @@
     drawPlan();
     setupCount();
     setView(S.view);
+    liveOn();
   }
   boot("Loading your dashboard", "Checking your session…");
   track(1);

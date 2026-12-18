@@ -3,6 +3,7 @@ package billing
 import (
 	"database/sql"
 	"github.com/mzpworkspace/securenetes/internal/assist"
+	"github.com/mzpworkspace/securenetes/internal/live"
 	"net"
 	"net/http"
 	"regexp"
@@ -127,6 +128,7 @@ func (s *Service) RotateKey(tenantID string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	_, _ = s.live.Publish(tenantID, live.KeyRotated, nil) // never the key itself
 	return key, nil
 }
 
