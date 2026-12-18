@@ -12,10 +12,7 @@
     </linearGradient>
     <linearGradient id="refl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".45"/><stop offset=".8" stop-color="#fff" stop-opacity="0"/></linearGradient>
     <mask id="rm"><rect x="0" y="262" width="1280" height="158" fill="url(#refl)"/></mask>
-    <g id="mark">
-      <path d="M28 60V32L60 18l32 14v28" fill="none" stroke="#eef2f0" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
-      <path d="M43 45.5l11.5 10.5 22.5-23" fill="none" stroke="#5fd0b4" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
-    </g>
+    <g id="mark"><g transform="translate(34 6) scale(.9)"><path d="M28.5 8.2 13 13.8V30c0 11.9 6.8 20.2 15.5 24.9" fill="none" stroke="#eef2f0" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M34 6.6 52 13v17c0 13.1-7.9 22.2-18 27.4z" fill="#5fd0b4"/><path d="M21 31.5l8 8 15.5-16.5" fill="none" stroke="#eef2f0" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/></g></g>
     <g id="word">
       <use href="#mark" transform="translate(129 155) scale(1.75)"/>
       <text x="323" y="262" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-weight="800" font-size="92" letter-spacing="7" fill="#eef2f0">SECURENETES</text>

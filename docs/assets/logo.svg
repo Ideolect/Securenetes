@@ -1,18 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120" role="img" aria-labelledby="t">
-  <title id="t">Securenetes</title>
-  <defs>
-    <radialGradient id="glow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#5fd0b4" stop-opacity=".35"/><stop offset="1" stop-color="#5fd0b4" stop-opacity="0"/></radialGradient>
-    <linearGradient id="hz" x1="0" x2="1"><stop offset="0" stop-color="#5fd0b4" stop-opacity="0"/><stop offset=".5" stop-color="#eafff8"/><stop offset="1" stop-color="#5fd0b4" stop-opacity="0"/></linearGradient>
-    <linearGradient id="fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5fd0b4" stop-opacity=".55"/><stop offset="1" stop-color="#5fd0b4" stop-opacity="0"/></linearGradient>
-  </defs>
-  <rect width="120" height="120" rx="28" fill="#07090a"/>
-  <rect x=".75" y=".75" width="118.5" height="118.5" rx="27.25" fill="none" stroke="#5fd0b4" stroke-opacity=".35" stroke-width="1.5"/>
-  <ellipse cx="60" cy="60" rx="52" ry="26" fill="url(#glow)"/>
-  <path d="M28 60V32L60 18l32 14v28" fill="none" stroke="#eef2f0" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
-  <path d="M43 45.5l11.5 10.5 22.5-23" fill="none" stroke="#5fd0b4" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
-  <g opacity=".9">
-    <path d="M28 60v28l32 14 32-14V60" fill="none" stroke="url(#fade)" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
-    <path d="M43 74.5l11.5-10.5 22.5 23" fill="none" stroke="url(#fade)" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
-  </g>
-  <rect x="10" y="59" width="100" height="2" rx="1" fill="url(#hz)"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="120" height="120" role="img" aria-label="Securenetes"><title>Securenetes</title><defs><linearGradient id="h" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#34d399"/><stop offset="1" stop-color="#059669"/></linearGradient></defs><rect width="64" height="64" rx="15" fill="#0a0a0a"/><g transform="translate(9.6 9.6) scale(.7)"><path d="M28.5 8.2 13 13.8V30c0 11.9 6.8 20.2 15.5 24.9" stroke="#ffffff" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path d="M34 6.6 52 13v17c0 13.1-7.9 22.2-18 27.4z" fill="url(#h)"/><path d="M21 31.5l8 8 15.5-16.5" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></g></svg>
