@@ -24,11 +24,32 @@
     return Math.round(s / 86400) + " days ago";
   }
 
+  // Loading is always visible: the thin bar at the top runs while any request is open, and a button that started
+  // a request shows a spinner and its own "…ing" text until the answer comes back.
+  let inflight = 0;
+  function track(d) { inflight = Math.max(0, inflight + d); $("busybar").hidden = inflight === 0; }
+  function busy(btn, text) {
+    const label = btn.textContent;
+    btn.disabled = true; btn.classList.add("busy"); btn.setAttribute("aria-busy", "true");
+    clear(btn).append(el("span", "spin", ""), document.createTextNode(text));
+    return () => { btn.disabled = false; btn.classList.remove("busy"); btn.removeAttribute("aria-busy"); btn.textContent = label; };
+  }
+  function boot(title, sub) {
+    $("boot").hidden = false; $("boottitle").textContent = title; $("bootsub").textContent = sub;
+    clearTimeout(boot.slow);
+    boot.slow = setTimeout(() => { $("bootsub").textContent = "Taking longer than usual: a slow network. This page keeps going on its own."; }, 8000);
+  }
+  function unboot() { clearTimeout(boot.slow); $("boot").hidden = true; }
+
   async function call(path, body) {
     const opt = body === undefined ? { credentials: "same-origin" } :
       { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
-    const r = await fetch(path, opt);
+    track(1);
+    let r;
+    try { r = await fetch(path, opt); }
+    catch (e) { track(-1); throw new Error("No connection to the server. Check your internet and try again."); }
     const j = await r.json().catch(() => ({}));
+    track(-1);
     if (r.status === 401 && path !== "/app/login") { showSignIn(); throw new Error("Sign in again."); }
     if (!r.ok) throw new Error(j.error || ("The server answered " + r.status + "."));
     return j;
@@ -36,6 +57,7 @@
 
   // ---------- sign in ----------
   function showSignIn(msg) {
+    unboot();
     $("app").hidden = true; $("plan").hidden = true; $("signout").hidden = true; $("company").textContent = "";
     $("signin").hidden = false; say("signinmsg", msg || "", msg ? "err" : ""); $("secret").focus();
   }
@@ -43,8 +65,14 @@
     ev.preventDefault();
     const secret = $("secret").value.trim();
     if (!/^sn[km]_/.test(secret)) return say("signinmsg", "A company key starts with snk_, a team token with snm_.", "err");
-    try { await call("/app/login", { secret }); $("secret").value = ""; start(); }
-    catch (e) { say("signinmsg", e.message, "err"); }
+    say("signinmsg", "");
+    const done = busy($("signinbtn"), "Signing in…");
+    try {
+      await call("/app/login", { secret });
+      $("secret").value = ""; done();
+      $("signin").hidden = true; boot("Opening your dashboard", "Signed in. Loading your company's checks…");
+      start();
+    } catch (e) { done(); say("signinmsg", e.message, "err"); }
   });
   $("signout").addEventListener("click", async () => { try { await call("/app/logout", {}); } catch (e) {} showSignIn(); });
 
@@ -547,17 +575,25 @@
 
   // ---------- start ----------
   async function start() {
-    try { S.me = await call("/app/api/me"); }
-    catch (e) { return; }
+    let o;
+    try { [S.me, o] = await Promise.all([call("/app/api/me"), call("/app/api/overview")]); } // one round trip, not two
+    catch (e) { if ($("signin").hidden) showSignIn(e.message === "Sign in again." ? "" : e.message); return; }
+    S.sources = o.sources;
+    if (S.sources.length) {
+      $("bootsub").textContent = "Loading your latest report…";
+      try { await choose(S.sources.some(s => s.source === S.source) ? S.source : S.sources[0].source); }
+      catch (e) { S.report = null; drawOverview(); }
+    } else { drawOverview(); if (S.view === "overview") S.view = "setup"; } // a new company starts on the setup guide
+    unboot();
     $("signin").hidden = true; $("app").hidden = false;
     $("billingnav").hidden = S.me.role === "viewer";
     drawPlan();
-    const o = await call("/app/api/overview");
-    S.sources = o.sources;
-    if (S.sources.length) await choose(S.sources.some(s => s.source === S.source) ? S.source : S.sources[0].source);
-    else { drawOverview(); if (S.view === "overview") S.view = "setup"; } // a new company starts on the setup guide
     setupCount();
     setView(S.view);
   }
-  fetch("/app/api/me", { credentials: "same-origin" }).then(r => r.ok ? start() : showSignIn()).catch(() => showSignIn());
+  boot("Loading your dashboard", "Checking your session…");
+  track(1);
+  fetch("/app/api/me", { credentials: "same-origin" })
+    .then(r => { track(-1); if (r.ok) { $("bootsub").textContent = "Loading your company's checks…"; start(); } else showSignIn(); })
+    .catch(() => { track(-1); showSignIn("No connection to the server. Check your internet and reload."); });
 })();

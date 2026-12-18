@@ -66,6 +66,11 @@ a.go { display: flex; align-items: center; justify-content: center; text-decorat
 footer { max-width: 1240px; margin: 0 auto; padding: 1.5rem clamp(1.25rem, 4vw, 3rem) 2.5rem; color: var(--muted); font-size: .85rem; border-top: 1px solid var(--line); }
 @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
 @media (max-width: 560px) { .every ul { grid-template-columns: 1fr; } .every li:nth-child(odd) { border-right: 0; } }
+.spin { display: inline-block; width: 1em; height: 1em; margin-right: .55em; border: 2px solid rgba(4,18,14,.25); border-top-color: currentColor; border-radius: 50%; animation: sn-spin .8s linear infinite; vertical-align: -.15em; }
+.go.busy:disabled { background: var(--heal); border-color: var(--heal); color: #04120e; opacity: .85; cursor: progress; }
+#keypanel .go { margin-top: 1rem; }
+@keyframes sn-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation-duration: 2.4s; } }
 </style>
 <link rel="stylesheet" href="/app/assist.css">
 <script src="/app/assist.js" defer></script>
@@ -146,6 +151,8 @@ footer { max-width: 1240px; margin: 0 auto; padding: 1.5rem clamp(1.25rem, 4vw, 
         <code class="cmd">securenetes license login
 securenetes on .</code>
         <p class="help">In CI, set the secret SECURENETES_API_KEY to this key.</p>
+        <button class="go" type="button" id="opendash">Open my dashboard</button>
+        <p class="help">Not sure what to do next? The setup guide in the dashboard walks you through it, and <b>Ask Securenetes</b> (bottom right) answers any question.</p>
       </div>
       <div class="msg" id="msg" role="status" aria-live="polite"></div>
     </section>
@@ -158,10 +165,20 @@ securenetes on .</code>
 const $ = id => document.getElementById(id);
 function say(text, kind) { const m = $("msg"); m.textContent = text || ""; m.className = "msg" + (kind ? " " + kind : ""); }
 async function post(path, body) {
-  const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), credentials: "same-origin" });
+  let r;
+  try { r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), credentials: "same-origin" }); }
+  catch (e) { throw new Error("No connection to the server. Check your internet and try again."); }
   let j = {}; try { j = await r.json(); } catch (e) {}
   if (!r.ok) throw new Error(j.error || ("The server answered " + r.status + ". Try again."));
   return j;
+}
+// A button that starts a request shows a spinner and "…ing" text until the answer comes back.
+function busy(btn, text) {
+  const label = btn.textContent, sp = document.createElement("span");
+  sp.className = "spin"; sp.setAttribute("aria-hidden", "true");
+  btn.disabled = true; btn.classList.add("busy"); btn.setAttribute("aria-busy", "true");
+  btn.textContent = ""; btn.append(sp, document.createTextNode(text));
+  return () => { btn.disabled = false; btn.classList.remove("busy"); btn.removeAttribute("aria-busy"); btn.textContent = label; };
 }
 const tabs = ["new", "key", "mail"];
 function show(name) {
@@ -174,7 +191,8 @@ if (location.hash === "#signin") show("mail");
 $("getkey").addEventListener("click", async () => {
   const name = $("coname").value.trim(), email = $("coemail").value.trim();
   if (!name || !email) return say("Give your company name and work email.", "err");
-  $("getkey").disabled = true;
+  say("");
+  const done = busy($("getkey"), "Making your key…");
   try {
     const j = await post("/v1/signup", { name, email });
     $("newkey").textContent = j.api_key; $("keypanel").hidden = false; $("p-new").hidden = true;
@@ -182,7 +200,13 @@ $("getkey").addEventListener("click", async () => {
   } catch (e) {
     say(e.message, "err");
     if (/already has a company key/.test(e.message)) { $("lmail").value = email; }
-  } finally { $("getkey").disabled = false; }
+  } finally { done(); }
+});
+// Signs in with the key just made, so the dashboard opens straight away (no copy and paste).
+$("opendash").addEventListener("click", async () => {
+  const done = busy($("opendash"), "Opening your dashboard…");
+  try { await post("/app/login", { secret: $("newkey").textContent }); location.href = "/app"; }
+  catch (e) { done(); say(e.message, "err"); }
 });
 $("copykey").addEventListener("click", async () => {
   try { await navigator.clipboard.writeText($("newkey").textContent); say("Copied. Keep it somewhere safe.", "info"); }
@@ -191,16 +215,20 @@ $("copykey").addEventListener("click", async () => {
 $("sendcode").addEventListener("click", async () => {
   const email = $("lmail").value.trim();
   if (!email) return say("Give the email your key was made with.", "err");
-  $("sendcode").disabled = true;
-  try { const j = await post("/app/login/email", { email }); $("codebox").hidden = false; $("lcode").focus(); say(j.note, "info"); }
-  catch (e) { say(e.message, "err"); }
-  finally { setTimeout(() => { $("sendcode").disabled = false; }, 60000); }
+  const done = busy($("sendcode"), "Sending the code…");
+  try {
+    const j = await post("/app/login/email", { email });
+    done(); $("sendcode").disabled = true; // one code a minute
+    setTimeout(() => { $("sendcode").disabled = false; }, 60000);
+    $("codebox").hidden = false; $("lcode").focus(); say(j.note, "info");
+  } catch (e) { done(); say(e.message, "err"); }
 });
 $("checkcode").addEventListener("click", async () => {
   const email = $("lmail").value.trim(), code = $("lcode").value.trim();
   if (!/^[0-9]{6}$/.test(code)) return say("The code is 6 digits.", "err");
+  const done = busy($("checkcode"), "Signing in…");
   try { await post("/app/login/code", { email, code }); location.href = "/app#key"; }
-  catch (e) { say(e.message, "err"); }
+  catch (e) { done(); say(e.message, "err"); }
 });
 </script>
 </body>

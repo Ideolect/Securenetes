@@ -58,7 +58,7 @@
 .sna-send:disabled { opacity: .5; cursor: wait; }
 .sna-foot { margin: 0; padding: 0 .9rem .7rem; color: var(--sna-muted); font-size: .72rem; background: var(--sna-bg); }
 @media (max-width: 520px) {
-  .sna-fab span { display: none; } .sna-fab { padding: .8rem; right: 14px; bottom: 14px; }
+  .sna-fab { padding: .7rem .95rem; right: 14px; bottom: 14px; font-size: .74rem; } /* the label stays: people must see help is here */
   .sna-panel { right: 0; bottom: 0; width: 100vw; height: 100dvh; border-radius: 0; border: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .sna-fab, .sna-typing i { transition: none; animation: none; } }
