@@ -52,3 +52,36 @@ func TestAssetVersioning(t *testing.T) {
 		}
 	}
 }
+
+// Every page links the icon, and the icons are served with their types.
+func TestIcons(t *testing.T) {
+	e := setup(t)
+	h, err := Handler(e.svc, strings.Repeat("a", 40))
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(h)
+	defer srv.Close()
+	for path, ct := range map[string]string{"/favicon.svg": "image/svg+xml", "/favicon.ico": "image/png", "/apple-touch-icon.png": "image/png"} {
+		resp, err := http.Get(srv.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if resp.StatusCode != 200 || resp.Header.Get("Content-Type") != ct || len(b) < 100 {
+			t.Fatalf("%s: %d %q %d bytes", path, resp.StatusCode, resp.Header.Get("Content-Type"), len(b))
+		}
+	}
+	for _, page := range []string{"/", "/pay", "/app"} {
+		resp, err := http.Get(srv.URL + page)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if !strings.Contains(string(b), `<link rel="icon" href="/favicon.svg"`) {
+			t.Fatalf("%s does not link the icon", page)
+		}
+	}
+}
