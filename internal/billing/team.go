@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"github.com/mzpworkspace/securenetes/internal/live"
 	"strings"
 
 	"github.com/mzpworkspace/securenetes/internal/dash"
@@ -127,6 +128,10 @@ func (s *Service) StoreReport(t Tenant, raw []byte) (string, error) {
 		}
 		return s.audit(tx, t.ID, "report.received", map[string]any{"source": r.Source, "holes": len(r.Findings)})
 	})
+	if err == nil {
+		_, _ = s.live.Publish(t.ID, live.ReportReceived, map[string]any{"source": r.Source, "report_id": id,
+			"critical": c["critical"], "high": c["high"], "medium": c["medium"], "low": c["low"], "locked": len(r.Locked)})
+	}
 	return id, err
 }
 
@@ -171,17 +176,23 @@ func (s *Service) Invite(by Seat, name, email, role string) (Member, string, err
 	if err != nil {
 		return Member{}, "", err
 	}
+	_, _ = s.live.Publish(t.ID, live.MemberChanged, map[string]any{"change": "invited"})
 	return m, tok, nil
 }
 
 // RemoveMember takes someone off the team; their sessions end at once.
-func (s *Service) RemoveMember(by Seat, id string) error {
+func (s *Service) RemoveMember(by Seat, id string) (err error) {
 	if by.Role != RoleOwner && by.Role != RoleAdmin {
 		return bad(403, "only the owner or an admin can remove")
 	}
 	if id == by.Member {
 		return bad(400, "ask the owner or another admin to remove you")
 	}
+	defer func() {
+		if err == nil {
+			_, _ = s.live.Publish(by.Tenant.ID, live.MemberChanged, map[string]any{"change": "removed"})
+		}
+	}()
 	return s.tx(func(tx *sql.Tx) error {
 		var name string
 		if err := tx.QueryRow("SELECT name FROM members WHERE id=? AND tenant_id=?", id, by.Tenant.ID).Scan(&name); err != nil {

@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/mzpworkspace/securenetes/internal/live"
 	"net/url"
 	"regexp"
 	"sort"
@@ -129,6 +130,7 @@ type Service struct {
 	launch    int64
 	seller    *Seller
 	mail      Mailer
+	live      *live.Hub // what just happened, to every open dashboard of the company
 	Now       func() int64
 }
 
@@ -162,7 +164,7 @@ func Open(path string, signer *license.Signer, o Options) (*Service, error) {
 			return nil, err
 		}
 	}
-	s := &Service{db: db, signer: signer, providers: map[string]Provider{}, upi: o.UPI,
+	s := &Service{db: db, signer: signer, providers: map[string]Provider{}, upi: o.UPI, live: live.New(),
 		publicURL: strings.TrimRight(o.PublicURL, "/"), testPlan: o.TestPlan, launch: o.Launch, ai: o.AI, seller: o.Seller, mail: o.Mail, Now: func() int64 { return time.Now().Unix() }}
 	for _, p := range o.Providers {
 		if p.Name() == "upi" || p.Name() == "manual" {

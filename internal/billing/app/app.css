@@ -314,3 +314,12 @@ button.conn:hover { transform: translateY(-2px); border-color: var(--rule-2); bo
   .connectors { grid-template-columns: 1fr; }
   .conntop { flex-wrap: wrap; }
 }
+
+/* ---------- live ---------- */
+.livedot { display: inline-flex; align-items: center; gap: .4rem; font: 600 .7rem/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: #a1a1aa; white-space: nowrap; }
+.livedot i { width: 8px; height: 8px; border-radius: 50%; background: #71717a; }
+.livedot.on { color: #6ee7b7; } .livedot.on i { background: #10b981; box-shadow: 0 0 0 0 rgba(16,185,129,.6); animation: sn-pulse 2s infinite; }
+.livedot.wait { color: #fcd34d; } .livedot.wait i { background: #f59e0b; }
+@keyframes sn-pulse { 70% { box-shadow: 0 0 0 7px rgba(16,185,129,0); } 100% { box-shadow: 0 0 0 0 rgba(16,185,129,0); } }
+@media (prefers-reduced-motion: reduce) { .livedot.on i { animation: none; } }
+@media (max-width: 480px) { .livedot #livetext { display: none; } }
