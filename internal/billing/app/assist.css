@@ -8,6 +8,7 @@
   background: linear-gradient(160deg, #10211d, #0b0f10); color: var(--sna-ink); font-weight: 600; font-size: .92rem; line-height: 1; font-family: inherit;
   box-shadow: 0 14px 40px -12px rgba(95,208,180,.55), 0 0 0 1px rgba(0,0,0,.4); transition: transform .2s, box-shadow .2s; }
 .sna-fab svg { color: var(--sna-heal); }
+.sna-fab .sna-short { display: none; }
 .sna-fab:hover { transform: translateY(-2px); box-shadow: 0 18px 46px -12px rgba(95,208,180,.7), 0 0 0 1px rgba(0,0,0,.4); }
 .sna-fab:focus-visible, .sna-panel :focus-visible { outline: 2px solid var(--sna-heal); outline-offset: 3px; }
 .sna-fab.on { background: var(--sna-heal); color: #04120e; } .sna-fab.on svg { color: #04120e; }
@@ -57,12 +58,28 @@
   font: 600 .78rem/1 ui-monospace, Menlo, Consolas, monospace; letter-spacing: .1em; text-transform: uppercase; }
 .sna-send:disabled { opacity: .5; cursor: wait; }
 .sna-foot { margin: 0; padding: 0 .9rem .7rem; color: var(--sna-muted); font-size: .72rem; background: var(--sna-bg); }
-/* the light dashboard: the button takes the brand colours */
-.light .sna-fab { background: linear-gradient(135deg, #4f46e5, #7c3aed); border-color: transparent; color: #fff; box-shadow: 0 14px 34px -12px rgba(79,70,229,.75); }
+/* the light dashboard: a light panel and a black button */
+.light .sna-fab, .light .sna-panel { --sna-bg: #ffffff; --sna-bg2: #f6f7f9; --sna-ink: #0f172a; --sna-ink2: #334155; --sna-muted: #64748b;
+  --sna-line: #e4e4e7; --sna-heal: #047857; }
+.light .sna-panel { border-color: #e4e4e7; box-shadow: 0 30px 80px -30px rgba(15,23,42,.45); }
+.light .sna-head { background: #0a0a0a; color: #fff; border-bottom-color: #0a0a0a; }
+.light .sna-head .sna-title span { color: #a1a1aa; }
+.light .sna-head .sna-icon { color: #e4e4e7; border-color: #3f3f46; }
+.light .sna-fab.on { background: #27272a; }
+.light .sna-msg.me { background: #0a0a0a; color: #fff; }
+.light .sna-send { background: #0a0a0a; color: #fff; }
+.light .sna-chip { background: #f4f4f5; border-color: #e4e4e7; color: #0f172a; }
+.light .sna-chip:hover { border-color: #0a0a0a; }
+.light .sna-mode { border-color: #a7f3d0; background: #ecfdf5; }
+.light .sna-text code { background: #eef0f3; color: #0f172a; }
+.light .sna-input { background: #fff; }
+.light .sna-input:focus { border-color: #0a0a0a; box-shadow: 0 0 0 3px rgba(0,0,0,.1); }
+.light .sna-fab { background: #0a0a0a; border-color: transparent; color: #fff; box-shadow: 0 14px 34px -12px rgba(0,0,0,.55); }
 .light .sna-fab svg { color: #fff; }
-.light .sna-fab.on { background: #0f172a; color: #fff; }
+.light .sna-fab.on { background: #27272a; color: #fff; }
 @media (max-width: 520px) {
-  .sna-fab { padding: .7rem .95rem; right: 14px; bottom: 14px; font-size: .74rem; } /* the label stays: people must see help is here */
+  .sna-fab { min-height: 44px; padding: .6rem .9rem; right: 12px; bottom: 12px; font-size: .82rem; } /* a short label stays: people must see help is here */
+  .sna-fab .sna-long { display: none; } .sna-fab .sna-short { display: inline; }
   .sna-panel { right: 0; bottom: 0; width: 100vw; height: 100dvh; border-radius: 0; border: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .sna-fab, .sna-typing i { transition: none; animation: none; } }
