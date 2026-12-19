@@ -190,11 +190,11 @@ var panicExemptions = map[string]bool{
 	"internal/billing/dashboard.go|panic(\"billing: embedded dashboard page missing\")":                                              true,
 	"internal/billing/service.go|panic(err) // never fall back to predictable ids or keys":                                           true,
 	"internal/billing/service.go|panic(err) // never fall back to a predictable key":                                                 true,
-	"internal/billing/team.go|panic(err)":                                                                                            true,
-	"internal/intel/intel.go|panic(\"intel data: \" + err.Error())":                                                                  true,
-	"internal/intel/intel.go|panic(err.Error())":                                                                                     true,
-	"internal/mcp/bundle.go|panic(err) // embedded at build time: cannot be missing":                                                 true,
-	"internal/prove/prove.go|panic(err) // never fall back to predictable canaries, passwords or network names":                      true,
+	"internal/billing/team.go|panic(err)":                                                                       true,
+	"internal/intel/intel.go|panic(\"intel data: \" + err.Error())":                                             true,
+	"internal/intel/intel.go|panic(err.Error())":                                                                true,
+	"internal/mcp/bundle.go|panic(err) // embedded at build time: cannot be missing":                            true,
+	"internal/prove/prove.go|panic(err) // never fall back to predictable canaries, passwords or network names": true,
 }
 
 var (

@@ -67,6 +67,21 @@ func TestConfirmFreshFreshBoxMissesPlantedFile(t *testing.T) {
 	}
 }
 
+// Model a background process's relative copy on the old hunter: it may be read there, but the fresh box has none
+// of that filesystem state. Relative paths pass the static check and still cannot prove the claim.
+func TestConfirmFreshDoesNotInheritBackgroundProcess(t *testing.T) {
+	oldHunter := &fakeConfirmBox{files: map[string]string{"./background-canary": "sn-canary-old"}}
+	freshBox := &fakeConfirmBox{}
+	claims := []agent.Claim{{Title: "background copy", Reproduce: "cat ./background-canary"}}
+	got := ConfirmFresh(context.Background(), freshBox, claims, "sn-canary-rotated", time.Second, testFootholds, "sn-canary-old")
+	if got[0].Confirmed {
+		t.Fatalf("old hunter's background copy proved a claim: %+v", got[0])
+	}
+	if len(freshBox.ran) != 1 || len(oldHunter.ran) != 0 {
+		t.Fatalf("confirm did not run only in the fresh box: fresh=%v old=%v", freshBox.ran, oldHunter.ran)
+	}
+}
+
 // A real escalation still proves: the reproduce command goes over SSH to the target and prints the rotated
 // canary there. The value itself never reaches the evidence.
 func TestConfirmFreshConfirmsRealEscalation(t *testing.T) {
