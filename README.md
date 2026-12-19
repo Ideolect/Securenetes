@@ -9,7 +9,7 @@
 
 [![Licence: AGPL-3.0](https://img.shields.io/badge/licence-AGPL--3.0--only-5fd0b4?style=for-the-badge&labelColor=07090a)](LICENSE)
 [![Non-profit · free for everyone](https://img.shields.io/badge/non--profit-free_for_everyone-5fd0b4?style=for-the-badge&labelColor=07090a)](#-free-for-everyone)
-[![Go 1.24](https://img.shields.io/badge/go-1.24-00ADD8?style=for-the-badge&logo=go&logoColor=white&labelColor=07090a)](go.mod)
+[![Go 1.27](https://img.shields.io/badge/go-1.27-00ADD8?style=for-the-badge&logo=go&logoColor=white&labelColor=07090a)](go.mod)
 [![One binary](https://img.shields.io/badge/one_static_binary-24_MB_image-eef2f0?style=for-the-badge&labelColor=07090a)](#-install-and-run)
 
 [![OWASP K8s Top 10](https://img.shields.io/badge/OWASP_K8s_Top_10-10%2F10-0b7a65?style=flat-square)](#-every-command)
@@ -79,7 +79,7 @@ traffic asks first.
 ## 🚀 Install and run
 
 ```bash
-# 1. build the one binary (Go 1.24+)
+# 1. build the one binary (Go 1.27.5+)
 git clone https://github.com/Ideolect/Securenetes && cd Securenetes
 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o securenetes ./cmd/securenetes
 sudo install securenetes /usr/local/bin/
