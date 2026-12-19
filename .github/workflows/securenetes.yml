@@ -25,7 +25,8 @@ jobs:
       # newer Go toolchain than go.mod's; that is the tool's own requirement, handled by `go run`.
       - name: staticcheck (baseline gate)
         run: |
-          go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./... > staticcheck.txt 2>&1; ec=$?
+          # The runner's shell is bash -e: exit 1 (findings, baseline ones included) must reach the gate, not end the step.
+          ec=0; go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./... > staticcheck.txt 2>&1 || ec=$?
           cat staticcheck.txt
           if [ "$ec" -ne 0 ] && [ "$ec" -ne 1 ]; then echo "staticcheck failed to run (exit $ec)"; exit "$ec"; fi
           python3 tools/staticgate.py tools/static-baseline.txt staticcheck.txt
