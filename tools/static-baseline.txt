@@ -1,0 +1,31 @@
+# Staticcheck baseline (T79) — existing findings on main when the gate landed.
+# Owner: repo maintainers. Baseline date: 2026-12-19.
+# Format: path/file.go: message (CODE) — line/column ignored by tools/staticgate.py.
+# New findings fail CI. Fix the finding, or baseline it here with a reason and a follow-up task.
+# Removing the dead code named here happens in separate small PRs (T79 item 3), not by editing this file alone.
+#
+# govulncheck (golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...): clean at baseline (0 vulnerabilities),
+# so CI gates on any finding directly; no entries are needed here.
+#
+# Deadcode report at baseline (informational; CI prints it in the job summary):
+#   cmd/securenetes/args.go: itoa
+#   cmd/securenetes/intelcmd.go: multi.String, multi.Set
+#   internal/assist/assist.go: Assistant.Guide
+#   internal/billing/aigateway.go: AI.String
+#   internal/billing/service.go: Service.CreateTenant
+#   internal/coverage/coverage.go: Unmapped
+#   internal/dash/report.go: KnownDomain
+#   internal/graph/chokepoints.go: RemainingPathsAfter
+#   internal/live/live.go: Hub.Open
+#   internal/pack/pack.go: All
+#   internal/scanners/run.go: Catalog.Estimate
+cmd/securenetes/args.go: func itoa is unused (U1000)
+cmd/securenetes/intelcmd.go: type multi is unused (U1000)
+cmd/securenetes/intelcmd.go: func (*multi).String is unused (U1000)
+cmd/securenetes/intelcmd.go: func (*multi).Set is unused (U1000)
+cmd/securenetes/push_test.go: should use errb.Bytes() instead of []byte(errb.String()) (S1030)
+internal/aws/snapshot.go: this value of err is never used (SA4006)
+internal/billing/keys_test.go: identical expressions on the left and right side of the '||' operator (SA4000)
+internal/billing/paypal.go: the surrounding loop is unconditionally terminated (SA4004)
+internal/prove/host.go: should replace loop with watch = append(watch, s.SUID...) (S1011)
+internal/scanners/scanners_test.go: this value of c is never used (SA4006)
