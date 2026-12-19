@@ -229,7 +229,8 @@ func Save(s *Snapshot, p string) error {
 	if err != nil {
 		return err
 	}
-	if _, err := f.Write(append(b, '\n')); err == nil {
+	_, err = f.Write(append(b, '\n'))
+	if err == nil {
 		err = f.Sync()
 	}
 	if cerr := f.Close(); err == nil {
