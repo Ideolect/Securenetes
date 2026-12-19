@@ -58,6 +58,15 @@ type Principal struct {
 	Actor  string // "key:<label>" or "agent:<id>"
 }
 
+// mustBe refuses a caller without a tenant or below the role an action needs. The engine checks it itself, so
+// a transport that forgets the check still cannot let a viewer mint an admin key.
+func mustBe(p Principal, need Role) error {
+	if p.Tenant == "" || !p.Role.Allows(need) {
+		return refuse(403, "SOLUTION: this needs the %s role in your tenant; ask a tenant admin", need)
+	}
+	return nil
+}
+
 // CreateTenant makes a tenant and its first admin key, shown once and stored hashed.
 func (e *Engine) CreateTenant(name string) (tenant, key string, err error) {
 	if !nameRe.MatchString(name) {
@@ -86,6 +95,9 @@ func (e *Engine) CreateTenant(name string) (tenant, key string, err error) {
 
 // CreateKey adds a key with a role to the caller's tenant; the key is shown once and stored hashed.
 func (e *Engine) CreateKey(p Principal, role Role, label string) (string, error) {
+	if err := mustBe(p, RoleAdmin); err != nil {
+		return "", err
+	}
 	if roleRank[role] == 0 {
 		return "", refuse(400, "role must be viewer, operator, approver or admin")
 	}
@@ -108,6 +120,9 @@ func (e *Engine) CreateKey(p Principal, role Role, label string) (string, error)
 // RevokeKey revokes one of the caller's tenant keys by label. Another tenant's key with the same label is
 // never touched: the lookup is scoped to the caller's tenant.
 func (e *Engine) RevokeKey(p Principal, label string) error {
+	if err := mustBe(p, RoleAdmin); err != nil {
+		return err
+	}
 	return e.tx(func(tx *sql.Tx) error {
 		res, err := tx.Exec("UPDATE keys SET revoked=1 WHERE tenant_id=? AND label=? AND revoked=0", p.Tenant, label)
 		if err != nil {
@@ -115,6 +130,14 @@ func (e *Engine) RevokeKey(p Principal, label string) error {
 		}
 		if n, _ := res.RowsAffected(); n == 0 {
 			return ErrNotFound
+		}
+		var admins int
+		if err := tx.QueryRow("SELECT COUNT(*) FROM keys WHERE tenant_id=? AND role=? AND revoked=0", p.Tenant, RoleAdmin).
+			Scan(&admins); err != nil {
+			return err
+		}
+		if admins == 0 { // the transaction rolls back: a tenant never locks itself out
+			return refuse(409, "SOLUTION: create another admin key first; this would revoke the tenant's last admin key")
 		}
 		return e.audit(tx, p.Tenant, p.Actor, "key.revoked", label, nil)
 	})
@@ -139,6 +162,9 @@ func (e *Engine) AuthKey(key string) (Principal, error) {
 // CreateEnrollToken makes a one-time token an agent uses to enrol. The token carries the server key's
 // fingerprint, so the agent can check it talks to this server before it trusts anything it is sent.
 func (e *Engine) CreateEnrollToken(p Principal, labels []string, ttl time.Duration, serverFP string) (string, error) {
+	if err := mustBe(p, RoleAdmin); err != nil {
+		return "", err
+	}
 	if err := CheckLabels(labels); err != nil {
 		return "", refuse(400, "%v", err)
 	}
@@ -296,6 +322,9 @@ func (e *Engine) Agents(tenant string) ([]AgentInfo, error) {
 // tasks there is nothing to re-queue (the held-task sweep below reads the empty tasks table), and T02 wires
 // finishTask in.
 func (e *Engine) RevokeAgent(p Principal, id string) error {
+	if err := mustBe(p, RoleAdmin); err != nil {
+		return err
+	}
 	return e.tx(func(tx *sql.Tx) error {
 		res, err := tx.Exec("UPDATE agents SET revoked=1 WHERE id=? AND tenant_id=? AND revoked=0", id, p.Tenant)
 		if err != nil {
