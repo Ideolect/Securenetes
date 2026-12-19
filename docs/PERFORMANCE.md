@@ -39,7 +39,7 @@ never panic, must stay inside the parser's size caps, and anything it cannot par
 
 ```sh
 # Benchmarks (all, with allocations — the same flags CI uses):
-go test -run '^$' -bench . -benchmem -benchtime 3x -count 6 \
+go test -run '^$' -bench . -benchmem -benchtime 1s -count 6 \
   ./internal/scanners/ ./internal/rules/ ./internal/graph/ ./internal/live/
 
 # One benchmark, more samples for a stable median:
@@ -97,3 +97,9 @@ Reading notes, honestly: the very small benchmarks (RuleScanExamples, ParseZAP) 
 before optimising them. The two 10k-object paths are the expensive ones by design (every service is matched
 against every workload when the graph is built; every rule walks every document), and they are the first
 targets for the performance programme (M4) if real-cluster numbers say they matter.
+
+CI runs `-benchtime 1s -count 6` (changed from `3x` after two false positives: a +21.6% median swing on the
+~10µs live-publish benchmark and a +20.0% `p=0.026` swing on RuleScanExamples, both pure runner noise at
+3 iterations per sample). Duration-based benchtime gives microsecond benchmarks thousands of iterations per
+sample, which is what makes the gate's percentages meaningful. The baseline table above was measured at `3x`;
+its medians are the same quantities, just noisier for the smallest benchmarks.
