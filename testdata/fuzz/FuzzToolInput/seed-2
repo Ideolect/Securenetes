@@ -1,3 +1,0 @@
-go test fuzz v1
-string("nope")
-[]byte{0x7b,0x7d}

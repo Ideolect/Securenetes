@@ -315,3 +315,35 @@ func TestJSONLinesToolThatFindsNothing(t *testing.T) {
 		t.Fatalf("%+v", res.Runs)
 	}
 }
+
+// A report file past MaxParseBytes is refused while it is read, alone or as one of several joined by a * name.
+func TestReportReadStopsPastTheCap(t *testing.T) {
+	dir := t.TempDir()
+	big := make([]byte, MaxParseBytes+1)
+	if err := os.WriteFile(filepath.Join(dir, "big.json"), big, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readOutput(dir, "big.json"); err == nil || !strings.Contains(err.Error(), "too large") {
+		t.Fatalf("oversize report read: err=%v", err)
+	}
+	for _, n := range []string{"a", "b"} {
+		if err := os.MkdirAll(filepath.Join(dir, n), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, n, "log"), make([]byte, MaxParseBytes/2+1), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := readOutput(dir, "*/log"); err == nil || !strings.Contains(err.Error(), "too large") {
+		t.Fatalf("joined reports past the cap read: err=%v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "ok.json"), []byte(`{"x":1}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := readOutput(dir, "ok.json"); err != nil || string(b) != `{"x":1}` {
+		t.Fatalf("small report: %q %v", b, err)
+	}
+	if _, err := parseFields(&FieldMap{ID: "id", File: "f", Default: "high"}, big); err == nil {
+		t.Fatal("oversize json report accepted by the field-map reader")
+	}
+}

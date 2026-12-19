@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"title\":\"t\",\"technique\":\"T1000\",\"reproduce\":\"cat /root/.sn-canary\",\"fix\":\"f\"}")

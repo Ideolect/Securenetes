@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"runs\":[{\"tool\":{\"driver\":{\"rules\":[{\"id\":\"CVE-2019-14234\",\"shortDescription\":{\"text\":\"Django: SQL injection\"},\"properties\":{\"security-severity\":\"9.8\"}}]}},\"results\":[{\"ruleId\":\"CVE-2019-14234\",\"level\":\"error\",\"message\":{\"text\":\"Package: django\\nInstalled Version: 2.2.0\\nFixed Version: 2.2.4\"},\"locations\":[{\"physicalLocation\":{\"artifactLocation\":{\"uri\":\"requirements.txt\"},\"region\":{\"startLine\":1}}}]}]}]}")

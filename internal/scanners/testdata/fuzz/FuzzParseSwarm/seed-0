@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"findings\":[{\"title\":\"SQL injection in login\",\"severity\":\"high\",\"description\":\"d\",\"affected_components\":[\"http://app/login?id=1\"],\"remediation\":\"Use prepared statements.\",\"references\":[\"https://owasp.org/sql\"],\"cwe\":\"CWE-89\",\"reproduce\":{\"http_request\":\"GET /login?id=1 HTTP/1.1\\r\\nHost: app\\r\\n\\r\\n\"}}]}")

@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"classifications\":{\"SQL Injection\":{\"sol\":\"Use prepared statements.\",\"ref\":{}}},\"vulnerabilities\":{\"SQL Injection\":[{\"method\":\"GET\",\"path\":\"http://app/?id=1\",\"info\":\"SQLi\",\"level\":4,\"parameter\":\"id\",\"module\":\"sql\"}]}}")

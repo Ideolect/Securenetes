@@ -29,11 +29,12 @@ starts. Correlation runs over 20,000 generated findings; the live-hub benchmark 
 | `BenchmarkLivePublish200Subscribers` | live hub publish with 200 subscribers |
 
 Fuzz targets cover every parser that reads untrusted bytes: each scanner output parser (SARIF, nuclei, ZAP,
-wapiti, nikto, sqlmap, nmap, swarm), the crawler's request reader, the AI claim parser and tool-input handling
-in `internal/agent`, the GitHub webhook signature and body parsers in `internal/api`, the SSE `Last-Event-ID`
-parser in `internal/billing`, and the host and AWS snapshot readers. Seed corpora are committed in
-`testdata/fuzz/<Target>/` and inline via `f.Add`; `go test` runs the seeds as unit tests. A fuzz target must
-never panic, must stay inside the parser's size caps, and anything it cannot parse is an error (fail closed).
+wapiti, nikto, sqlmap, nmap, swarm, and the YAML field-map reader for any other JSON report), the crawler's
+request reader, the AI claim parser and tool-input handling in `internal/agent`, the GitHub webhook signature and
+body parsers in `internal/api`, the SSE `Last-Event-ID` parser in `internal/billing`, and the host and AWS
+snapshot readers. Seed corpora are committed in `<package>/testdata/fuzz/<Target>/` (next to the test, the only
+place Go reads them) and inline via `f.Add`; `go test` runs the seeds as unit tests. A fuzz target must never
+panic, must stay inside the parser's size caps, and anything it cannot parse is an error (fail closed).
 
 ## How to run
 

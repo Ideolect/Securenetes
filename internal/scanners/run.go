@@ -633,9 +633,10 @@ func lastRunes(s string, n int) string {
 }
 
 // readOutput reads the scanner's report; a * in its name (e.g. */log for one folder per target) joins every match.
+// The whole read stops past MaxParseBytes, so a runaway report never lands in memory whole (Parse refuses it anyway).
 func readOutput(dir, name string) ([]byte, error) {
 	if !strings.Contains(name, "*") {
-		return os.ReadFile(filepath.Join(dir, name))
+		return readReport(filepath.Join(dir, name), MaxParseBytes)
 	}
 	m, err := filepath.Glob(filepath.Join(dir, name))
 	if err != nil || len(m) == 0 {
@@ -644,13 +645,30 @@ func readOutput(dir, name string) ([]byte, error) {
 	sort.Strings(m)
 	var all []byte
 	for _, f := range m {
-		b, err := os.ReadFile(f)
+		b, err := readReport(f, MaxParseBytes-len(all))
 		if err != nil {
 			return nil, err
 		}
 		all = append(append(all, b...), '\n')
 	}
 	return all, nil
+}
+
+// readReport reads one report file of at most max bytes; a bigger file is an error, not a cut report.
+func readReport(path string, max int) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, int64(max)+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(b) > max {
+		return nil, fmt.Errorf("scanner output %s too large (max %d bytes)", filepath.Base(path), MaxParseBytes)
+	}
+	return b, nil
 }
 
 // lastBytes keeps the last max bytes written to it.

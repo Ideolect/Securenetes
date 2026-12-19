@@ -1,0 +1,3 @@
+go test fuzz v1
+[]byte("{\"zen\":\"hi\"}")
+string("sha256=deadbeef")

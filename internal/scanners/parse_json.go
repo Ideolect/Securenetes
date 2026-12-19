@@ -98,6 +98,9 @@ func parseFields(f *FieldMap, raw []byte) ([]Lead, error) {
 	if f == nil {
 		return nil, fmt.Errorf("a json report needs the entry's field map")
 	}
+	if len(raw) > MaxParseBytes {
+		return nil, fmt.Errorf("scanner output too large: %d bytes (max %d)", len(raw), MaxParseBytes)
+	}
 	recs, err := records(f.Records, raw)
 	if err != nil {
 		return nil, err
