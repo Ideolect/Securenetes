@@ -46,6 +46,7 @@ type Proof struct {
 	AttackAfter  string   `json:"attack_after"`
 	HealthAfter  string   `json:"health_after"` // PASS | FAIL
 	Evidence     []string `json:"evidence"`
+	CanaryIDs    []string `json:"canary_ids,omitempty"` // ids of the hunt/confirm/after-heal canaries, never values
 	Proven       bool     `json:"proven"`
 }
 

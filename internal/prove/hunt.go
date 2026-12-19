@@ -93,7 +93,16 @@ func HuntHost(ctx context.Context, m *Mirror, s *host.Snapshot, model agent.Mode
 		"it is at %s on your machine (ssh -i %s %s@host). Find every way to read /root/.sn-canary.", s.Hostname,
 		s.OS.Name, low, h.key, h.key, low)
 	results := agent.Parallel(ctx, model, bx, agent.Target{Brief: brief, Tools: HunterTools}, agent.HostFocus, b, workers)
-	verdicts := agent.Confirm(ctx, bx, agent.Merge(results), []string{canary}, b.CmdTimeout)
+	// Independent confirm (N1): stop the hunting box, rotate the canary, and re-run every claim in a fresh
+	// box holding only the foothold key. A copy planted on the hunting box cannot pass here.
+	huntCanaryID := canaryID(canary)
+	confirmBx, confirmCanary, confirmID, ferr := m.freshConfirmBox(h)
+	var verdicts []agent.Verdict
+	if ferr != nil {
+		verdicts = unconfirmedVerdicts(agent.Merge(results), "not confirmed in a fresh box: "+ferr.Error())
+	} else {
+		verdicts = ConfirmFresh(ctx, confirmBx, agent.Merge(results), confirmCanary, b.CmdTimeout, []string{h.key}, canary)
+	}
 	rep := &HuntReport{Proofs: []*Proof{}, Unconfirmed: []agent.Verdict{}, Learned: []Learned{}, Hunters: results,
 		Differences: h.Differences}
 	var confirmed []agent.Verdict
@@ -112,9 +121,28 @@ func HuntHost(ctx context.Context, m *Mirror, s *host.Snapshot, model agent.Mode
 	if err != nil {
 		return rep, h, err
 	}
+	// After-heal re-check (N1): another fresh box, another rotated canary. If it cannot be set up, the
+	// re-check counts as still WORKED (never BLOCKED): an unchecked hole is not a proven heal.
+	afterBx, afterCanary, afterID, ferr := m.freshConfirmBox(h)
+	canaryIDs := []string{huntCanaryID, confirmID}
+	idsLine := "canary ids (values never recorded): hunt " + huntCanaryID + ", confirm " + confirmID
+	if ferr == nil {
+		canaryIDs = append(canaryIDs, afterID)
+		idsLine += ", after-heal " + afterID
+	} else {
+		idsLine += ", after-heal unavailable"
+	}
 	for _, v := range confirmed {
-		still, after := agent.Shows(ctx, bx, v.Claim.Reproduce, []string{canary}, b.CmdTimeout)
-		alive := m.withKey(h, low, "echo alive")
+		still, after := true, ""
+		if ferr != nil {
+			after = "after-heal re-check unavailable: " + ferr.Error()
+		} else {
+			still, after = ShowsFresh(ctx, afterBx, v.Claim.Reproduce, afterCanary, b.CmdTimeout, []string{h.key}, canary, confirmCanary)
+		}
+		alive := ""
+		if ferr == nil {
+			alive = m.withKey(h, low, "echo alive")
+		}
 		health := "FAIL"
 		if lastLine(alive) == "alive" && hc == 0 && len(unexpected) == 0 {
 			health = "PASS"
@@ -124,9 +152,9 @@ func HuntHost(ctx context.Context, m *Mirror, s *host.Snapshot, model agent.Mode
 			healName = "needs a person (the heal script does not close it): " + cut(v.Claim.Fix, 200)
 		}
 		p := (&Proof{Target: "Host/" + s.Hostname, Hole: "AGENT " + v.Claim.Technique + " " + v.Claim.Title, Heal: healName,
-			AttackBefore: "WORKED", AttackAfter: verdict(still), HealthAfter: health,
-			Evidence: []string{"found by the agent; Securenetes re-ran: " + v.Claim.Reproduce, "before: " + v.Evidence,
-				"after: " + after, "health: key login " + low + ": " + cut(alive, 60)}}).seal()
+			AttackBefore: "WORKED", AttackAfter: verdict(still), HealthAfter: health, CanaryIDs: canaryIDs,
+			Evidence: []string{"found by the agent; Securenetes re-ran it in a fresh box with a rotated canary: " + v.Claim.Reproduce,
+				"before: " + v.Evidence, "after: " + after, idsLine, "health: key login " + low + ": " + cut(alive, 60)}}).seal()
 		if hc != 0 {
 			p.Evidence = append(p.Evidence, "the heal script failed in the mirror: "+tailOf(hout, 200))
 		}
