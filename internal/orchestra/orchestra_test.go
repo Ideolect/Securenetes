@@ -445,6 +445,40 @@ func TestEnrollLabelsFromToken(t *testing.T) {
 	}
 }
 
+func TestAgentKeyReturnsTenantAndRefusesRevoked(t *testing.T) {
+	e, _, _ := tempEngine(t)
+	_, key, _ := e.CreateTenant("acme")
+	p := mustAuth(t, e, key)
+	tok, err := e.CreateEnrollToken(p, []string{"edge"}, time.Hour, fp64())
+	if err != nil {
+		t.Fatal(err)
+	}
+	pub, _, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := e.Enroll(tok, "agent-1", pub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tenant, gotPub, labels, err := e.agentKey(a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tenant != p.Tenant || string(gotPub) != string(pub) || !reflect.DeepEqual(labels, []string{"edge"}) {
+		t.Fatalf("agentKey = %q %q %v, want tenant/pubkey/[edge]", tenant, gotPub, labels)
+	}
+	if _, _, _, err := e.agentKey("ag_nope"); statusOf(err) != 401 {
+		t.Fatalf("unknown agent: err = %v, want 401", err)
+	}
+	if err := e.RevokeAgent(p, a.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, err := e.agentKey(a.ID); statusOf(err) != 401 {
+		t.Fatalf("revoked agent: err = %v, want 401", err)
+	}
+}
+
 func TestKeyStoredHashed(t *testing.T) {
 	e, _, _ := tempEngine(t)
 	_, key, _ := e.CreateTenant("acme")
