@@ -19,7 +19,7 @@ At most 5 codes an hour. If no code arrives, check spam, then write to mhdali@st
 # Install Securenetes
 keywords: install, download, setup, build, binary, docker image, kaise install, linux, mac, windows
 SOLUTION: on Linux or macOS run `curl -fsSL https://securenetes.storive.in/install.sh | sh`. It downloads the release binary for your machine, checks its SHA-256 against the release's SHA256SUMS and installs it. On Windows download securenetes-windows-amd64.exe from the latest release on GitHub (Ideolect/Securenetes).
-Or build it with Go 1.24+: `CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o securenetes ./cmd/securenetes` and `sudo install securenetes /usr/local/bin/`. The container: `docker build -t securenetes .` (24 MB, non-root).
+Or build it with Go 1.27.5+: `CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o securenetes ./cmd/securenetes` and `sudo install securenetes /usr/local/bin/`. The container: `docker build -t securenetes .` (24 MB, non-root).
 Then: `securenetes license login` (paste your snk_ key) and `securenetes on .` in the folder with your infrastructure files.
 
 # Log in on a machine
