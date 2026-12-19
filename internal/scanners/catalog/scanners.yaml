@@ -259,6 +259,26 @@ scanners:
     licence: MIT
     url: https://github.com/zizmorcore/zizmor
 
+  # Mobile app code (Android and iOS): insecure storage, weak crypto, WebView and intent holes, logging of secrets.
+  - name: mobsfscan
+    mode: normal
+    rotate: true
+    target: repo
+    files: ["AndroidManifest.xml", "*.swift", "*.m", "Info.plist"]
+    image: opensecurity/mobsfscan:1.2.0@sha256:cbad40d0887a18bfc391f8863eb4188382eda5f95f5bdae24a15ad6033592850
+    args: [/src, --sarif, -o, /out/mobsfscan.sarif, --no-fail]
+    output: mobsfscan.sarif
+    format: sarif
+    network: none
+    estimate: 1m
+    timeout: 8m
+    rule: SCN112
+    domain: code
+    techniques: [T1552.001] # keys and tokens left in the app or its storage
+    solution: "Fix the code at the line named: keep secrets out of the app and its logs, use the platform keystore, turn off WebView file and JavaScript access you do not need."
+    licence: LGPL-3.0 (run unmodified in its own container)
+    url: https://github.com/MobSF/mobsfscan
+
   # ---------------- deep (a check of up to 1 hour) ----------------
   - name: katana
     mode: deep
@@ -375,6 +395,34 @@ scanners:
     solution: "Remove the file or default page named, set the missing header, or update the server Nikto names."
     licence: GPL-2.0 (run as its own container, not linked)
     url: https://github.com/sullo/nikto
+
+  # Reflected, stored and DOM XSS on every parameter of the app's map (query fields and the ones it mines from the
+  # page). Each hole names its parameter, so the mirror replays it with its own marker before it counts as proven.
+  - name: dalfox
+    mode: deep
+    target: web
+    image: hahwul/dalfox:v3.3.0@sha256:1712f87d38821f2c3ef807d1a8c8e18ac3e5e30acd44d781d48299c9a8c5c8fe
+    args: [./dalfox, scan, "{targets}", -i, file, --format, json, -o, /out/dalfox.json, --silence, --no-color,
+           --timeout, "10", --workers, "50"]
+    output: dalfox.json
+    format: json
+    fields:
+      records: findings
+      id: inject_type
+      name: type_description # message_str repeats the payload; this names what dalfox claims
+      severity: severity
+      url: data
+      method: method
+      param: param
+      cwe: cwe
+    estimate: 6m
+    timeout: 25m
+    rule: SCN211
+    domain: web
+    techniques: [T1190]
+    solution: "Encode the parameter named for the place it lands in the page (HTML, attribute or script) and add a strict Content-Security-Policy."
+    licence: MIT
+    url: https://github.com/hahwul/dalfox
 
   # An AI agent swarm (an open-source tool, run as it is in its own container: AGPL-3.0, not part of Securenetes). It
   # thinks with a model this machine has a key for and attacks only the app in the mirror; its one way out is to

@@ -126,20 +126,31 @@ func parseFields(f *FieldMap, raw []byte) ([]Lead, error) {
 		l.Aliases = aliasesOf(get(r, f.Aliases), id)
 		if f.URL != "" {
 			at := str(get(r, f.URL))
+			method, param := strings.ToUpper(strings.TrimSpace(str(get(r, f.Method)))), strings.TrimSpace(str(get(r, f.Param)))
 			l.Where = clean(at, 300)
 			l.Kind = cweKind[l.CWE]
-			if u, err := url.Parse(at); err == nil && l.Kind != "" {
-				l.Path, l.Method, l.Param = u.Path, strings.ToUpper(str(get(r, f.Method))), str(get(r, f.Param))
-				if l.Param == "" { // nothing to replay: it stays a lead
-					l.Kind = ""
+			if u, err := url.Parse(at); err == nil && u.Host != "" {
+				// the place is the method, the page and the parameter, as the other web readers write it: the query
+				// a tool attacked with (its payload) stays out, so every payload on one parameter is one place
+				l.Where = clean(strings.TrimSpace(method+" "+u.Scheme+"://"+u.Host+u.Path+placeParam(param)), 300)
+				if l.Kind != "" {
+					l.Path, l.Method, l.Param = u.Path, method, param
 				}
-			} else {
-				l.Kind = ""
+			}
+			if l.Param == "" { // nothing to replay: it stays a lead
+				l.Kind, l.Path, l.Method = "", "", ""
 			}
 		}
 		out = append(out, l)
 	}
 	return merge(out), nil
+}
+
+func placeParam(p string) string {
+	if p == "" {
+		return ""
+	}
+	return " (" + p + ")"
 }
 
 // records finds the list of findings: at the path, or the whole report as one list or as JSON lines.

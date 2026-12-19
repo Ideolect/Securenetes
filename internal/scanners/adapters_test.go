@@ -347,3 +347,128 @@ func TestReportReadStopsPastTheCap(t *testing.T) {
 		t.Fatal("oversize json report accepted by the field-map reader")
 	}
 }
+
+// dalfox (XSS on every parameter) and mobsfscan (Android and iOS code): fixtures written from each tool's own output
+// code (dalfox src/scanning/result/format_json.rs, mobsfscan mobsfscan/formatters/sarif.py), with clean twins.
+func TestXSSAndMobileAdapterGoldens(t *testing.T) {
+	dx := shipped(t, "dalfox")
+	if dx.Format != JSON || dx.Target != Web || dx.Domain != "web" || dx.Licence != "MIT" || dx.MinMode() != Deep {
+		t.Fatalf("dalfox entry: %+v", dx)
+	}
+	leads, err := parseFields(dx.Fields, fixture(t, "dalfox.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// two payloads that broke out on q are one place seen twice; each place names method, page and parameter
+	want := []Lead{
+		{ID: "inHTML", Severity: "high", Where: "GET http://shop.mirror:8080/search (q)", Count: 2, Kind: "xss", Method: "GET", Path: "/search", Param: "q", CWE: "CWE-79"},
+		{ID: "inJS", Severity: "medium", Where: "POST http://shop.mirror:8080/profile (name)", Count: 1, Kind: "xss", Method: "POST", Path: "/profile", Param: "name", CWE: "CWE-79"},
+		{ID: "OutdatedComponent", Severity: "info", Where: "GET http://shop.mirror:8080/", Count: 1, CWE: "CWE-1104"},
+	}
+	if len(leads) != len(want) {
+		t.Fatalf("dalfox leads: %+v", leads)
+	}
+	for i, w := range want {
+		g := leads[i]
+		if g.ID != w.ID || g.Severity != w.Severity || g.Where != w.Where || g.Count != w.Count || g.Kind != w.Kind ||
+			g.Method != w.Method || g.Path != w.Path || g.Param != w.Param || g.CWE != w.CWE || g.Name == "" {
+			t.Fatalf("dalfox lead %d:\n got  %+v\n want %+v", i, g, w)
+		}
+	}
+	// the payload dalfox attacked with never reaches a lead or a finding
+	for _, f := range dx.Findings(leads, "web") {
+		for _, s := range []string{f.Title, f.Detail, f.Resource, f.Solution} {
+			if strings.Contains(s, "onload") || strings.Contains(s, "onerror") || strings.Contains(s, "alert(") {
+				t.Fatalf("an attack payload reached a finding: %+v", f)
+			}
+		}
+	}
+	if leads, err := parseFields(dx.Fields, fixture(t, "dalfox-clean.json")); err != nil || len(leads) != 0 {
+		t.Fatalf("clean twin: %v %+v", err, leads)
+	}
+
+	mb := shipped(t, "mobsfscan")
+	if mb.Format != SARIF || mb.Network != "none" || mb.Domain != "code" || !strings.HasPrefix(mb.Licence, "LGPL-3.0") {
+		t.Fatalf("mobsfscan entry: %+v", mb)
+	}
+	leads, err = Parse(mb.Format, fixture(t, "mobsfscan.sarif"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(leads) != 3 ||
+		leads[0].ID != "android_logging" || leads[0].Severity != "low" || leads[0].CWE != "CWE-532" ||
+		leads[0].Where != "app/src/main/java/com/shop/Login.java:41" ||
+		leads[1].ID != "android_webview_ignore_ssl" || leads[1].Severity != "critical" || leads[1].CWE != "CWE-295" ||
+		leads[2].Where != "app/src/main/AndroidManifest.xml:8" || leads[2].Severity != "medium" {
+		t.Fatalf("mobsfscan leads: %+v", leads)
+	}
+	for _, l := range leads { // the matched code (here a logged token) is never kept
+		if strings.Contains(l.Name+l.Where+l.Fix, "token") || strings.Contains(l.Name+l.Fix, "proceed()") {
+			t.Fatalf("a code snippet reached a lead: %+v", l)
+		}
+	}
+	if leads, err := Parse(mb.Format, fixture(t, "mobsfscan-clean.sarif")); err != nil || len(leads) != 0 {
+		t.Fatalf("clean twin: %v %+v", err, leads)
+	}
+	// it runs on a mobile app, not on every Java or Kotlin service
+	repo := t.TempDir()
+	os.MkdirAll(filepath.Join(repo, "svc"), 0o755)
+	os.WriteFile(filepath.Join(repo, "svc", "Main.java"), []byte("class Main {}"), 0o644)
+	if hasFiles(repo, mb.Files) {
+		t.Fatal("ran on a server-side Java repo")
+	}
+	os.MkdirAll(filepath.Join(repo, "app", "src", "main"), 0o755)
+	os.WriteFile(filepath.Join(repo, "app", "src", "main", "AndroidManifest.xml"), []byte("<manifest/>"), 0o644)
+	if !hasFiles(repo, mb.Files) {
+		t.Fatal("missed the Android app")
+	}
+	ios := t.TempDir()
+	os.WriteFile(filepath.Join(ios, "AppDelegate.swift"), []byte("import UIKit"), 0o644)
+	if !hasFiles(ios, mb.Files) {
+		t.Fatal("missed the iOS app")
+	}
+}
+
+// docs/COVERAGE.md is the honest list of what Securenetes covers: every shipped scanner is named there, and every
+// scanner it names under "Adapters (shipped)" ships, so the page can neither forget a tool nor promise one.
+func TestCoverageNamesEveryShippedScanner(t *testing.T) {
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, err := os.ReadFile(filepath.Join("..", "..", "docs", "COVERAGE.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	red := string(doc)
+	start := strings.Index(red, "## Red")
+	end := strings.Index(red, "## Blue")
+	if start < 0 || end < start {
+		t.Fatal("COVERAGE.md lost its Red or Blue section")
+	}
+	red = red[start:end]
+	named := map[string]bool{}
+	for _, line := range strings.Split(red, "\n") {
+		cells := strings.Split(line, "|")
+		if len(cells) < 4 {
+			continue
+		}
+		segs := strings.Split(cells[3], "`") // the odd pieces are the names in backticks
+		for i := 1; i < len(segs); i += 2 {
+			named[segs[i]] = true
+		}
+	}
+	shipped := map[string]bool{}
+	for _, s := range c.Scanners {
+		shipped[s.Name] = true
+		if !named[s.Name] {
+			t.Errorf("shipped scanner %q is missing from docs/COVERAGE.md", s.Name)
+		}
+	}
+	engine := map[string]bool{"deps": true, "cicd": true, "exploited": true, "prove": true, "images": true, "aws": true, "host": true, "--cve": true}
+	for n := range named {
+		if !shipped[n] && !engine[n] {
+			t.Errorf("docs/COVERAGE.md names %q as shipped, but no scanner or engine of that name ships", n)
+		}
+	}
+}
