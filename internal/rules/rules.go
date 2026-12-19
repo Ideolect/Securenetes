@@ -31,6 +31,10 @@ type Finding struct {
 	Solution string `json:"solution"`
 	Source   string `json:"source"`
 
+	// What the scanner named it besides its own id (outside scanners; empty when it named nothing):
+	CWE     string `json:"cwe,omitempty"`     // the weakness, e.g. CWE-89
+	Aliases string `json:"aliases,omitempty"` // the same bug's other advisory ids, ", " between (a CVE's GHSA and the other way round)
+
 	// What attackers do with it, when it names a CVE (rules.MarkExploited; empty when nothing was checked):
 	CVE        string  `json:"cve,omitempty"`             // its most exploited CVE, the one the marks below are about
 	Exploited  bool    `json:"exploited,omitempty"`       // CISA KEV: exploited in the wild

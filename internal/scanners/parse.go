@@ -33,6 +33,9 @@ type Lead struct {
 	Path   string
 	Param  string
 	Proven string // the mirror's evidence, once it proved the lead ("" while it is a lead)
+
+	CWE     string   // the weakness (CWE-89), when the scanner names one
+	Aliases []string // the same bug's other advisory ids (a CVE's GHSA), so two scanners' ids join up
 }
 
 // What a lead may keep: never a snippet, a request, a response or anything that looks like a key.
@@ -134,6 +137,8 @@ func Parse(format string, raw []byte) ([]Lead, error) {
 		leads, err = parseNmap(raw)
 	case SwarmJSON:
 		leads, err = parseSwarm(raw)
+	case JSON:
+		return nil, fmt.Errorf("a json report is read through its catalog entry's field map")
 	default:
 		return nil, fmt.Errorf("unknown format %q", format)
 	}
@@ -233,6 +238,14 @@ func parseSARIF(raw []byte) ([]Lead, error) {
 				sev = sevFromLevel(lv)
 			}
 			l.Severity = sev
+			for _, p := range []map[string]any{res.Props, r.Properties} { // tags such as "CWE-89: SQL Injection"
+				if l.CWE == "" {
+					l.CWE = cweOf(p["cwe"], false)
+				}
+				if l.CWE == "" {
+					l.CWE = cweOf(p["tags"], false)
+				}
+			}
 			if len(res.Locations) > 0 {
 				p := res.Locations[0].Phys
 				l.Where = clean(srcPath(p.Artifact.URI), 300)
@@ -434,7 +447,8 @@ func parseZAP(raw []byte) ([]Lead, error) {
 				}
 			}
 			l := Lead{ID: cleanID(id, 120), Name: clean(a.Name, 200), Severity: sev,
-				Where: clean(where, 300), Fix: clean(a.Solution, 300), Count: max(len(a.Instances), 1)}
+				Where: clean(where, 300), Fix: clean(a.Solution, 300), Count: max(len(a.Instances), 1),
+				CWE: cweOf(a.CWE, true)}
 			if k := zapKind[a.PluginID]; k != "" && len(a.Instances) > 0 && a.Instances[0].Param != "" {
 				if u, err := url.Parse(a.Instances[0].URI); err == nil {
 					l.Kind, l.Method, l.Path, l.Param = k, a.Instances[0].Method, u.Path, a.Instances[0].Param
@@ -472,7 +486,8 @@ func (s *Scanner) Findings(leads []Lead, where string) []rules.Finding {
 			detail = clean(ProvenPrefix+l.Proven+" (reported by "+s.Name+")", 580)
 		}
 		out = append(out, rules.Finding{RuleID: s.Rule, Severity: l.Severity, Resource: clean(res, 580),
-			Title: clean(s.Name+": "+l.ID+" "+l.Name, 580), Detail: detail, Solution: fix, Source: s.Name})
+			Title: clean(s.Name+": "+l.ID+" "+l.Name, 580), Detail: detail, Solution: fix, Source: s.Name,
+			CWE: l.CWE, Aliases: strings.Join(l.Aliases, ", ")})
 	}
 	return out
 }

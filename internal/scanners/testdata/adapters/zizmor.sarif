@@ -1,0 +1,6 @@
+{"$schema":"https://json.schemastore.org/sarif-2.1.0.json","version":"2.1.0","runs":[{"tool":{"driver":{"name":"zizmor","rules":[
+ {"id":"zizmor/template-injection","name":"template-injection","shortDescription":{"text":"code injection via template expansion"},"helpUri":"https://docs.zizmor.sh/audits/#template-injection","properties":{"tags":["security"]}},
+ {"id":"zizmor/unpinned-uses","name":"unpinned-uses","shortDescription":{"text":"unpinned action reference"},"helpUri":"https://docs.zizmor.sh/audits/#unpinned-uses","properties":{"tags":["security"]}}]}},
+ "results":[
+ {"ruleId":"zizmor/template-injection","level":"error","message":{"text":"code injection via template expansion"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":".github/workflows/pr.yml"},"region":{"startLine":21}}}]},
+ {"ruleId":"zizmor/unpinned-uses","level":"warning","message":{"text":"unpinned action reference"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":".github/workflows/ci.yml"},"region":{"startLine":9}}}]}]}]}

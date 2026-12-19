@@ -2,12 +2,13 @@ package scanners
 
 import (
 	"net/url"
+	"strings"
 	"testing"
 	"unicode/utf8"
 )
 
 // Fuzz targets for every parser that reads untrusted bytes (scanner output is a tool's word, a crawler's word, a
-// model's word: never trusted, never a panic). Seeds live in f.Add below and as corpus files in testdata/fuzz.
+// model's word: never trusted, never a panic). Seeds live in f.Add below and as corpus files in testdata/fuzz/<Target> beside this file.
 // Invariant on success: leads stay inside the caps the parsers promise. Anything unparseable must error, not pass.
 
 func checkFuzzLeads(tb testing.TB, leads []Lead) {
@@ -114,6 +115,47 @@ func FuzzCrawlRequests(f *testing.F) {
 			}
 			if len(r.Endpoint) > 2048 {
 				t.Fatalf("crawl endpoint %d bytes over the 2048 cap", len(r.Endpoint))
+			}
+		}
+	})
+}
+
+// FuzzParseFields drives the YAML field-map reader (any JSON report a catalog entry maps) with one repo map over a
+// nested list and one web map over JSON lines. Whatever the bytes, it must not panic and every lead stays inside the
+// caps: a known level, at most MaxAliases aliases, a weakness only as CWE-n, and a proof kind only with a parameter.
+func FuzzParseFields(f *testing.F) {
+	repo := &FieldMap{Records: "report.items.*.vulns", ID: "id", Name: "title", Severity: "sev",
+		Levels: map[string]string{"blocker": "critical"}, Score: "cvss", File: "path", Line: "line", CWE: "cwe",
+		Aliases: "aliases", Fix: "fix", Ref: "ref"}
+	web := &FieldMap{ID: "rule", Default: "medium", URL: "url", Method: "method", Param: "param", CWE: "cwe"}
+	for _, m := range []*FieldMap{repo, web} {
+		if err := m.check(map[*FieldMap]string{repo: Repo, web: Web}[m]); err != nil {
+			f.Fatalf("seed field map refused: %v", err)
+		}
+	}
+	f.Add([]byte(`{"report":{"items":[{"vulns":[{"id":"CVE-2024-1","title":"t","sev":"blocker","path":"a/b.go","line":3,"cwe":"79","aliases":["GHSA-aaaa-bbbb-cccc"],"ref":"https://x.example/a"}]}]}}`))
+	f.Add([]byte("{\"rule\":\"r1\",\"url\":\"http://app/p?q=1\",\"method\":\"post\",\"param\":\"q\",\"cwe\":\"CWE-89\"}\n{\"rule\":\"r2\"}\n"))
+	f.Add([]byte(`{"report":{"items":"not a list"}}`))
+	f.Fuzz(func(t *testing.T, raw []byte) {
+		for _, m := range []*FieldMap{repo, web} {
+			leads, err := parseFields(m, raw)
+			if err != nil {
+				continue
+			}
+			checkFuzzLeads(t, leads)
+			for _, l := range leads {
+				if !sevSet[l.Severity] {
+					t.Fatalf("lead severity %q is not a known level", l.Severity)
+				}
+				if len(l.Aliases) > MaxAliases {
+					t.Fatalf("%d aliases over the %d cap", len(l.Aliases), MaxAliases)
+				}
+				if l.CWE != "" && !strings.HasPrefix(l.CWE, "CWE-") {
+					t.Fatalf("weakness %q is not CWE-n", l.CWE)
+				}
+				if l.Kind != "" && l.Param == "" {
+					t.Fatalf("proof kind %q with no parameter to replay", l.Kind)
+				}
 			}
 		}
 	})

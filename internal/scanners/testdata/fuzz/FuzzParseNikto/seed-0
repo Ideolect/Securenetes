@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("[{\"host\":\"app\",\"port\":\"80\",\"vulnerabilities\":[{\"id\":\"9999\",\"references\":\"https://example/adv\",\"method\":\"GET\",\"url\":\"http://app/\",\"msg\":\"Server leak\"}]}]")

@@ -1,6 +1,7 @@
 # Benchmark and fuzz gates (W0). Bench: PR head vs base, benchstat comparison, and a hard gate at +20% ns/op
 # (plus zero allocations on paths listed in tools/zeroalloc.txt). Fuzz: 30s per target on PRs, 10m nightly;
-# a crashing input lands in testdata/fuzz/<target>/ and is uploaded as an artefact.
+# a crashing input lands in <package>/testdata/fuzz/<target>/ (next to its test, where Go reads seeds) and is
+# uploaded as an artefact.
 name: benchmarks
 on:
   pull_request:
@@ -38,7 +39,7 @@ jobs:
             | tee "$GITHUB_WORKSPACE/bench-base.txt")
       - name: compare with benchstat
         run: |
-          go run golang.org/x/perf/cmd/benchstat@latest bench-base.txt bench-head.txt | tee bench-compare.txt
+          go run golang.org/x/perf/cmd/benchstat@v0.0.0-20261209194708-331cfee220ce bench-base.txt bench-head.txt | tee bench-compare.txt
       - name: regression gate
         run: python3 tools/benchgate.py bench-base.txt bench-head.txt tools/zeroalloc.txt
 
@@ -47,13 +48,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        pkg:
-          - ./internal/scanners/
-          - ./internal/agent/
-          - ./internal/api/
-          - ./internal/billing/
-          - ./internal/host/
-          - ./internal/aws/
+        pkg: [scanners, agent, api, billing, host, aws] # packages under internal/ (an artefact name takes no slash)
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff   # v5.6.0
@@ -61,7 +56,7 @@ jobs:
           go-version-file: go.mod
       - name: fuzz each target (30s on PRs, 10m nightly)
         env:
-          PKG: ${{ matrix.pkg }}
+          PKG: ./internal/${{ matrix.pkg }}/
         run: |
           FUZZTIME=30s
           if [ "${{ github.event_name }}" = "schedule" ]; then FUZZTIME=600s; fi
@@ -74,5 +69,5 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4
         with:
           name: fuzz-crash-${{ matrix.pkg }}
-          path: testdata/fuzz/
+          path: internal/${{ matrix.pkg }}/testdata/fuzz/
           if-no-files-found: ignore

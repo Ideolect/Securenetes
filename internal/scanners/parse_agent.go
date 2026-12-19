@@ -61,7 +61,8 @@ func parseSwarm(raw []byte) ([]Lead, error) {
 				break
 			}
 		}
-		l.Kind = cweKind[strings.ToUpper(strings.TrimSpace(f.CWE))]
+		l.CWE = cweOf(f.CWE, true)
+		l.Kind = cweKind[l.CWE]
 		if l.Kind == "" {
 			for _, t := range titleKind {
 				if t.re.MatchString(f.Title) {

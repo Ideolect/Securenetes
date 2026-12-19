@@ -89,7 +89,7 @@ const (
 )
 
 var formats = map[string]bool{SARIF: true, Nuclei: true, ZAP: true, Wapiti: true, Nikto: true, Sqlmap: true, Nmap: true,
-	URLs: true, SwarmJSON: true}
+	URLs: true, SwarmJSON: true, JSON: true}
 
 // Asset is data a scanner needs that is not in its image (templates, rules), fetched once from a pinned git tag
 // and mounted read-only. The scanner itself never needs the internet for it.
@@ -119,14 +119,17 @@ type Scanner struct {
 	Licence    string   `yaml:"licence"`
 	URL        string   `yaml:"url"`
 	Asset      *Asset   `yaml:"asset"`
+	// Fields is where a json report keeps each part of a finding (format json only): a tool plugs in with no code.
+	Fields *FieldMap `yaml:"fields"`
 	// DB is the scanner's own vulnerability database: fetched once and kept between checks, each run reading a
 	// private copy ({db}), instead of every run downloading it again.
 	DB *DB `yaml:"db"`
 	// Rotate puts the scanner in the daily pool: core scanners always run first, then the pool in an order that
 	// changes every day, as far as the mode's time allows. A tool left out today leads the line on another day.
 	Rotate bool `yaml:"rotate"`
-	// Files names what a repo scanner reads (file name patterns, e.g. "*.go"); with none of them in the folder it
-	// is skipped as "nothing of its kind here" instead of failing on an empty input.
+	// Files names what a repo scanner reads (file name patterns, e.g. "*.go", or paths from the top of the files,
+	// e.g. ".github/workflows/*.yml"); with none of them in the folder it is skipped as "nothing of its kind here"
+	// instead of failing on an empty input.
 	Files []string `yaml:"files"`
 	// Build is an image built from one pinned commit, for a tool that publishes none (then image is left out).
 	Build *Build `yaml:"build"`
@@ -207,6 +210,16 @@ func (s *Scanner) check() error {
 	}
 	if !formats[s.Format] {
 		return bad("format %q is not one Securenetes reads", s.Format)
+	}
+	switch {
+	case s.Format == JSON && s.Fields == nil:
+		return bad("a json report needs fields: where it keeps each part of a finding")
+	case s.Format != JSON && s.Fields != nil:
+		return bad("fields are only for the json format")
+	case s.Fields != nil:
+		if err := s.Fields.check(s.Target); err != nil {
+			return bad("%v", err)
+		}
 	}
 	if s.Output != "-" && (s.Output == "" || strings.Contains(s.Output, "..") || strings.HasPrefix(s.Output, "/") ||
 		strings.Contains(s.Output, "\\")) {
@@ -290,8 +303,9 @@ func (s *Scanner) check() error {
 		return bad("solution, licence and an https url are required")
 	}
 	for _, f := range s.Files {
-		if _, err := filepath.Match(f, "x"); err != nil || strings.Contains(f, "/") || s.Target != Repo {
-			return bad("files are file name patterns (no /) and only for repo scanners")
+		if _, err := filepath.Match(f, "x"); err != nil || strings.HasPrefix(f, "/") || strings.Contains(f, "..") ||
+			strings.Contains(f, "\\") || s.Target != Repo {
+			return bad("files are file name patterns, or paths from the top of the files (.github/workflows/*.yml), and only for repo scanners")
 		}
 	}
 	return s.checkAsset()

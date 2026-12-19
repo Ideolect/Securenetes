@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"template-id\":\"git-config\",\"info\":{\"name\":\"Git Config\",\"severity\":\"medium\",\"tags\":[\"file\"]},\"matched-at\":\"http://app/.git/config?name=x\"}\n")
