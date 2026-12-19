@@ -1,6 +1,6 @@
 # One static Go binary in a distroless image (no shell, no package manager, non-root).
 # Used by the admission gate (deploy/admission-gate.yaml), the billing server and the API.
-FROM golang:1.24.7-bookworm@sha256:b8bae5bd9ba9b1f89b635c91c24cc75cea335a16fb5076310f38566fc674b1ec AS build
+FROM golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download

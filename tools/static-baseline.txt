@@ -4,8 +4,9 @@
 # New findings fail CI. Fix the finding, or baseline it here with a reason and a follow-up task.
 # Removing the dead code named here happens in separate small PRs (T79 item 3), not by editing this file alone.
 #
-# govulncheck (golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...): clean at baseline (0 vulnerabilities),
-# so CI gates on any finding directly; no entries are needed here.
+# govulncheck (golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...): clean on go 1.27.5 (0 vulnerabilities called),
+# so CI gates on any finding directly; no entries are needed here. (The earlier "clean" on go 1.24.7 was
+# checked against an auto-switched go1.26.12 standard library; the go1.24.7 binary had 52 stdlib findings.)
 #
 # Deadcode report at baseline (informational; CI prints it in the job summary):
 #   cmd/securenetes/args.go: itoa
