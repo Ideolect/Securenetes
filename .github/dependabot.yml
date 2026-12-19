@@ -15,3 +15,26 @@ updates:
     schedule:
       interval: "weekly"
       day: "monday"
+  # examples/deps are deliberately vulnerable fixtures: the deps tests and the report golden depend on their old
+  # pins. ignore "*" also stops Dependabot security-update PRs for them (Dependabot applies ignore to both).
+  - package-ecosystem: "pip"
+    directories: ["/examples/deps/api", "/examples/deps/worker"]
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 0
+    ignore:
+      - dependency-name: "*"
+  - package-ecosystem: "npm"
+    directory: "/examples/deps/web"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 0
+    ignore:
+      - dependency-name: "*"
+  - package-ecosystem: "composer"
+    directory: "/examples/deps/php"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 0
+    ignore:
+      - dependency-name: "*"
