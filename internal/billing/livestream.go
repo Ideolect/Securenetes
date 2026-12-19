@@ -11,6 +11,12 @@ import (
 	"github.com/mzpworkspace/securenetes/internal/live"
 )
 
+// parseLastEventID reads a reconnecting client's Last-Event-ID header: a decimal event id, nothing else.
+func parseLastEventID(v string) (uint64, bool) {
+	n, err := strconv.ParseUint(v, 10, 64)
+	return n, err == nil
+}
+
 // Live stream timing.
 var (
 	LiveHeartbeat = 20 * time.Second // a comment line keeps proxies from closing a quiet stream
@@ -23,8 +29,8 @@ func liveStream(svc *Service, w http.ResponseWriter, r *http.Request, tenantID, 
 	rc := http.NewResponseController(w)
 	var after uint64
 	if v := r.Header.Get("Last-Event-ID"); v != "" {
-		n, err := strconv.ParseUint(v, 10, 64)
-		if err != nil {
+		n, ok := parseLastEventID(v)
+		if !ok {
 			return nil, 0, bad(400, "Last-Event-ID must be a number")
 		}
 		after = n

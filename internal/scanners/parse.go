@@ -107,8 +107,14 @@ func sevFromLevel(l string) string {
 	return "info"
 }
 
+// MaxParseBytes bounds one scanner output read into memory. Scanner reports, even big ones, stay far below it.
+const MaxParseBytes = 64 << 20
+
 // Parse reads one scanner output. src is where the files were mounted, so paths read as the company's own.
 func Parse(format string, raw []byte) ([]Lead, error) {
+	if len(raw) > MaxParseBytes {
+		return nil, fmt.Errorf("scanner output too large: %d bytes (max %d)", len(raw), MaxParseBytes)
+	}
 	var leads []Lead
 	var err error
 	switch format {

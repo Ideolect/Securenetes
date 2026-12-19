@@ -441,9 +441,28 @@ func dedupe(l []string) []string {
 	return out
 }
 
+// maxSnapshotBytes bounds one snapshot file read into memory.
+const maxSnapshotBytes = 64 << 20
+
+func readSnapshotFile(p string) ([]byte, error) {
+	f, err := os.Open(p)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, maxSnapshotBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(b) > maxSnapshotBytes {
+		return nil, fmt.Errorf("SOLUTION: %s is too large to be a host snapshot", p)
+	}
+	return b, nil
+}
+
 // Load reads a snapshot file and checks it is one.
 func Load(p string) (*Snapshot, error) {
-	b, err := os.ReadFile(p)
+	b, err := readSnapshotFile(p)
 	if err != nil {
 		return nil, err
 	}

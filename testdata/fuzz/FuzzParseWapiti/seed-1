@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte{0x5b,0x5d}

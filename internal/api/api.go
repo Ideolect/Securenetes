@@ -328,7 +328,7 @@ func (a *Server) webhook(r *http.Request) (int, any, error) {
 	if err != nil {
 		return 0, nil, err
 	}
-	if !eq("sha256="+sign(a.s.WebhookSecret, string(raw)), r.Header.Get("X-Hub-Signature-256")) {
+	if !validSignature(a.s.WebhookSecret, r.Header.Get("X-Hub-Signature-256"), raw) {
 		return 0, nil, fail(401, "bad signature")
 	}
 	delivery := r.Header.Get("X-GitHub-Delivery")
@@ -350,15 +350,29 @@ func (a *Server) webhook(r *http.Request) (int, any, error) {
 	if dup {
 		return 202, map[string]string{"result": "duplicate"}, nil
 	}
-	var ev map[string]any
-	if json.Unmarshal(raw, &ev) != nil {
-		return 0, nil, fail(400, "body is not JSON")
+	ev, err := parseEventJSON(raw)
+	if err != nil {
+		return 0, nil, err
 	}
 	res, err := a.handle(r.Header.Get("X-GitHub-Event"), ev)
 	if err != nil {
 		return 0, nil, err
 	}
 	return 202, map[string]string{"result": res}, nil
+}
+
+// validSignature reports whether header is the valid HMAC-SHA256 signature of raw under secret.
+func validSignature(secret, header string, raw []byte) bool {
+	return eq("sha256="+sign(secret, string(raw)), header)
+}
+
+// parseEventJSON parses a webhook body as one JSON object, refusing anything else.
+func parseEventJSON(raw []byte) (map[string]any, error) {
+	var ev map[string]any
+	if json.Unmarshal(raw, &ev) != nil {
+		return nil, fail(400, "body is not JSON")
+	}
+	return ev, nil
 }
 
 func obj(v any) map[string]any { m, _ := v.(map[string]any); return m }
