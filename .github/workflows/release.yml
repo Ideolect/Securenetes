@@ -48,14 +48,13 @@ jobs:
       - name: self-scan gate (Securenetes on itself, fail on high and above)
         run: |
           set -eu
-          # The just-built binary scans this repo before anything is published: workflow holes, the
-          # deployment manifests this repo ships, and dependency pinning. Go vulnerabilities are covered
-          # by govulncheck (the deps pack reads npm/composer/pip pins, offline here, so example fixtures
-          # with deliberately old pins do not fail the gate). Secrets-in-history scanning arrives with
-          # T38; until then this gate does not claim it.
+          # The just-built binary scans this repo before anything is published: workflow holes and the
+          # deployment manifests this repo ships. Its only dependencies are Go modules, checked by govulncheck.
+          # (The deps pack is not run: offline it checks no advisory, and online the only npm/composer/pip
+          # files here are examples/deps, which are vulnerable on purpose.) Secrets-in-history scanning
+          # arrives with T38; until then this gate does not claim it.
           "$RUNNER_TEMP/securenetes" cicd .github/workflows --fail-on high
           "$RUNNER_TEMP/securenetes" scan deploy --fail-on high
-          "$RUNNER_TEMP/securenetes" deps . --offline --fail-on high
           go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
       - name: publish the release
         env:
