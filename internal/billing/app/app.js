@@ -517,7 +517,7 @@
     { id: "key", title: "Your company key", why: "The key ties every machine and every check to your company.", auto: () => true,
       cmds: [], note: "Done: you are signed in with it. Keep the snk_ key in a password manager; the owner can make a new one on Overview." },
     { id: "install", title: "Install Securenetes on a machine", why: "One binary, no setup. Use the machine where your infrastructure files are, or a CI runner.",
-      cmds: [INSTALL, "# or build it from source (Go 1.24+)\nCGO_ENABLED=0 go build -trimpath -ldflags \"-s -w\" -o securenetes ./cmd/securenetes\nsudo install securenetes /usr/local/bin/"], ask: "How do I install Securenetes?" },
+      cmds: [INSTALL, "# or build it from source (Go 1.27.5+)\nCGO_ENABLED=0 go build -trimpath -ldflags \"-s -w\" -o securenetes ./cmd/securenetes\nsudo install securenetes /usr/local/bin/"], ask: "How do I install Securenetes?" },
     { id: "login", title: "Log the machine in", why: "Paste the company key once; it is kept only for this user (0600).",
       cmds: ["securenetes license login\nsecurenetes license status"], ask: "How do I log in on a machine with license login?" },
     { id: "first", title: "Run the whole loop once", why: "Finds every hole, heals a copy, proves the heal on the mirror and locks it. Nothing real changes yet.",
