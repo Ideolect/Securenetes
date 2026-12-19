@@ -21,6 +21,22 @@ jobs:
           go test ./...
           CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o "$RUNNER_TEMP/securenetes" ./cmd/securenetes
           "$RUNNER_TEMP/securenetes" version
+      # Pinned analysis tools via `go run` (no go.mod change). staticcheck/x-tools may auto-switch to a
+      # newer Go toolchain than go.mod's; that is the tool's own requirement, handled by `go run`.
+      - name: staticcheck (baseline gate)
+        run: |
+          # The runner's shell is bash -e: exit 1 (findings, baseline ones included) must reach the gate, not end the step.
+          ec=0; go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./... > staticcheck.txt 2>&1 || ec=$?
+          cat staticcheck.txt
+          if [ "$ec" -ne 0 ] && [ "$ec" -ne 1 ]; then echo "staticcheck failed to run (exit $ec)"; exit "$ec"; fi
+          python3 tools/staticgate.py tools/static-baseline.txt staticcheck.txt
+      - name: govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+      - name: deadcode report (informational; removals in separate PRs)
+        run: |
+          go run golang.org/x/tools/cmd/deadcode@v0.54.0 ./cmd/securenetes > deadcode.txt 2>&1 || true
+          cat deadcode.txt
+          { echo '## deadcode report (unreachable from cmd/securenetes)'; echo; echo '```'; cat deadcode.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
   realworld:
     # Real manifests from public projects: no crash, every finding complete, deterministic; the Kubernetes Goat

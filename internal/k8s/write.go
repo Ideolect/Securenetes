@@ -44,7 +44,9 @@ func Marshal(docs []Doc) ([]byte, error) {
 			return nil, err
 		}
 	}
-	_ = enc.Close()
+	if err := enc.Close(); err != nil {
+		return nil, err
+	}
 	return buf.Bytes(), nil
 }
 
@@ -126,6 +128,8 @@ func MarshalValue(v any) ([]byte, error) {
 	if err := enc.Encode(toNode(v)); err != nil {
 		return nil, err
 	}
-	_ = enc.Close()
+	if err := enc.Close(); err != nil {
+		return nil, err
+	}
 	return buf.Bytes(), nil
 }

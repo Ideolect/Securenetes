@@ -57,7 +57,9 @@ func (p *Proof) seal() *Proof {
 
 func randHex(n int) string {
 	b := make([]byte, n)
-	_, _ = rand.Read(b)
+	if _, err := rand.Read(b); err != nil {
+		panic(err) // never fall back to predictable canaries, passwords or network names
+	}
 	return hex.EncodeToString(b)
 }
 
