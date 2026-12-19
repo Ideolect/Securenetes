@@ -26,7 +26,7 @@ jobs:
       - name: benchmark head
         run: |
           set -o pipefail
-          go test -run '^$' -bench . -benchmem -benchtime 3x -count 6 \
+          go test -run '^$' -bench . -benchmem -benchtime 1s -count 6 \
             ./internal/scanners/ ./internal/rules/ ./internal/graph/ ./internal/live/ \
             | tee bench-head.txt
       - name: benchmark base
@@ -34,14 +34,14 @@ jobs:
           set -o pipefail
           if [ "${{ github.event_name }}" = "pull_request" ]; then BASE="origin/${{ github.base_ref }}"; else BASE="HEAD^"; fi
           git worktree add "$RUNNER_TEMP/base" "$BASE"
-          (cd "$RUNNER_TEMP/base" && go test -run '^$' -bench . -benchmem -benchtime 3x -count 6 \
+          (cd "$RUNNER_TEMP/base" && go test -run '^$' -bench . -benchmem -benchtime 1s -count 6 \
             ./internal/scanners/ ./internal/rules/ ./internal/graph/ ./internal/live/ \
             | tee "$GITHUB_WORKSPACE/bench-base.txt")
       - name: compare with benchstat
         run: |
           go run golang.org/x/perf/cmd/benchstat@v0.0.0-20261209194708-331cfee220ce bench-base.txt bench-head.txt | tee bench-compare.txt
       - name: regression gate
-        run: python3 tools/benchgate.py bench-base.txt bench-head.txt tools/zeroalloc.txt
+        run: python3 tools/benchgate.py bench-base.txt bench-head.txt tools/zeroalloc.txt bench-compare.txt
 
   fuzz:
     runs-on: ubuntu-latest
