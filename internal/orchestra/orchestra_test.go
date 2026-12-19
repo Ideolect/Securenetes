@@ -456,3 +456,62 @@ func TestKeyStoredHashed(t *testing.T) {
 		t.Fatalf("key stored as %q, want only its SHA-256", stored)
 	}
 }
+
+// The engine itself refuses key, token and agent management below admin, so no transport can forget the check:
+// a viewer, operator or approver cannot mint a key (an admin one least of all), hand out tokens or revoke agents.
+func TestAdminActionsNeedTheAdminRole(t *testing.T) {
+	e, _, _ := tempEngine(t)
+	_, adminKey, _ := e.CreateTenant("acme")
+	admin := mustAuth(t, e, adminKey)
+	fp := strings.Repeat("ab", 32)
+	for _, r := range []Role{RoleViewer, RoleOperator, RoleApprover} {
+		k, err := e.CreateKey(admin, r, "k-"+string(r))
+		if err != nil {
+			t.Fatal(err)
+		}
+		p := mustAuth(t, e, k)
+		if _, err := e.CreateKey(p, RoleAdmin, "escalate"); statusOf(err) != 403 {
+			t.Errorf("%s minted an admin key: err = %v, want 403", r, err)
+		}
+		if _, err := e.CreateKey(p, RoleViewer, "side"); statusOf(err) != 403 {
+			t.Errorf("%s minted a key: err = %v, want 403", r, err)
+		}
+		if err := e.RevokeKey(p, "owner"); statusOf(err) != 403 {
+			t.Errorf("%s revoked the owner key: err = %v, want 403", r, err)
+		}
+		if _, err := e.CreateEnrollToken(p, nil, time.Hour, fp); statusOf(err) != 403 {
+			t.Errorf("%s made an enrolment token: err = %v, want 403", r, err)
+		}
+		if err := e.RevokeAgent(p, "ag_x"); statusOf(err) != 403 {
+			t.Errorf("%s reached agent revocation: err = %v, want 403", r, err)
+		}
+	}
+	if _, err := e.CreateKey(Principal{Role: RoleAdmin, Actor: "key:x"}, RoleViewer, "no-tenant"); statusOf(err) != 403 {
+		t.Errorf("a principal with no tenant minted a key: err = %v, want 403", err)
+	}
+	if _, err := e.AuthKey(adminKey); err != nil {
+		t.Fatalf("the owner key must still work: %v", err)
+	}
+}
+
+// Revoking the tenant's last admin key is refused and changes nothing; with a second admin it goes through.
+func TestLastAdminKeyCannotBeRevoked(t *testing.T) {
+	e, _, _ := tempEngine(t)
+	_, adminKey, _ := e.CreateTenant("acme")
+	admin := mustAuth(t, e, adminKey)
+	if err := e.RevokeKey(admin, "owner"); statusOf(err) != 409 {
+		t.Fatalf("last admin revoked: err = %v, want 409", err)
+	}
+	if _, err := e.AuthKey(adminKey); err != nil {
+		t.Fatalf("refused revoke still revoked the key: %v", err)
+	}
+	if _, err := e.CreateKey(admin, RoleAdmin, "second"); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.RevokeKey(admin, "owner"); err != nil {
+		t.Fatalf("revoke with a second admin: %v", err)
+	}
+	if _, err := e.AuthKey(adminKey); statusOf(err) != 401 {
+		t.Fatalf("revoked key still works: %v", err)
+	}
+}
