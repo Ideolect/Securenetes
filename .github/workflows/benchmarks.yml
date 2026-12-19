@@ -23,20 +23,24 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5   # v7.1.0
         with:
           go-version-file: go.mod
-      - name: benchmark head
-        run: |
-          set -o pipefail
-          go test -run '^$' -bench . -benchmem -benchtime 1s -count 6 \
-            ./internal/scanners/ ./internal/rules/ ./internal/graph/ ./internal/live/ \
-            | tee bench-head.txt
-      - name: benchmark base
+      - name: benchmark base and head, interleaved
+        # Base and head take turns, one round each, six rounds. Run all of head and then all of base and any
+        # drift on the runner during the job (CPU boost, a noisy neighbour) lands on one side only and looks like a
+        # significant regression: main 5cd8e15 failed GraphBuild10k +76% (p=0.002) with a byte-identical
+        # internal/graph test binary on both sides.
         run: |
           set -o pipefail
           if [ "${{ github.event_name }}" = "pull_request" ]; then BASE="origin/${{ github.base_ref }}"; else BASE="HEAD^"; fi
           git worktree add "$RUNNER_TEMP/base" "$BASE"
-          (cd "$RUNNER_TEMP/base" && go test -run '^$' -bench . -benchmem -benchtime 1s -count 6 \
-            ./internal/scanners/ ./internal/rules/ ./internal/graph/ ./internal/live/ \
-            | tee "$GITHUB_WORKSPACE/bench-base.txt")
+          PKGS="./internal/scanners/ ./internal/rules/ ./internal/graph/ ./internal/live/"
+          : > bench-head.txt; : > "$GITHUB_WORKSPACE/bench-base.txt"
+          for round in 1 2 3 4 5 6; do
+            echo "== round $round: head"
+            go test -run '^$' -bench . -benchmem -benchtime 1s -count 1 $PKGS | tee -a bench-head.txt
+            echo "== round $round: base"
+            (cd "$RUNNER_TEMP/base" && go test -run '^$' -bench . -benchmem -benchtime 1s -count 1 $PKGS) \
+              | tee -a "$GITHUB_WORKSPACE/bench-base.txt"
+          done
       - name: compare with benchstat
         run: |
           go run golang.org/x/perf/cmd/benchstat@v0.0.0-20261209194708-331cfee220ce bench-base.txt bench-head.txt | tee bench-compare.txt

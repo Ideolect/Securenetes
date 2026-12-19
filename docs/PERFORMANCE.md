@@ -104,3 +104,8 @@ CI runs `-benchtime 1s -count 6` (changed from `3x` after two false positives: a
 3 iterations per sample). Duration-based benchtime gives microsecond benchmarks thousands of iterations per
 sample, which is what makes the gate's percentages meaningful. The baseline table above was measured at `3x`;
 its medians are the same quantities, just noisier for the smallest benchmarks.
+
+CI interleaves the two sides: six rounds of `-count 1`, head then base in each round, so drift on the runner
+during the job falls on both sides instead of one. Before this, all six head runs came first and all six base
+runs after; on main `5cd8e15` that order alone gave GraphBuild10k +76% (`p=0.002`) although the `internal/graph`
+test binary was byte-identical on both sides.
