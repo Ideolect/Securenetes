@@ -9,6 +9,10 @@ permissions:
 jobs:
   go:
     runs-on: ubuntu-latest
+    env:
+      # Every tool runs on go.mod's toolchain. A silent switch to a newer Go made govulncheck check that
+      # newer standard library, not the one the binary is built with (it reported 0 while go1.24.7 had 52).
+      GOTOOLCHAIN: local
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff   # v5.6.0
@@ -21,12 +25,14 @@ jobs:
           go test ./...
           CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o "$RUNNER_TEMP/securenetes" ./cmd/securenetes
           "$RUNNER_TEMP/securenetes" version
-      # Pinned analysis tools via `go run` (no go.mod change). staticcheck/x-tools may auto-switch to a
-      # newer Go toolchain than go.mod's; that is the tool's own requirement, handled by `go run`.
+      # Pinned analysis tools (no go.mod change), built on go.mod's toolchain (GOTOOLCHAIN=local above).
       - name: staticcheck (baseline gate)
         run: |
+          # Install first: a tool that cannot build fails this step here. Under `go run` its build error also
+          # exits 1, which the gate below read as "0 findings" and passed.
+          GOBIN="$RUNNER_TEMP/bin" go install honnef.co/go/tools/cmd/staticcheck@v0.8.2
           # The runner's shell is bash -e: exit 1 (findings, baseline ones included) must reach the gate, not end the step.
-          ec=0; go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./... > staticcheck.txt 2>&1 || ec=$?
+          ec=0; "$RUNNER_TEMP/bin/staticcheck" ./... > staticcheck.txt 2>&1 || ec=$?
           cat staticcheck.txt
           if [ "$ec" -ne 0 ] && [ "$ec" -ne 1 ]; then echo "staticcheck failed to run (exit $ec)"; exit "$ec"; fi
           python3 tools/staticgate.py tools/static-baseline.txt staticcheck.txt
