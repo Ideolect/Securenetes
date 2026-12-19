@@ -1,0 +1,4 @@
+Contact: https://github.com/Ideolect/Securenetes/security/advisories/new
+Expires: 2027-12-31T00:00:00Z
+Preferred-Languages: en
+Policy: https://github.com/Ideolect/Securenetes/blob/main/SECURITY.md
