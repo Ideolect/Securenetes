@@ -168,12 +168,13 @@ func (e *Engine) CreateEnrollToken(p Principal, labels []string, ttl time.Durati
 	if err := CheckLabels(labels); err != nil {
 		return "", refuse(400, "%v", err)
 	}
-	if ttl <= 0 || ttl > 24*time.Hour {
+	if ttl < time.Second || ttl > 24*time.Hour {
 		return "", refuse(400, "ttl must be between 1 second and 24 hours")
 	}
 	if fp, err := hex.DecodeString(serverFP); err != nil || len(fp) != 32 {
 		return "", refuse(400, "server fingerprint must be 64 hex characters (SHA-256 of the server public key)")
 	}
+	serverFP = strings.ToLower(serverFP)
 	secret, err := newID("")
 	if err != nil {
 		return "", err
@@ -318,9 +319,7 @@ func (e *Engine) Agents(tenant string) ([]AgentInfo, error) {
 	return out, rows.Err()
 }
 
-// RevokeAgent stops an agent at once; any task it holds is queued again for another agent. Until T02 adds
-// tasks there is nothing to re-queue (the held-task sweep below reads the empty tasks table), and T02 wires
-// finishTask in.
+// RevokeAgent stops an agent at once; any task it holds is queued again for another agent.
 func (e *Engine) RevokeAgent(p Principal, id string) error {
 	if err := mustBe(p, RoleAdmin); err != nil {
 		return err
@@ -333,27 +332,13 @@ func (e *Engine) RevokeAgent(p Principal, id string) error {
 		if n, _ := res.RowsAffected(); n == 0 {
 			return ErrNotFound
 		}
-		rows, err := tx.Query("SELECT id FROM tasks WHERE agent_id=? AND state='leased'", id)
+		requeued, err := e.requeueHeld(tx, p.Tenant, id)
 		if err != nil {
 			return err
 		}
-		var held []string
-		for rows.Next() {
-			var t string
-			if err := rows.Scan(&t); err != nil {
-				rows.Close()
-				return err
-			}
-			held = append(held, t)
-		}
-		if err := rows.Close(); err != nil {
-			return err
-		}
-		// Re-queueing held tasks lands with the run engine (T02 wires finishTask here): until then no task
-		// can be leased, so held is always empty and the count below is the audit's record of that.
 		if err := e.event(tx, p.Tenant, "agent.revoked", map[string]any{"agent_id": id}); err != nil {
 			return err
 		}
-		return e.audit(tx, p.Tenant, p.Actor, "agent.revoked", id, map[string]any{"requeued_tasks": len(held)})
+		return e.audit(tx, p.Tenant, p.Actor, "agent.revoked", id, map[string]any{"requeued_tasks": requeued})
 	})
 }

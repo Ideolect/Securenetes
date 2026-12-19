@@ -3,6 +3,7 @@ package orchestra
 import (
 	"crypto/ed25519"
 	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -170,6 +171,17 @@ func TestSplitTokenValidation(t *testing.T) {
 	e, _, _ := tempEngine(t)
 	_, key, _ := e.CreateTenant("acme")
 	p := mustAuth(t, e, key)
+	if _, err := e.CreateEnrollToken(p, nil, time.Millisecond, fp64()); statusOf(err) != 400 {
+		t.Fatalf("sub-second token TTL: err=%v, want 400", err)
+	}
+	upperFP := strings.ToUpper(fp64())
+	upperToken, err := e.CreateEnrollToken(p, nil, time.Hour, upperFP)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, gotFP, err := SplitToken(upperToken); err != nil || gotFP != fp64() {
+		t.Fatalf("fingerprint canonicalization: got %q err=%v, want lowercase", gotFP, err)
+	}
 	tok, err := e.CreateEnrollToken(p, nil, time.Hour, fp64())
 	if err != nil {
 		t.Fatal(err)
@@ -547,5 +559,556 @@ func TestLastAdminKeyCannotBeRevoked(t *testing.T) {
 	}
 	if _, err := e.AuthKey(adminKey); statusOf(err) != 401 {
 		t.Fatalf("revoked key still works: %v", err)
+	}
+}
+
+func TestHealRunEndToEnd(t *testing.T) {
+	e, _, _ := tempEngine(t)
+	_, key, _ := e.CreateTenant("acme")
+	p := mustAuth(t, e, key)
+	agent := enrollOne(t, e, p, nil)
+	raw := json.RawMessage(`{"paths":["/srv/app"]}`)
+	run, created, err := e.CreateRun(p, "heal", raw, "heal-1")
+	if err != nil || !created {
+		t.Fatalf("create heal: created=%v err=%v", created, err)
+	}
+	task, err := e.Claim(agent.ID)
+	if err != nil || task == nil {
+		t.Fatalf("claim prove: task=%+v err=%v", task, err)
+	}
+	if err := e.Complete(agent.ID, task.ID, Outcome{ExitCode: 0, Output: json.RawMessage(`{"mirror_passed":true}`)}); err != nil {
+		t.Fatalf("complete prove: %v", err)
+	}
+	got, err := e.GetRun(p, run.ID)
+	if err != nil || got.State != "waiting_approval" {
+		t.Fatalf("run after prove: %+v err=%v", got, err)
+	}
+	approvals, err := e.ListApprovals(p, "pending")
+	if err != nil || len(approvals) != 1 {
+		t.Fatalf("pending approvals: %+v err=%v", approvals, err)
+	}
+	if err := e.Decide(p, approvals[0].ID, true, "approved"); err != nil {
+		t.Fatalf("approve: %v", err)
+	}
+	apply, err := e.Claim(agent.ID)
+	if err != nil || apply == nil {
+		t.Fatalf("claim apply: task=%+v err=%v", apply, err)
+	}
+	if err := e.Complete(agent.ID, apply.ID, Outcome{ExitCode: 0, Output: json.RawMessage(`{"applied":true}`)}); err != nil {
+		t.Fatalf("complete apply: %v", err)
+	}
+	got, err = e.GetRun(p, run.ID)
+	if err != nil || got.State != "succeeded" {
+		t.Fatalf("final run: %+v err=%v", got, err)
+	}
+	again, created, err := e.CreateRun(p, "heal", raw, "heal-1")
+	if err != nil || created || again.ID != run.ID {
+		t.Fatalf("idem result: run=%+v created=%v err=%v", again, created, err)
+	}
+}
+
+func TestHealGateFailureCreatesNoApproval(t *testing.T) {
+	e, _, _ := tempEngine(t)
+	_, key, _ := e.CreateTenant("acme")
+	p := mustAuth(t, e, key)
+	agent := enrollOne(t, e, p, nil)
+	run, _, err := e.CreateRun(p, "heal", json.RawMessage(`{"paths":["/srv/app"]}`), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	task, _ := e.Claim(agent.ID)
+	if err := e.Complete(agent.ID, task.ID, Outcome{ExitCode: 0, Output: json.RawMessage(`{"mirror_passed":false}`)}); err != nil {
+		t.Fatalf("complete: %v", err)
+	}
+	got, _ := e.GetRun(p, run.ID)
+	if got.State != "failed" {
+		t.Fatalf("gate run state=%q, want failed", got.State)
+	}
+	approvals, _ := e.ListApprovals(p, "pending")
+	if len(approvals) != 0 {
+		t.Fatalf("approval created after failed mirror: %+v", approvals)
+	}
+}
+
+func TestRespondProdRejected(t *testing.T) {
+	e, _, _ := tempEngine(t)
+	_, key, _ := e.CreateTenant("acme")
+	p := mustAuth(t, e, key)
+	_, _, err := e.CreateRun(p, "respond", json.RawMessage(`{"paths":["/srv/app"],"compromised":["Pod/default/app"],"twin_context":"my-PROD-ctx"}`), "")
+	if err == nil {
+		t.Fatal("respond accepted a prod twin context")
+	}
+}
+
+func TestConcurrentClaimsLeaseOnce(t *testing.T) {
+	e, _, _ := tempEngine(t)
+	_, key, _ := e.CreateTenant("acme")
+	p := mustAuth(t, e, key)
+	agent := enrollOne(t, e, p, nil)
+	for i := 0; i < 5; i++ {
+		if _, _, err := e.CreateRun(p, "check", json.RawMessage(`{"paths":["/srv/app"]}`), fmt.Sprintf("check-%d", i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var wg sync.WaitGroup
+	results := make(chan *Task, 20)
+	errs := make(chan error, 20)
+	for i := 0; i < 20; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			task, err := e.Claim(agent.ID)
+			results <- task
+			errs <- err
+		}()
+	}
+	wg.Wait()
+	close(results)
+	close(errs)
+	seen := map[string]bool{}
+	for task := range results {
+		if task != nil {
+			if seen[task.ID] {
+				t.Fatalf("task %s leased twice", task.ID)
+			}
+			seen[task.ID] = true
+		}
+	}
+	for err := range errs {
+		if err != nil {
+			t.Fatalf("concurrent claim: %v", err)
+		}
+	}
+	if len(seen) != 5 {
+		t.Fatalf("leased %d tasks, want 5", len(seen))
+	}
+}
+
+func TestLeaseReaperRetriesThenFails(t *testing.T) {
+	e, _, c := tempEngine(t)
+	_, key, _ := e.CreateTenant("acme")
+	p := mustAuth(t, e, key)
+	agent := enrollOne(t, e, p, nil)
+	_, _, err := e.CreateRun(p, "check", json.RawMessage(`{"paths":["/srv/app"]}`), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = e.Claim(agent.ID)
+	c.t = c.t.Add(61 * time.Second)
+	if err := e.Reap(); err != nil {
+		t.Fatal(err)
+	}
+	c.t = c.t.Add(11 * time.Second)
+	retry, err := e.Claim(agent.ID)
+	if err != nil || retry == nil || retry.Attempt != 2 {
+		t.Fatalf("attempt 2 claim: %+v err=%v", retry, err)
+	}
+	c.t = c.t.Add(61 * time.Second)
+	if err := e.Reap(); err != nil {
+		t.Fatal(err)
+	}
+	c.t = c.t.Add(21 * time.Second)
+	retry, err = e.Claim(agent.ID)
+	if err != nil || retry == nil || retry.Attempt != 3 {
+		t.Fatalf("attempt 3 claim: %+v err=%v", retry, err)
+	}
+	c.t = c.t.Add(61 * time.Second)
+	if err := e.Reap(); err != nil {
+		t.Fatal(err)
+	}
+	got, err := e.GetRun(p, retry.RunID)
+	if err != nil || got.State != "failed" {
+		t.Fatalf("run after max attempts: %+v err=%v", got, err)
+	}
+}
+
+func TestCancelWaitingApproval(t *testing.T) {
+	e, _, _ := tempEngine(t)
+	_, key, _ := e.CreateTenant("acme")
+	p := mustAuth(t, e, key)
+	agent := enrollOne(t, e, p, nil)
+	run, _, err := e.CreateRun(p, "heal", json.RawMessage(`{"paths":["/srv/app"]}`), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	task, _ := e.Claim(agent.ID)
+	if err := e.Complete(agent.ID, task.ID, Outcome{ExitCode: 0, Output: json.RawMessage(`{"mirror_passed":true}`)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.Cancel(p, run.ID); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := e.GetRun(p, run.ID)
+	if got.State != "cancelled" {
+		t.Fatalf("cancelled state=%q", got.State)
+	}
+	approvals, _ := e.ListApprovals(p, "cancelled")
+	if len(approvals) != 1 {
+		t.Fatalf("cancelled approvals=%+v", approvals)
+	}
+}
+
+func TestOutcomeSizeRefused(t *testing.T) {
+	e, _, _ := tempEngine(t)
+	_, key, _ := e.CreateTenant("acme")
+	p := mustAuth(t, e, key)
+	agent := enrollOne(t, e, p, nil)
+	_, _, _ = e.CreateRun(p, "check", json.RawMessage(`{"paths":["/srv/app"]}`), "")
+	task, _ := e.Claim(agent.ID)
+	err := e.Complete(agent.ID, task.ID, Outcome{Output: make([]byte, (4<<20)+1)})
+	if statusOf(err) != 413 {
+		t.Fatalf("large output: err=%v, want 413", err)
+	}
+}
+
+func TestRunParametersFailClosed(t *testing.T) {
+	tests := []struct {
+		name string
+		raw  string
+	}{
+		{"option-like path", `{"paths":["--help"]}`},
+		{"newline in path", "{\"paths\":[\"/srv/app\\n--online\"]}"},
+		{"unknown field", `{"paths":["/srv/app"],"extra":true}`},
+		{"too many paths", `{"paths":[` + strings.TrimSuffix(strings.Repeat(`"/srv/app",`, 65), ",") + `]}`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e, _, _ := tempEngine(t)
+			_, key, err := e.CreateTenant("acme")
+			if err != nil {
+				t.Fatal(err)
+			}
+			p := mustAuth(t, e, key)
+			if _, _, err := e.CreateRun(p, "check", json.RawMessage(tt.raw), ""); statusOf(err) != 400 {
+				t.Fatalf("CreateRun error = %v, want 400", err)
+			}
+		})
+	}
+}
+
+func TestMalformedGateOutputFailsRunWithoutApproval(t *testing.T) {
+	e, _, _ := tempEngine(t)
+	_, key, _ := e.CreateTenant("acme")
+	p := mustAuth(t, e, key)
+	a := enrollOne(t, e, p, nil)
+	run, _, err := e.CreateRun(p, "heal", json.RawMessage(`{"paths":["/srv/app"]}`), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	task, err := e.Claim(a.ID)
+	if err != nil || task == nil {
+		t.Fatalf("claim: task=%+v err=%v", task, err)
+	}
+	if err := e.Complete(a.ID, task.ID, Outcome{ExitCode: 0, Output: json.RawMessage(`not-json`)}); err != nil {
+		t.Fatalf("malformed gate output should fail the run, not the request: %v", err)
+	}
+	got, err := e.GetRun(p, run.ID)
+	if err != nil || got.State != "failed" || !strings.Contains(got.Error, "gate mirror_passed not true") {
+		t.Fatalf("run after malformed gate: %+v err=%v", got, err)
+	}
+	approvals, err := e.ListApprovals(p, "pending")
+	if err != nil || len(approvals) != 0 {
+		t.Fatalf("approvals after malformed gate: %+v err=%v", approvals, err)
+	}
+}
+
+func TestExpiredLeaseRejectsHeartbeatAndComplete(t *testing.T) {
+	e, _, c := tempEngine(t)
+	_, key, _ := e.CreateTenant("acme")
+	p := mustAuth(t, e, key)
+	a := enrollOne(t, e, p, nil)
+	run, _, err := e.CreateRun(p, "check", json.RawMessage(`{"paths":["/srv/app"]}`), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	task, err := e.Claim(a.ID)
+	if err != nil || task == nil {
+		t.Fatalf("claim: task=%+v err=%v", task, err)
+	}
+	c.t = c.t.Add(61 * time.Second)
+	if _, err := e.Heartbeat(a.ID, task.ID); statusOf(err) != 409 {
+		t.Fatalf("expired heartbeat error = %v, want 409", err)
+	}
+	if err := e.Complete(a.ID, task.ID, Outcome{ExitCode: 0}); statusOf(err) != 409 {
+		t.Fatalf("expired completion error = %v, want 409", err)
+	}
+	if err := e.Reap(); err != nil {
+		t.Fatal(err)
+	}
+	got, err := e.GetRun(p, run.ID)
+	if err != nil || got.State != "running" {
+		t.Fatalf("run changed before retry is exhausted: %+v err=%v", got, err)
+	}
+}
+
+func TestClockMovingBackDoesNotShortenLease(t *testing.T) {
+	e, _, c := tempEngine(t)
+	_, key, _ := e.CreateTenant("acme")
+	p := mustAuth(t, e, key)
+	a := enrollOne(t, e, p, nil)
+	_, _, err := e.CreateRun(p, "check", json.RawMessage(`{"paths":["/srv/app"]}`), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	task, err := e.Claim(a.ID)
+	if err != nil || task == nil {
+		t.Fatalf("claim: task=%+v err=%v", task, err)
+	}
+	var before int64
+	if err := e.db.QueryRow("SELECT lease_until FROM tasks WHERE id=?", task.ID).Scan(&before); err != nil {
+		t.Fatal(err)
+	}
+	c.t = c.t.Add(-30 * time.Second)
+	if _, err := e.Heartbeat(a.ID, task.ID); err != nil {
+		t.Fatalf("heartbeat after clock rollback: %v", err)
+	}
+	var after int64
+	if err := e.db.QueryRow("SELECT lease_until FROM tasks WHERE id=?", task.ID).Scan(&after); err != nil {
+		t.Fatal(err)
+	}
+	if after != before {
+		t.Fatalf("lease moved from %d to %d after clock rollback; want it unchanged", before, after)
+	}
+}
+
+func TestLateResultAfterReclaimRejected(t *testing.T) {
+	e, _, c := tempEngine(t)
+	_, key, _ := e.CreateTenant("acme")
+	p := mustAuth(t, e, key)
+	first := enrollOne(t, e, p, nil)
+	second := enrollOne(t, e, p, nil)
+	_, _, err := e.CreateRun(p, "check", json.RawMessage(`{"paths":["/srv/app"]}`), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	task, err := e.Claim(first.ID)
+	if err != nil || task == nil {
+		t.Fatalf("first claim: task=%+v err=%v", task, err)
+	}
+	c.t = c.t.Add(61 * time.Second)
+	if err := e.Reap(); err != nil {
+		t.Fatal(err)
+	}
+	c.t = c.t.Add(11 * time.Second)
+	reclaimed, err := e.Claim(second.ID)
+	if err != nil || reclaimed == nil || reclaimed.ID != task.ID {
+		t.Fatalf("reclaim: task=%+v err=%v", reclaimed, err)
+	}
+	if err := e.Complete(first.ID, task.ID, Outcome{ExitCode: 0}); statusOf(err) != 409 {
+		t.Fatalf("late result error = %v, want 409", err)
+	}
+	if err := e.Complete(second.ID, task.ID, Outcome{ExitCode: 0}); err != nil {
+		t.Fatalf("current holder result: %v", err)
+	}
+}
+
+func TestCancelLeasedRunWaitsForAgent(t *testing.T) {
+	e, _, _ := tempEngine(t)
+	_, key, _ := e.CreateTenant("acme")
+	p := mustAuth(t, e, key)
+	a := enrollOne(t, e, p, nil)
+	run, _, err := e.CreateRun(p, "check", json.RawMessage(`{"paths":["/srv/app"]}`), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	task, err := e.Claim(a.ID)
+	if err != nil || task == nil {
+		t.Fatalf("claim: task=%+v err=%v", task, err)
+	}
+	if err := e.Cancel(p, run.ID); err != nil {
+		t.Fatal(err)
+	}
+	cancel, err := e.Heartbeat(a.ID, task.ID)
+	if err != nil || !cancel {
+		t.Fatalf("heartbeat cancel=%v err=%v, want true and nil", cancel, err)
+	}
+	if err := e.Complete(a.ID, task.ID, Outcome{ExitCode: 0}); err != nil {
+		t.Fatalf("cancelled task result should be acknowledged and ignored: %v", err)
+	}
+	got, err := e.GetRun(p, run.ID)
+	if err != nil || got.State != "cancelled" {
+		t.Fatalf("run after cancelled result: %+v err=%v", got, err)
+	}
+}
+
+func TestReaperKeepsCancelledRunFinal(t *testing.T) {
+	e, _, c := tempEngine(t)
+	_, key, _ := e.CreateTenant("acme")
+	p := mustAuth(t, e, key)
+	a := enrollOne(t, e, p, nil)
+	run, _, err := e.CreateRun(p, "check", json.RawMessage(`{"paths":["/srv/app"]}`), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	task, err := e.Claim(a.ID)
+	if err != nil || task == nil {
+		t.Fatalf("claim: task=%+v err=%v", task, err)
+	}
+	if err := e.Cancel(p, run.ID); err != nil {
+		t.Fatal(err)
+	}
+	c.t = c.t.Add(61 * time.Second)
+	if err := e.Reap(); err != nil {
+		t.Fatal(err)
+	}
+	got, err := e.GetRun(p, run.ID)
+	if err != nil || got.State != "cancelled" {
+		t.Fatalf("reaper changed cancelled run: %+v err=%v", got, err)
+	}
+}
+
+func TestApprovalRoleAndDuplicateDecision(t *testing.T) {
+	e, _, _ := tempEngine(t)
+	_, key, _ := e.CreateTenant("acme")
+	admin := mustAuth(t, e, key)
+	viewerKey, err := e.CreateKey(admin, RoleViewer, "read-only")
+	if err != nil {
+		t.Fatal(err)
+	}
+	viewer := mustAuth(t, e, viewerKey)
+	a := enrollOne(t, e, admin, nil)
+	_, _, err = e.CreateRun(admin, "heal", json.RawMessage(`{"paths":["/srv/app"]}`), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	task, err := e.Claim(a.ID)
+	if err != nil || task == nil {
+		t.Fatalf("claim: task=%+v err=%v", task, err)
+	}
+	if err := e.Complete(a.ID, task.ID, Outcome{ExitCode: 0, Output: json.RawMessage(`{"mirror_passed":true}`)}); err != nil {
+		t.Fatal(err)
+	}
+	approvals, err := e.ListApprovals(admin, "pending")
+	if err != nil || len(approvals) != 1 {
+		t.Fatalf("approvals: %+v err=%v", approvals, err)
+	}
+	if err := e.Decide(viewer, approvals[0].ID, true, "not allowed"); statusOf(err) != 403 {
+		t.Fatalf("viewer decision error = %v, want 403", err)
+	}
+	if err := e.Decide(admin, approvals[0].ID, true, "approved"); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.Decide(admin, approvals[0].ID, false, "second decision"); statusOf(err) != 409 {
+		t.Fatalf("duplicate decision error = %v, want 409", err)
+	}
+}
+
+func TestRunResumesAfterStoreReopen(t *testing.T) {
+	e, path, c := tempEngine(t)
+	_, key, err := e.CreateTenant("acme")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := mustAuth(t, e, key)
+	a := enrollOne(t, e, p, nil)
+	run, _, err := e.CreateRun(p, "check", json.RawMessage(`{"paths":["/srv/app"]}`), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.Close(); err != nil {
+		t.Fatal(err)
+	}
+	e2, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e2.Close()
+	e2.Now = c.now
+	p2 := mustAuth(t, e2, key)
+	task, err := e2.Claim(a.ID)
+	if err != nil || task == nil {
+		t.Fatalf("claim after reopen: task=%+v err=%v", task, err)
+	}
+	if err := e2.Complete(a.ID, task.ID, Outcome{ExitCode: 0}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := e2.GetRun(p2, run.ID)
+	if err != nil || got.State != "succeeded" {
+		t.Fatalf("run after reopen: %+v err=%v", got, err)
+	}
+}
+
+func TestReaperRecoversLeaseAfterStoreReopen(t *testing.T) {
+	e, path, c := tempEngine(t)
+	_, key, err := e.CreateTenant("acme")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := mustAuth(t, e, key)
+	a := enrollOne(t, e, p, nil)
+	run, _, err := e.CreateRun(p, "check", json.RawMessage(`{"paths":["/srv/app"]}`), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Claim(a.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.Close(); err != nil {
+		t.Fatal(err)
+	}
+	e2, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e2.Close()
+	e2.Now = c.now
+	c.t = c.t.Add(61 * time.Second)
+	if err := e2.Reap(); err != nil {
+		t.Fatal(err)
+	}
+	c.t = c.t.Add(11 * time.Second)
+	task, err := e2.Claim(a.ID)
+	if err != nil || task == nil || task.Attempt != 2 {
+		t.Fatalf("claim recovered task: task=%+v err=%v", task, err)
+	}
+	got, err := e2.GetRun(mustAuth(t, e2, key), run.ID)
+	if err != nil || got.State != "running" {
+		t.Fatalf("run after recovery: %+v err=%v", got, err)
+	}
+}
+
+func TestRevokingAgentRequeuesItsLease(t *testing.T) {
+	e, _, c := tempEngine(t)
+	_, key, _ := e.CreateTenant("acme")
+	admin := mustAuth(t, e, key)
+	first := enrollOne(t, e, admin, nil)
+	second := enrollOne(t, e, admin, nil)
+	_, _, err := e.CreateRun(admin, "check", json.RawMessage(`{"paths":["/srv/app"]}`), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	task, err := e.Claim(first.ID)
+	if err != nil || task == nil {
+		t.Fatalf("first claim: task=%+v err=%v", task, err)
+	}
+	if err := e.RevokeAgent(admin, first.ID); err != nil {
+		t.Fatal(err)
+	}
+	c.t = c.t.Add(11 * time.Second)
+	reclaimed, err := e.Claim(second.ID)
+	if err != nil || reclaimed == nil || reclaimed.ID != task.ID || reclaimed.Attempt != 2 {
+		t.Fatalf("reclaimed after revocation: task=%+v err=%v", reclaimed, err)
+	}
+	if err := e.Complete(first.ID, task.ID, Outcome{ExitCode: 0}); statusOf(err) != 409 {
+		t.Fatalf("revoked agent completion error = %v, want 409", err)
+	}
+}
+
+func TestOversizedStderrRefused(t *testing.T) {
+	e, _, _ := tempEngine(t)
+	_, key, _ := e.CreateTenant("acme")
+	p := mustAuth(t, e, key)
+	a := enrollOne(t, e, p, nil)
+	_, _, err := e.CreateRun(p, "check", json.RawMessage(`{"paths":["/srv/app"]}`), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	task, err := e.Claim(a.ID)
+	if err != nil || task == nil {
+		t.Fatalf("claim: task=%+v err=%v", task, err)
+	}
+	err = e.Complete(a.ID, task.ID, Outcome{StderrTail: strings.Repeat("x", (64<<10)+1)})
+	if statusOf(err) != 413 {
+		t.Fatalf("large stderr: err=%v, want 413", err)
 	}
 }
