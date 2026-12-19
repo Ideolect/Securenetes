@@ -465,7 +465,7 @@ func TestCoverageNamesEveryShippedScanner(t *testing.T) {
 			t.Errorf("shipped scanner %q is missing from docs/COVERAGE.md", s.Name)
 		}
 	}
-	engine := map[string]bool{"deps": true, "cicd": true, "exploited": true, "prove": true, "images": true, "aws": true, "host": true, "--cve": true}
+	engine := map[string]bool{"purple": true, "deps": true, "cicd": true, "exploited": true, "prove": true, "images": true, "aws": true, "host": true, "--cve": true}
 	for n := range named {
 		if !shipped[n] && !engine[n] {
 			t.Errorf("docs/COVERAGE.md names %q as shipped, but no scanner or engine of that name ships", n)

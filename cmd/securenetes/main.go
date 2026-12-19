@@ -59,6 +59,8 @@ usage: securenetes [--license TOKEN|FILE] [--lock FILE] COMMAND ...
   collect  aws [--region R|all] [--profile P] [--out DIR]   read one AWS account into a snapshot, read-only
   hunt     HOST.snhost.json...          parallel LLM hunters attack the mirror on their own (the AI from ai connect)
   respond  PATH... [--compromised W]    fight back live: runtime defences, quarantine, respawn
+  purple   CONTAINER [--start-falco]    run ATT&CK emulations in a mirror container while Falco watches:
+           [--falco NAME --json]        blocked, seen or missed per technique (exit 2: one was missed)
   certify  PATH...                      Mirror Proof Certificate: proven heals, signed by Securenetes, public link
   certificate verify FILE               check a certificate offline
   gate     [--port --cert --key]        admission webhook server
@@ -192,6 +194,8 @@ func runWith(args []string, stdout, stderr io.Writer, entitle func(lic string) l
 		code, err = cmdHunt(c, rest)
 	case "respond":
 		code, err = cmdRespond(c, rest)
+	case "purple":
+		code, err = cmdPurple(c, rest)
 	case "gate":
 		code, err = cmdGate(c, rest)
 	case "license":

@@ -51,12 +51,12 @@ listed as failed in the check's own report. Nothing here is a plan dressed up as
 |---|---|---|
 | Attack, heal, attack again | covered | engine `prove` on the mirror (Kubernetes, Linux hosts, network segments, AWS twin) |
 | Defence still lets the app work | covered | every request the crawl saw is replayed with and without the virtual patch |
-| Detection checked by emulated attacks | missing | no technique emulation (for example Atomic Red Team) run against a detection engine yet |
+| Detection checked by emulated attacks | partial | engine `purple`: 7 ATT&CK emulations run in a Linux mirror container while Falco (default rules) watches; each marked blocked, seen or missed from the engine's own alert for that rule and container. Real run: the CI mirror job (`TestRealPurpleWithFalco`). Not yet: Kubernetes-level, cloud and Windows techniques, and other engines (Tetragon, KubeArmor audit) |
 
 ## Next builds, strongest first
 
-1. Purple detection check: run ATT&CK technique emulations on the mirror with a detection engine watching, and
-   report per technique whether it was blocked, seen or missed.
+1. Purple, wider: more techniques (Kubernetes, cloud), run inside `on` for every host mirror, and the runtime
+   defences of `respond` checked the same way.
 2. Image scanning on the mirror: scan every image the mirror runs (OS packages and libraries), not only the repo.
 3. API schemas: feed OpenAPI and GraphQL schemas to the web scanners that read them.
 4. Blue benchmarks: CIS checks for the mirror's Kubernetes and Linux hosts.
