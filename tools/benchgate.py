@@ -10,6 +10,9 @@ base and head runs:
   - a benchmark listed in ZEROALLOC.txt has any allocation in the head run, or
   - a benchmark present in the base run is missing from the head run.
 
+  A base run with no benchmarks at all (the first run that introduces them)
+  establishes the baseline instead of failing; zero-alloc checks still apply.
+
 New benchmarks in the head run are reported but never fail the gate.
 ZEROALLOC.txt lists benchmark names (comments with '#' allowed); it is empty
 until a path is marked // zero-alloc (M4 introduces the first markers).
@@ -61,9 +64,14 @@ def main(argv):
     base = parse(argv[1])
     head = parse(argv[2])
     zeroalloc = read_zeroalloc(argv[3] if len(argv) > 3 else None)
-    if not base or not head:
-        print("FAIL: bench output missing or empty (base=%d benchmarks, head=%d)" % (len(base), len(head)))
+    if not head:
+        print("FAIL: head bench output missing or empty (head=0 benchmarks)")
         return 1
+    if not base:
+        # First run that introduces benchmarks: the base has none to regress
+        # against, so this run establishes the baseline. Zero-alloc paths
+        # below are still enforced on the head run.
+        print("baseline established: base run had no benchmarks, head run has %d" % len(head))
 
     failures = []
     for name in sorted(base):
