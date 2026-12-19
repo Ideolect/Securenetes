@@ -4,7 +4,6 @@ go 1.27.5
 
 require (
 	github.com/BurntSushi/toml v1.4.0
-	github.com/aws/aws-sdk-go-v2 v1.49.1
 	github.com/aws/aws-sdk-go-v2 v1.51.0
 	github.com/aws/aws-sdk-go-v2/config v1.33.28
 	github.com/aws/aws-sdk-go-v2/credentials v1.21.9
