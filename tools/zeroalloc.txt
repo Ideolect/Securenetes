@@ -1,0 +1,3 @@
+# Benchmarks that must stay at zero allocations per operation.
+# A benchmark joins this list when its path is marked // zero-alloc in code
+# (M4 introduces the first markers). One benchmark name per line.

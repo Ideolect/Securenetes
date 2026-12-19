@@ -1,0 +1,78 @@
+# Benchmark and fuzz gates (W0). Bench: PR head vs base, benchstat comparison, and a hard gate at +20% ns/op
+# (plus zero allocations on paths listed in tools/zeroalloc.txt). Fuzz: 30s per target on PRs, 10m nightly;
+# a crashing input lands in testdata/fuzz/<target>/ and is uploaded as an artefact.
+name: benchmarks
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 3 * * *" # nightly fuzz, 10 minutes per target
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  bench:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff   # v5.6.0
+        with:
+          go-version-file: go.mod
+      - name: benchmark head
+        run: |
+          set -o pipefail
+          go test -run '^$' -bench . -benchmem -benchtime 3x -count 6 \
+            ./internal/scanners/ ./internal/rules/ ./internal/graph/ ./internal/live/ \
+            | tee bench-head.txt
+      - name: benchmark base
+        run: |
+          set -o pipefail
+          if [ "${{ github.event_name }}" = "pull_request" ]; then BASE="origin/${{ github.base_ref }}"; else BASE="HEAD^"; fi
+          git worktree add "$RUNNER_TEMP/base" "$BASE"
+          (cd "$RUNNER_TEMP/base" && go test -run '^$' -bench . -benchmem -benchtime 3x -count 6 \
+            ./internal/scanners/ ./internal/rules/ ./internal/graph/ ./internal/live/ \
+            | tee "$GITHUB_WORKSPACE/bench-base.txt")
+      - name: compare with benchstat
+        run: |
+          go run golang.org/x/perf/cmd/benchstat@latest bench-base.txt bench-head.txt | tee bench-compare.txt
+      - name: regression gate
+        run: python3 tools/benchgate.py bench-base.txt bench-head.txt tools/zeroalloc.txt
+
+  fuzz:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        pkg:
+          - ./internal/scanners/
+          - ./internal/agent/
+          - ./internal/api/
+          - ./internal/billing/
+          - ./internal/host/
+          - ./internal/aws/
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff   # v5.6.0
+        with:
+          go-version-file: go.mod
+      - name: fuzz each target (30s on PRs, 10m nightly)
+        env:
+          PKG: ${{ matrix.pkg }}
+        run: |
+          FUZZTIME=30s
+          if [ "${{ github.event_name }}" = "schedule" ]; then FUZZTIME=600s; fi
+          echo "fuzzing $PKG for $FUZZTIME per target"
+          for t in $(go test -list '^Fuzz' "$PKG" | grep '^Fuzz'); do
+            echo "== $t ($PKG, $FUZZTIME)"
+            go test "$PKG" -run '^$' -fuzz "^${t}$" -fuzztime "$FUZZTIME"
+          done
+      - if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4
+        with:
+          name: fuzz-crash-${{ matrix.pkg }}
+          path: testdata/fuzz/
+          if-no-files-found: ignore
